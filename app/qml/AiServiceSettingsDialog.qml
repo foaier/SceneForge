@@ -1,0 +1,317 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+Dialog {
+    id: dialog
+
+    required property var settingsController
+
+    objectName: "aiServiceSettingsDialog"
+    modal: true
+    title: qsTr("AI 服务配置")
+    width: 860
+    height: 650
+    standardButtons: Dialog.Close
+
+    property string selectedProfileId: ""
+    readonly property var selectedProfile: findSelectedProfile()
+
+    function findSelectedProfile() {
+        var profiles = settingsController.profiles
+        for (var index = 0; index < profiles.length; ++index) {
+            if (profiles[index].id === selectedProfileId)
+                return profiles[index]
+        }
+        return ({})
+    }
+
+    function loadProfile(profile) {
+        selectedProfileId = profile.id
+        serviceNameField.text = profile.name
+        capabilityBox.currentIndex = profile.capability === "image" ? 1 : 0
+        endpointField.text = profile.endpoint
+        modelField.text = profile.model
+        handlingNoteField.text = profile.dataHandlingNote
+        apiKeyField.clear()
+    }
+
+    function clearForm() {
+        selectedProfileId = ""
+        serviceNameField.clear()
+        capabilityBox.currentIndex = 0
+        endpointField.clear()
+        modelField.clear()
+        handlingNoteField.text = qsTr("服务的数据保留和训练方式未知。")
+        apiKeyField.clear()
+    }
+
+    contentItem: RowLayout {
+        spacing: 18
+
+        ColumnLayout {
+            Layout.preferredWidth: 260
+            Layout.fillHeight: true
+            spacing: 10
+
+            Text {
+                text: qsTr("已配置服务")
+                color: "#ECEDEF"
+                font.pixelSize: 15
+                font.weight: Font.DemiBold
+            }
+
+            ListView {
+                id: serviceList
+                objectName: "aiServiceProfileList"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: 6
+                model: dialog.settingsController.profiles
+
+                delegate: ItemDelegate {
+                    required property var modelData
+                    width: ListView.view.width
+                    highlighted: modelData.id === dialog.selectedProfileId
+                    text: modelData.name + " · "
+                          + (modelData.capability === "image" ? qsTr("图片") : qsTr("文本"))
+                          + (modelData.networkScope === "local" ? qsTr(" · 本地") : qsTr(" · 外部"))
+                          + (modelData.isDefault ? qsTr(" · 默认") : "")
+                    onClicked: dialog.loadProfile(modelData)
+                }
+            }
+
+            Button {
+                objectName: "newAiServiceProfileButton"
+                text: qsTr("新增服务")
+                Layout.fillWidth: true
+                onClicked: dialog.clearForm()
+            }
+        }
+
+        Rectangle {
+            Layout.fillHeight: true
+            Layout.preferredWidth: 1
+            color: "#3A3D42"
+        }
+
+        Flickable {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            contentWidth: availableWidth
+            contentHeight: formColumn.implicitHeight
+            clip: true
+            ScrollBar.vertical: ScrollBar {}
+
+            ColumnLayout {
+                id: formColumn
+                width: parent.width
+                spacing: 10
+
+                Text {
+                    text: dialog.selectedProfileId.length > 0
+                          ? qsTr("编辑服务") : qsTr("新增服务")
+                    color: "#ECEDEF"
+                    font.pixelSize: 18
+                    font.weight: Font.DemiBold
+                }
+
+                Label {
+                    text: qsTr("服务名称")
+                    color: "#A5A8AE"
+                }
+                TextField {
+                    id: serviceNameField
+                    objectName: "aiServiceNameField"
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("例如：本地文本模型")
+                    selectByMouse: true
+                }
+
+                Label {
+                    text: qsTr("服务能力")
+                    color: "#A5A8AE"
+                }
+                ComboBox {
+                    id: capabilityBox
+                    objectName: "aiServiceCapabilityBox"
+                    Layout.fillWidth: true
+                    model: [qsTr("文本生成"), qsTr("图片生成")]
+                }
+
+                Label {
+                    text: qsTr("兼容协议")
+                    color: "#A5A8AE"
+                }
+                TextField {
+                    Layout.fillWidth: true
+                    text: qsTr("OpenAI 兼容接口")
+                    readOnly: true
+                }
+
+                Label {
+                    text: qsTr("服务地址")
+                    color: "#A5A8AE"
+                }
+                TextField {
+                    id: endpointField
+                    objectName: "aiServiceEndpointField"
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("本地示例：http://127.0.0.1:11434/v1")
+                    selectByMouse: true
+                }
+
+                Label {
+                    text: qsTr("模型标识")
+                    color: "#A5A8AE"
+                }
+                TextField {
+                    id: modelField
+                    objectName: "aiServiceModelField"
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("填写服务要求的模型名称")
+                    selectByMouse: true
+                }
+
+                Label {
+                    text: qsTr("API 密钥（可选）")
+                    color: "#A5A8AE"
+                }
+                TextField {
+                    id: apiKeyField
+                    objectName: "aiServiceApiKeyField"
+                    Layout.fillWidth: true
+                    echoMode: TextInput.Password
+                    placeholderText: dialog.settingsController.hasCredential(
+                                         dialog.selectedProfileId)
+                                     ? qsTr("已保存密钥；留空表示不更改")
+                                     : qsTr("密钥保存在 Windows 凭据管理器")
+                    selectByMouse: true
+                }
+
+                Button {
+                    visible: dialog.selectedProfileId.length > 0
+                             && dialog.settingsController.hasCredential(
+                                    dialog.selectedProfileId)
+                    text: qsTr("删除已保存的密钥")
+                    onClicked: dialog.settingsController.removeCredential(
+                                   dialog.selectedProfileId)
+                }
+
+                Label {
+                    text: qsTr("数据处理说明")
+                    color: "#A5A8AE"
+                }
+                TextArea {
+                    id: handlingNoteField
+                    objectName: "aiServiceHandlingNoteField"
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 82
+                    wrapMode: TextEdit.WordWrap
+                    placeholderText: qsTr("未知信息请明确写为未知。")
+                    selectByMouse: true
+                }
+
+                Text {
+                    visible: dialog.selectedProfileId.length > 0
+                    Layout.fillWidth: true
+                    text: dialog.selectedProfile.requiresAuthorization
+                          ? (dialog.selectedProfile.authorized
+                             ? qsTr("外部服务已授权。每次任务发送前仍会单独展示发送范围。")
+                             : qsTr("外部服务尚未授权；首次使用前需要查看说明并确认。"))
+                          : qsTr("这是本机回环服务，不会将输入发送到外部服务。")
+                    color: dialog.selectedProfile.authorized ? "#A9D1B0" : "#A5A8AE"
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                }
+
+                Button {
+                    objectName: "revokeAiServiceAuthorizationButton"
+                    visible: dialog.selectedProfile.requiresAuthorization
+                             && dialog.selectedProfile.authorized
+                    text: qsTr("撤销此服务授权")
+                    onClicked: dialog.settingsController.revokeServiceAuthorization(
+                                   dialog.selectedProfileId)
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: qsTr("本机回环地址按本地服务处理；其他地址按外部服务处理。外部服务必须使用 HTTPS。添加配置不会发送作品内容。")
+                    color: "#A5A8AE"
+                    wrapMode: Text.WordWrap
+                    font.pixelSize: 12
+                }
+
+                Text {
+                    visible: dialog.settingsController.errorMessage.length > 0
+                    Layout.fillWidth: true
+                    text: dialog.settingsController.errorMessage
+                    color: "#F0C4C1"
+                    wrapMode: Text.WordWrap
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Button {
+                        objectName: "saveAiServiceProfileButton"
+                        text: qsTr("保存配置")
+                        highlighted: true
+                        onClicked: {
+                            const profileId = dialog.settingsController.upsertProfile({
+                                id: dialog.selectedProfileId,
+                                name: serviceNameField.text,
+                                capability: capabilityBox.currentIndex === 1 ? "image" : "text",
+                                protocol: "openai_compatible",
+                                endpoint: endpointField.text,
+                                model: modelField.text,
+                                dataHandlingNote: handlingNoteField.text
+                            })
+                            if (profileId.length === 0)
+                                return
+                            dialog.selectedProfileId = profileId
+                            if (apiKeyField.text.length > 0) {
+                                if (!dialog.settingsController.saveCredential(
+                                            profileId, apiKeyField.text))
+                                    return
+                                apiKeyField.clear()
+                            }
+                        }
+                    }
+
+                    Button {
+                        objectName: "setDefaultAiServiceButton"
+                        text: qsTr("设为此能力的默认服务")
+                        enabled: dialog.selectedProfileId.length > 0
+                        onClicked: dialog.settingsController.setDefaultService(
+                                       capabilityBox.currentIndex === 1 ? "image" : "text",
+                                       dialog.selectedProfileId)
+                    }
+
+                    Button {
+                        objectName: "removeAiServiceProfileButton"
+                        visible: dialog.selectedProfileId.length > 0
+                        text: qsTr("删除服务")
+                        onClicked: removeServiceConfirmation.open()
+                    }
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: removeServiceConfirmation
+        modal: true
+        title: qsTr("删除服务配置？")
+        standardButtons: Dialog.Yes | Dialog.Cancel
+        contentItem: Label {
+            text: qsTr("此操作也会从 Windows 凭据管理器删除该服务保存的密钥。")
+            wrapMode: Text.WordWrap
+            color: "#ECEDEF"
+        }
+        onAccepted: {
+            if (dialog.settingsController.removeProfile(dialog.selectedProfileId))
+                dialog.clearForm()
+        }
+    }
+}

@@ -309,7 +309,80 @@ ApplicationWindow {
     FolderDialog {
         id: packageDestinationDialog
         title: qsTr("选择资料包保存位置")
-        onAccepted: projectController.createProjectPackage(selectedFolder.toLocalFile(), true)
+        onAccepted: projectController.createProjectPackageWithOptions(
+                        selectedFolder.toLocalFile(), {
+                            storyAndScript: packageStoryCheck.checked,
+                            creativeBible: packageBibleCheck.checked,
+                            storyboard: packageStoryboardCheck.checked,
+                            visualReferences: packageReferencesCheck.checked,
+                            versions: packageVersionsCheck.checked,
+                            media: packageMediaCheck.checked
+                        })
+    }
+
+    Dialog {
+        id: packageContentsDialog
+        objectName: "packageContentsDialog"
+        title: qsTr("选择资料包内容")
+        modal: true
+        width: Math.min(520, window.width - 40)
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onAccepted: packageDestinationDialog.open()
+
+        contentItem: ColumnLayout {
+            spacing: 8
+            Text {
+                Layout.fillWidth: true
+                text: qsTr("资料包将在所选目录中创建，恢复时会生成独立作品副本。未选择的作品内容或媒体文件不会放入资料包，并会在恢复提示中列出。")
+                color: primaryText
+                wrapMode: Text.WordWrap
+            }
+            CheckBox {
+                id: packageStoryCheck
+                objectName: "packageStoryCheck"
+                text: qsTr("故事与剧本（含简报、场次和剧本正文）")
+                checked: true
+                onToggled: if (!checked) packageVersionsCheck.checked = false
+            }
+            CheckBox {
+                id: packageBibleCheck
+                objectName: "packageBibleCheck"
+                text: qsTr("创作圣经（含角色、地点和故事设定）")
+                checked: true
+            }
+            CheckBox {
+                id: packageStoryboardCheck
+                objectName: "packageStoryboardCheck"
+                text: qsTr("分镜")
+                checked: true
+            }
+            CheckBox {
+                id: packageReferencesCheck
+                objectName: "packageReferencesCheck"
+                text: qsTr("视觉参考记录")
+                checked: true
+            }
+            CheckBox {
+                id: packageVersionsCheck
+                objectName: "packageVersionsCheck"
+                text: qsTr("剧本版本与修改历史")
+                checked: true
+                enabled: packageStoryCheck.checked
+            }
+            Text {
+                Layout.fillWidth: true
+                visible: !packageStoryCheck.checked
+                text: qsTr("版本与修改历史依赖故事/剧本内容；未选择故事与剧本时一并排除。")
+                color: secondaryText
+                wrapMode: Text.WordWrap
+            }
+            CheckBox {
+                id: packageMediaCheck
+                objectName: "packageMediaCheck"
+                text: qsTr("媒体文件（原始、生成和派生素材）")
+                checked: true
+            }
+        }
     }
 
     FolderDialog {
@@ -616,7 +689,7 @@ ApplicationWindow {
                     visible: projectController.hasOpenProject
                     objectName: "createProjectPackageButton"
                     text: qsTr("导出资料包")
-                    onClicked: packageDestinationDialog.open()
+                    onClicked: packageContentsDialog.open()
                 }
 
                 Button {
