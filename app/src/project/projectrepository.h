@@ -1,0 +1,86 @@
+#pragma once
+
+#include "projectinfo.h"
+#include "projectdraft.h"
+
+#include <QList>
+#include <QLockFile>
+#include <QSqlDatabase>
+#include <QStringList>
+#include <QVariantList>
+#include <QVariantMap>
+
+#include <memory>
+
+namespace sceneforge::project {
+
+class ProjectRepository final {
+public:
+    ProjectRepository() = default;
+    ~ProjectRepository();
+
+    ProjectRepository(const ProjectRepository&) = delete;
+    ProjectRepository& operator=(const ProjectRepository&) = delete;
+
+    bool setLibraryRoot(const QString& path, QString* errorMessage);
+    QString libraryRoot() const;
+
+    QList<ProjectInfo> listProjects(QStringList* issues) const;
+    bool createProject(const QString& name,
+                       const QString& initialDescription,
+                       const QString& projectType,
+                       ProjectInfo* project,
+                       QString* errorMessage);
+    bool openProject(const QString& projectPath,
+                     ProjectInfo* project,
+                     QString* errorMessage);
+    bool renameProject(const QString& name, QString* errorMessage);
+    bool loadDraft(ProjectDraft* draft, QString* errorMessage) const;
+    bool setArchived(bool archived, QString* errorMessage);
+    bool moveToTrash(QString* errorMessage);
+    bool saveDraft(const ProjectDraft& draft,
+                   QString* errorMessage);
+    QVariantList loadHistory(const QString& scopeType,
+                             const QString& scopeId,
+                             QString* errorMessage) const;
+    QVariantMap loadQualityFindingStatuses(QString* errorMessage) const;
+    bool setQualityFindingStatus(const QString& findingId,
+                                 const QString& status,
+                                 QString* errorMessage);
+    QVariantList loadStoryImpacts(QString* errorMessage) const;
+    bool setStoryImpactReview(const QString& impactId,
+                              const QString& status,
+                              const QString& reason,
+                              QString* errorMessage);
+    void closeProject();
+
+    bool hasOpenProject() const;
+    ProjectInfo currentProject() const;
+
+private:
+    bool openConnection(const QString& databasePath,
+                        const QString& connectionName,
+                        QSqlDatabase* database,
+                        QString* errorMessage) const;
+    bool initializeProjectDatabase(QSqlDatabase& database,
+                                   const ProjectInfo& project,
+                                   const ProjectDraft& draft,
+                                   QString* errorMessage) const;
+    bool migrateProjectDatabase(QSqlDatabase& database,
+                                const QString& projectPath,
+                                QString* errorMessage) const;
+    bool readProjectInfo(QSqlDatabase& database,
+                         const QString& projectPath,
+                         ProjectInfo* project,
+                         QString* errorMessage) const;
+    bool isDirectChildOfLibrary(const QString& projectPath) const;
+    void releaseDatabase();
+
+    QString m_libraryRoot;
+    QString m_connectionName;
+    QSqlDatabase m_database;
+    std::unique_ptr<QLockFile> m_projectLock;
+    ProjectInfo m_currentProject;
+};
+
+} // 命名空间 sceneforge::project
