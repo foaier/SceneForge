@@ -1,10 +1,13 @@
 #include "../src/project/projectcontroller.h"
+#include "../src/project/projectpackageservice.h"
 #include "../src/project/projectrepository.h"
 
 #include <QCoreApplication>
 #include <QDir>
 #include <QEventLoop>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSettings>
 #include <QSqlDatabase>
 #include <QSqlError>
@@ -702,7 +705,8 @@ void verifyStructuredStoryAndScriptWorkflow()
                                                  QStringLiteral("第一集：收到来信。")),
             QStringLiteral("作品级或剧集级故事发展字段无法编辑。"));
 
-    require(controller.createScene(), controller.errorMessage());
+    require(controller.createScene(),
+            QStringLiteral("无法创建资料包测试场次：") + controller.errorMessage());
     QString sceneId = controller.scenes().first().toMap()
                           .value(QStringLiteral("id")).toString();
     require(controller.updateSceneTitle(sceneId, QStringLiteral("内景，旧车站候车室 - 夜")),
@@ -794,7 +798,8 @@ void verifyStructuredStoryAndScriptWorkflow()
     require(controller.scriptBlocks().last().toMap()
                 .value(QStringLiteral("id")).toString() == dialogueId,
             QStringLiteral("对白下移后没有恢复预期顺序。"));
-    require(controller.createScene(), controller.errorMessage());
+    require(controller.createScene(),
+            QStringLiteral("无法创建资料包测试场次：") + controller.errorMessage());
     const QString temporarySceneId = controller.scenes().last().toMap()
                                          .value(QStringLiteral("id")).toString();
     require(controller.moveScene(sceneId, 1)
@@ -1686,7 +1691,8 @@ void verifyShotAndVisualReferenceWorkflow()
                                          QStringLiteral("林岚走进旧车站。"))
                 && controller.setScriptBlockScene(blockId, sceneId),
             QStringLiteral("无法建立镜头来源剧本段落。"));
-    require(controller.createShot(sceneId), controller.errorMessage());
+    require(controller.createShot(sceneId),
+            QStringLiteral("无法创建资料包测试分镜：") + controller.errorMessage());
     const QVariantMap shot = controller.shots().first().toMap();
     const QString shotId = shot.value(QStringLiteral("id")).toString();
     require(controller.updateShot(shotId, QStringLiteral("车站入口"),
@@ -1853,6 +1859,26 @@ void verifyProjectPackageWorkflow()
                                               QStringLiteral("林岚"),
                                               QStringLiteral("主角资料。")),
             controller.errorMessage());
+    require(controller.createScene(), controller.errorMessage());
+    const QString sceneId = controller.scenes().first().toMap()
+                                .value(QStringLiteral("id")).toString();
+    require(controller.createShot(sceneId),
+            QStringLiteral("无法创建资料包测试分镜：") + controller.errorMessage());
+    const QString shotId = controller.shots().first().toMap()
+                               .value(QStringLiteral("id")).toString();
+    require(controller.updateShot(shotId, QStringLiteral("车站远景"),
+                                  QStringLiteral("雾气笼罩旧站台。")),
+            QStringLiteral("无法更新资料包测试分镜：") + controller.errorMessage());
+    require(controller.createVisualReference(sceneId),
+            QStringLiteral("无法创建资料包测试视觉参考：") + controller.errorMessage());
+    const QString referenceId = controller.visualReferences().first().toMap()
+                                    .value(QStringLiteral("id")).toString();
+    require(controller.updateVisualReference(referenceId, QStringLiteral("旧车站氛围"),
+                                             QStringLiteral("清晨的雾气和冷色灯光。"),
+                                             QStringLiteral("lighting"))
+                && controller.createScriptVersion(QStringLiteral("中文"),
+                                                   QStringLiteral("user_edit")),
+            QStringLiteral("无法创建资料包测试版本/参考记录：") + controller.errorMessage());
     const QString mediaPath = QDir(sourcePath).filePath(
         QStringLiteral("media/originals/测试素材.bin"));
     QFile mediaFile(mediaPath);
@@ -1879,6 +1905,66 @@ void verifyProjectPackageWorkflow()
                 && QFileInfo(QDir(packagePath).filePath(QStringLiteral(
                        "media/originals/测试素材.bin"))).isFile(),
             QStringLiteral("资料包没有清单或用户媒体文件。"));
+    const QString legacyManifestPath = QDir(packagePath).filePath(QStringLiteral("manifest.json"));
+    QFile legacyManifestReader(legacyManifestPath);
+    require(legacyManifestReader.open(QIODevice::ReadOnly),
+            QStringLiteral("无法读取资料包清单以准备 v1 兼容性测试。"));
+    QJsonObject legacyManifest = QJsonDocument::fromJson(
+        legacyManifestReader.readAll()).object();
+    legacyManifestReader.close();
+    legacyManifest.insert(QStringLiteral("version"), 1);
+    const QJsonObject currentIncludes = legacyManifest.value(QStringLiteral("includes")).toObject();
+    legacyManifest.insert(QStringLiteral("includes"), QJsonObject{
+        {QStringLiteral("storyAndScript"), currentIncludes.value(QStringLiteral("storyAndScript"))},
+        {QStringLiteral("media"), currentIncludes.value(QStringLiteral("media"))},
+        {QStringLiteral("persistentFiles"), currentIncludes.value(QStringLiteral("persistentFiles"))}
+    });
+    QFile legacyManifestWriter(legacyManifestPath);
+    const QByteArray legacyManifestBytes = QJsonDocument(legacyManifest)
+                                              .toJson(QJsonDocument::Indented);
+    require(legacyManifestWriter.open(QIODevice::WriteOnly | QIODevice::Truncate)
+                && legacyManifestWriter.write(legacyManifestBytes)
+                       == legacyManifestBytes.size(),
+            QStringLiteral("无法写入资料包 v1 兼容性样例。"));
+    legacyManifestWriter.close();
+
+    sceneforge::project::ProjectInfo sourceProject;
+    sourceProject.id = sourceId;
+    sourceProject.name = QStringLiteral("雾中来信");
+    sourceProject.path = sourcePath;
+    sourceProject.projectType = QStringLiteral("single_short");
+    sceneforge::project::ProjectPackageContents selectedContents;
+    selectedContents.creativeBible = false;
+    selectedContents.storyboard = false;
+    selectedContents.versions = false;
+    selectedContents.media = false;
+    const QString selectedPackagePath = QDir(temporaryRoot.path()).filePath(
+        QStringLiteral("selected.sfpackage"));
+    QString packageError;
+    require(sceneforge::project::ProjectPackageService::createPackage(
+                sourceProject, selectedPackagePath, selectedContents, &packageError),
+            QStringLiteral("无法创建选择性资料包：") + packageError);
+    QFile selectedManifestFile(QDir(selectedPackagePath).filePath(
+        QStringLiteral("manifest.json")));
+    require(selectedManifestFile.open(QIODevice::ReadOnly),
+            QStringLiteral("无法读取选择性资料包清单。"));
+    const QJsonObject selectedIncludes = QJsonDocument::fromJson(
+        selectedManifestFile.readAll()).object().value(QStringLiteral("includes")).toObject();
+    require(selectedIncludes.value(QStringLiteral("storyAndScript")).toBool()
+                && !selectedIncludes.value(QStringLiteral("creativeBible")).toBool()
+                && !selectedIncludes.value(QStringLiteral("storyboard")).toBool()
+                && selectedIncludes.value(QStringLiteral("visualReferences")).toBool()
+                && !selectedIncludes.value(QStringLiteral("versions")).toBool()
+                && !selectedIncludes.value(QStringLiteral("media")).toBool(),
+            QStringLiteral("选择性资料包清单没有准确记录用户选择。"));
+    sceneforge::project::ProjectPackageContents noStoryContents;
+    noStoryContents.storyAndScript = false;
+    noStoryContents.media = false;
+    const QString noStoryPackagePath = QDir(temporaryRoot.path()).filePath(
+        QStringLiteral("without-story.sfpackage"));
+    require(sceneforge::project::ProjectPackageService::createPackage(
+                sourceProject, noStoryPackagePath, noStoryContents, &packageError),
+            QStringLiteral("无法创建排除故事与剧本的资料包：") + packageError);
     require(controller.closeProject(), controller.errorMessage());
 
     const bool packageRestored = controller.restoreProjectPackage(packagePath);
@@ -1922,6 +2008,61 @@ void verifyProjectPackageWorkflow()
             QStringLiteral("资料包校验失败后仍创建了部分恢复作品。"));
     require(controller.openProject(sourceInfo.value(QStringLiteral("path")).toString()),
             QStringLiteral("资料包恢复或校验失败后原作品不能重新打开。"));
+    require(controller.closeProject(), controller.errorMessage());
+
+    sceneforge::project::ProjectInfo selectedRestore;
+    QString contentsNotice;
+    require(sceneforge::project::ProjectPackageService::restorePackage(
+                selectedPackagePath, libraryRoot, &selectedRestore, &packageError,
+                QStringLiteral("雾中来信（选定内容）"), &contentsNotice),
+            QStringLiteral("无法恢复选择性资料包：") + packageError);
+    require(contentsNotice.contains(QStringLiteral("创作圣经"))
+                && contentsNotice.contains(QStringLiteral("分镜"))
+                && contentsNotice.contains(QStringLiteral("版本与历史记录"))
+                && contentsNotice.contains(QStringLiteral("媒体文件")),
+            QStringLiteral("恢复提示没有明确列出未随包提供的内容。"));
+    require(controller.openProject(selectedRestore.path),
+            QStringLiteral("无法打开选择性恢复副本：") + controller.errorMessage());
+    require(controller.scriptText() == QStringLiteral("林岚在旧车站找到一封信。")
+                && controller.bibleItems().isEmpty()
+                && controller.shots().isEmpty()
+                && controller.visualReferences().size() == 1
+                && controller.scriptVersions().isEmpty()
+                && !QFileInfo(QDir(selectedRestore.path).filePath(
+                       QStringLiteral("media/originals/测试素材.bin"))).exists(),
+            QStringLiteral("选择性恢复没有准确保留已选类别或删除未选内容。"));
+    require(controller.operationMessage().contains(QStringLiteral("未随包提供")),
+            QStringLiteral("恢复后的作品没有显示未随包提供内容的提示。"));
+    require(controller.closeProject(), controller.errorMessage());
+    require(controller.openProject(selectedRestore.path),
+            QStringLiteral("无法重新打开选择性恢复副本：") + controller.errorMessage());
+    require(controller.operationMessage().contains(QStringLiteral("创作圣经"))
+                && controller.operationMessage().contains(QStringLiteral("版本与历史记录")),
+            QStringLiteral("重新打开后未恢复资料包范围提示。"));
+    require(controller.closeProject(), controller.errorMessage());
+
+    sceneforge::project::ProjectInfo noStoryRestore;
+    require(sceneforge::project::ProjectPackageService::restorePackage(
+                noStoryPackagePath, libraryRoot, &noStoryRestore, &packageError,
+                QStringLiteral("雾中来信（不含故事）"), &contentsNotice),
+            QStringLiteral("无法恢复排除故事与剧本的资料包：") + packageError);
+    require(contentsNotice.contains(QStringLiteral("故事与剧本"))
+                && contentsNotice.contains(QStringLiteral("版本与历史记录")),
+            QStringLiteral("排除故事后未提示剧本和版本缺失。"));
+    require(controller.openProject(noStoryRestore.path),
+            QStringLiteral("无法打开排除故事与剧本的恢复副本：") + controller.errorMessage());
+    require(controller.scriptText().isEmpty()
+                && controller.scriptBlocks().size() == 1
+                && controller.scriptBlocks().first().toMap()
+                       .value(QStringLiteral("text")).toString().isEmpty()
+                && controller.scriptVersions().isEmpty()
+                && controller.scenes().size() == 1
+                && controller.scenes().first().toMap().value(QStringLiteral("title")).toString()
+                       .isEmpty()
+                && controller.bibleItems().size() == 1
+                && controller.shots().size() == 1
+                && controller.visualReferences().size() == 1,
+            QStringLiteral("排除故事与剧本后作品无法打开，或内容类别没有按选择保留。"));
     require(controller.closeProject(), controller.errorMessage());
 
     QSettings settings;

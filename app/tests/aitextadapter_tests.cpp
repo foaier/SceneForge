@@ -109,6 +109,13 @@ public:
         return m_request;
     }
 
+    void setResponseBody(QByteArray responseBody)
+    {
+        if (!m_requestCaptured) {
+            m_responseBody = std::move(responseBody);
+        }
+    }
+
 signals:
     void requestCaptured();
 
@@ -354,6 +361,117 @@ void verifyCancellation()
             QStringLiteral("执行中的请求不能取消或没有返回取消状态。"));
 }
 
+void verifyGenerationFailureAndRunningCancellation()
+{
+    MockHttpServer failureServer(
+        401, QByteArrayLiteral(R"({"error":{"message":"invalid test credential"}})"));
+    MockHttpServer cancellationServer(200, QByteArrayLiteral("{}"), true);
+    QTemporaryDir temporaryDirectory;
+    require(temporaryDirectory.isValid(), QStringLiteral("无法创建生成失败/取消测试目录。"));
+
+    MemoryCredentialStore credentialStore;
+    sceneforge::ai::AiSettingsController settingsController(&credentialStore);
+    const QString failureProfileId = settingsController.upsertProfile(
+        profileFor(failureServer).toVariantMap(false));
+    const QString cancellationProfileId = settingsController.upsertProfile(
+        profileFor(cancellationServer).toVariantMap(false));
+    require(!failureProfileId.isEmpty() && !cancellationProfileId.isEmpty(),
+            QStringLiteral("无法配置失败/取消测试服务：") + settingsController.errorMessage());
+    require(settingsController.saveCredential(failureProfileId, QStringLiteral("test-only-secret"))
+                && settingsController.saveCredential(cancellationProfileId,
+                                                      QStringLiteral("test-only-secret")),
+            QStringLiteral("无法保存失败/取消测试凭据：") + settingsController.errorMessage());
+
+    sceneforge::project::ProjectController projectController;
+    require(projectController.setLibraryRoot(temporaryDirectory.path()),
+            projectController.errorMessage());
+    require(projectController.createProject(QStringLiteral("生成失败与取消保护"), {}),
+            projectController.errorMessage());
+    const QString blockId = projectController.scriptBlocks().first().toMap()
+                                .value(QStringLiteral("id")).toString();
+    const QString originalText = QStringLiteral("顾遥把信封锁进抽屉。\n");
+    require(projectController.updateScriptBlock(blockId, QStringLiteral("action"), originalText),
+            projectController.errorMessage());
+
+    sceneforge::ai::AiGenerationController generationController(
+        &projectController, &settingsController, &credentialStore);
+    const auto prepareTask = [&generationController, &projectController](const QString& profileId,
+                                                                         const QString& instruction) {
+        const QString taskId = generationController.prepareTask(
+            QStringLiteral("script_generate"), QStringLiteral("script_block"),
+            projectController.scriptBlocks().first().toMap()
+                .value(QStringLiteral("id")).toString(),
+            profileId, false, false, true, instruction);
+        require(!taskId.isEmpty(), generationController.errorMessage());
+        return taskId;
+    };
+
+    const qsizetype initialVersionCount = projectController.scriptVersions().size();
+    const QString failedTaskId = prepareTask(failureProfileId,
+                                             QStringLiteral("生成后续剧情候选。"));
+    QEventLoop failureWait;
+    QObject::connect(&projectController,
+                     &sceneforge::project::ProjectController::aiGenerationTasksChanged,
+                     &failureWait, [&] {
+        if (projectController.aiTask(failedTaskId).value(QStringLiteral("status")).toString()
+            == QStringLiteral("failed")) {
+            failureWait.quit();
+        }
+    });
+    require(generationController.submitPreparedTask(failedTaskId),
+            generationController.errorMessage());
+    QTimer::singleShot(5000, &failureWait, &QEventLoop::quit);
+    failureWait.exec();
+    const QVariantMap failedTask = projectController.aiTask(failedTaskId);
+    require(failedTask.value(QStringLiteral("status")).toString() == QStringLiteral("failed")
+                && failedTask.value(QStringLiteral("errorCategory")).toString()
+                       == QStringLiteral("authentication_error")
+                && failedTask.value(QStringLiteral("candidateText")).toString().isEmpty()
+                && projectController.scriptText() == originalText
+                && projectController.scriptVersions().size() == initialVersionCount,
+            QStringLiteral("服务失败没有保存失败状态，或失败候选影响了正式剧本/版本。"));
+
+    const QString retryTaskId = generationController.prepareRetry(failedTaskId);
+    require(!retryTaskId.isEmpty(), generationController.errorMessage());
+    require(projectController.aiTask(retryTaskId).value(QStringLiteral("status")).toString()
+                    == QStringLiteral("awaiting_confirmation")
+                && failureServer.request().count("POST /v1/chat/completions") == 1,
+            QStringLiteral("重试没有创建待确认的新任务，或在复核前再次发送请求。"));
+    require(generationController.cancelTask(retryTaskId), generationController.errorMessage());
+
+    const QString runningTaskId = prepareTask(cancellationProfileId,
+                                              QStringLiteral("生成后取消的候选。"));
+    bool cancelAccepted = false;
+    QEventLoop requestWait;
+    QObject::connect(&cancellationServer, &MockHttpServer::requestCaptured, &requestWait, [&] {
+        cancelAccepted = generationController.cancelTask(runningTaskId);
+        requestWait.quit();
+    });
+    require(generationController.submitPreparedTask(runningTaskId),
+            generationController.errorMessage());
+    QTimer::singleShot(5000, &requestWait, &QEventLoop::quit);
+    requestWait.exec();
+    QEventLoop settleWait;
+    QTimer::singleShot(100, &settleWait, &QEventLoop::quit);
+    settleWait.exec();
+    const QVariantMap cancelledTask = projectController.aiTask(runningTaskId);
+    require(cancelAccepted && cancellationServer.request().startsWith(
+                "POST /v1/chat/completions ")
+                && cancelledTask.value(QStringLiteral("status")).toString()
+                       == QStringLiteral("cancelled")
+                && cancelledTask.value(QStringLiteral("candidateText")).toString().isEmpty()
+                && projectController.scriptText() == originalText
+                && projectController.scriptVersions().size() == initialVersionCount,
+            QStringLiteral("运行中取消没有持久化，或候选改变了正式剧本/版本。状态=%1，取消=%2，请求=%3，候选空=%4，剧本不变=%5，版本数=%6/%7")
+                .arg(cancelledTask.value(QStringLiteral("status")).toString())
+                .arg(cancelAccepted)
+                .arg(cancellationServer.request().startsWith("POST /v1/chat/completions "))
+                .arg(cancelledTask.value(QStringLiteral("candidateText")).toString().isEmpty())
+                .arg(projectController.scriptText() == originalText)
+                .arg(projectController.scriptVersions().size())
+                .arg(initialVersionCount));
+}
+
 void verifyStructuredScriptAnalysisPreview()
 {
     MockHttpServer server(200, QByteArrayLiteral("{}"));
@@ -415,6 +533,8 @@ void verifyStructuredScriptAnalysisPreview()
                 && systemInstruction.contains(QStringLiteral("conflict"))
                 && systemInstruction.contains(QStringLiteral("pacing"))
                 && systemInstruction.contains(QStringLiteral("target_duration"))
+                && systemInstruction.contains(QStringLiteral("目标时长未提供时不得编造目标或精确估算"))
+                && systemInstruction.contains(QStringLiteral("quote 必须是对应原文中的连续片段"))
                 && server.request().isEmpty(),
             QStringLiteral("结构化分析预览未包含稳定段落引用和创作建议维度，或预览时提前发送了请求。"));
 
@@ -433,6 +553,474 @@ void verifyStructuredScriptAnalysisPreview()
                 && projectAnalysisTask.value(QStringLiteral("targetType")).toString()
                        == QStringLiteral("project"),
             QStringLiteral("全剧分析预览未覆盖多集剧本及其稳定段落引用。"));
+}
+
+void verifyScriptOperationTargetMatrix()
+{
+    MockHttpServer server(200, QByteArrayLiteral("{}"));
+    QTemporaryDir temporaryDirectory;
+    require(temporaryDirectory.isValid(), QStringLiteral("无法创建剧本操作范围测试目录。"));
+
+    MemoryCredentialStore credentialStore;
+    sceneforge::ai::AiSettingsController settingsController(&credentialStore);
+    const sceneforge::ai::AiServiceProfile profile = profileFor(server);
+    const QString profileId = settingsController.upsertProfile(profile.toVariantMap(false));
+    require(!profileId.isEmpty(), settingsController.errorMessage());
+    require(settingsController.saveCredential(profileId, QStringLiteral("test-only-secret")),
+            settingsController.errorMessage());
+
+    sceneforge::project::ProjectController projectController;
+    require(projectController.setLibraryRoot(temporaryDirectory.path()),
+            projectController.errorMessage());
+    require(projectController.createProject(QStringLiteral("剧本操作范围矩阵"), {},
+                                            QStringLiteral("series")),
+            projectController.errorMessage());
+    const QString episodeId = projectController.currentEpisodeId();
+    require(projectController.createScene(), projectController.errorMessage());
+    const QString sceneId = projectController.scenes().first().toMap()
+                                .value(QStringLiteral("id")).toString();
+    const QString blockId = projectController.scriptBlocks().first().toMap()
+                                .value(QStringLiteral("id")).toString();
+    const QString originalText = QStringLiteral("顾遥：先把这件事说清楚。\n");
+    const QString actionText = QStringLiteral("顾遥推开门，停在走廊尽头。\n");
+    require(projectController.setScriptBlockScene(blockId, sceneId),
+            projectController.errorMessage());
+    require(projectController.updateScriptBlock(blockId, QStringLiteral("dialogue"), originalText),
+            projectController.errorMessage());
+    require(projectController.createScriptBlock(QStringLiteral("action"), sceneId),
+            projectController.errorMessage());
+    const QString actionBlockId = projectController.scriptBlocks().last().toMap()
+                                      .value(QStringLiteral("id")).toString();
+    require(projectController.updateScriptBlock(actionBlockId, QStringLiteral("action"),
+                                                actionText),
+            projectController.errorMessage());
+
+    sceneforge::ai::AiGenerationController generationController(
+        &projectController, &settingsController, &credentialStore);
+    struct Target final {
+        QString type;
+        QString id;
+        QString expectedContext;
+    };
+    const QList<Target> targets{
+        {QStringLiteral("project"), projectController.currentProjectId(), originalText.trimmed()},
+        {QStringLiteral("episode"), episodeId, originalText.trimmed()},
+        {QStringLiteral("scene"), sceneId, originalText.trimmed()},
+        {QStringLiteral("script_block"), actionBlockId, actionText.trimmed()},
+        {QStringLiteral("script_block"), blockId, originalText.trimmed()}
+    };
+    const QStringList operations{
+        QStringLiteral("script_generate"), QStringLiteral("script_continue"),
+        QStringLiteral("script_rewrite"), QStringLiteral("script_compress"),
+        QStringLiteral("script_expand"), QStringLiteral("script_polish"),
+        QStringLiteral("script_style_adjust"), QStringLiteral("script_analysis")
+    };
+    for (const QString& operation : operations) {
+        for (const auto& target : targets) {
+            const QString taskId = generationController.prepareTask(
+                operation, target.type, target.id, profileId,
+                false, false, true, QStringLiteral("保持已有剧情事实。"));
+            require(!taskId.isEmpty(),
+                    operation + QStringLiteral(" / ") + target.type + QStringLiteral("：")
+                        + generationController.errorMessage());
+            const QVariantMap task = projectController.aiTask(taskId);
+            const QJsonObject manifest = QJsonDocument::fromJson(
+                task.value(QStringLiteral("contextManifestJson")).toString().toUtf8()).object();
+            require(task.value(QStringLiteral("status")).toString()
+                        == QStringLiteral("awaiting_confirmation")
+                        && task.value(QStringLiteral("targetType")).toString() == target.type
+                        && task.value(QStringLiteral("targetId")).toString() == target.id
+                        && !task.value(QStringLiteral("targetTitle")).toString().isEmpty()
+                        && task.value(QStringLiteral("requestText")).toString()
+                               .contains(target.expectedContext)
+                        && !task.value(QStringLiteral("systemInstruction")).toString().isEmpty()
+                        && server.request().isEmpty(),
+                    operation + QStringLiteral(" / ") + target.type
+                        + QStringLiteral("没有形成含目标上下文的发送预览，或预览时误发请求。"));
+            if (operation != QStringLiteral("script_analysis")
+                && operation != QStringLiteral("script_generate")
+                && target.type != QStringLiteral("script_block")) {
+                require(!manifest.value(QStringLiteral("targetScriptBlocks")).toArray().isEmpty(),
+                        operation + QStringLiteral(" / ") + target.type
+                            + QStringLiteral("没有锁定批量改写目标段落。"));
+            }
+            require(generationController.cancelTask(taskId), generationController.errorMessage());
+            require(projectController.aiTask(taskId).value(QStringLiteral("status")).toString()
+                        == QStringLiteral("cancelled")
+                        && server.request().isEmpty(),
+                    operation + QStringLiteral(" / ") + target.type
+                        + QStringLiteral("取消前后误发请求，或取消状态未保存。"));
+        }
+    }
+
+    const QString analysisResult = QString::fromUtf8(QJsonDocument(QJsonObject{
+        {QStringLiteral("format"), QStringLiteral("sceneforge.script-analysis.v1")},
+        {QStringLiteral("findings"), QJsonArray{}}
+    }).toJson(QJsonDocument::Compact));
+    for (const auto& target : targets) {
+        const QString taskId = generationController.prepareTask(
+            QStringLiteral("script_analysis"), target.type, target.id, profileId,
+            false, false, true, QStringLiteral("分析目标范围并提出可定位的建议。"));
+        require(!taskId.isEmpty(), generationController.errorMessage());
+        const QString originalScript = projectController.scriptText();
+        const qsizetype originalVersionCount = projectController.scriptVersions().size();
+        require(projectController.setAiTaskRunning(taskId), projectController.errorMessage());
+        require(projectController.completeAiTask(taskId, analysisResult, {}),
+                projectController.errorMessage());
+        require(!projectController.acceptAiTask(taskId),
+                QStringLiteral("分析结果在目标范围 ") + target.type
+                    + QStringLiteral(" 被当作正式剧本采纳。"));
+        projectController.clearError();
+        require(projectController.aiTask(taskId).value(QStringLiteral("status")).toString()
+                        == QStringLiteral("succeeded")
+                    && projectController.scriptText() == originalScript
+                    && projectController.scriptVersions().size() == originalVersionCount,
+                QStringLiteral("分析结果改变了目标范围 ") + target.type
+                    + QStringLiteral(" 的正式剧本或版本。"));
+    }
+}
+
+void verifyScriptServiceResponseTargetMatrix()
+{
+    QTemporaryDir temporaryDirectory;
+    require(temporaryDirectory.isValid(), QStringLiteral("无法创建剧本服务响应矩阵测试目录。"));
+    MemoryCredentialStore credentialStore;
+    sceneforge::ai::AiSettingsController settingsController(&credentialStore);
+    sceneforge::project::ProjectController projectController;
+    require(projectController.setLibraryRoot(temporaryDirectory.path()),
+            projectController.errorMessage());
+    require(projectController.createProject(QStringLiteral("剧本服务响应矩阵"), {},
+                                            QStringLiteral("series")),
+            projectController.errorMessage());
+    const QString episodeId = projectController.currentEpisodeId();
+    require(projectController.createScene(), projectController.errorMessage());
+    const QString sceneId = projectController.scenes().first().toMap()
+                                .value(QStringLiteral("id")).toString();
+    const QString initialBlockId = projectController.scriptBlocks().first().toMap()
+                                       .value(QStringLiteral("id")).toString();
+    require(projectController.setScriptBlockScene(initialBlockId, sceneId)
+                && projectController.updateScriptBlock(
+                    initialBlockId, QStringLiteral("action"),
+                    QStringLiteral("顾遥把钥匙放在桌面上。\n"))
+                && projectController.createScriptBlock(QStringLiteral("dialogue"), sceneId),
+            projectController.errorMessage());
+    const QString dialogueBlockId = projectController.scriptBlocks().last().toMap()
+                                        .value(QStringLiteral("id")).toString();
+    require(projectController.updateScriptBlock(
+                dialogueBlockId, QStringLiteral("dialogue"),
+                QStringLiteral("顾遥：这次由我来解释。\n")), projectController.errorMessage());
+    const QList<QPair<QString, QString>> targets{
+        {QStringLiteral("project"), projectController.currentProjectId()},
+        {QStringLiteral("episode"), episodeId},
+        {QStringLiteral("scene"), sceneId},
+        {QStringLiteral("script_block"), initialBlockId},
+        {QStringLiteral("script_block"), dialogueBlockId}
+    };
+    const QStringList operations{
+        QStringLiteral("script_generate"), QStringLiteral("script_continue"),
+        QStringLiteral("script_rewrite"), QStringLiteral("script_compress"),
+        QStringLiteral("script_expand"), QStringLiteral("script_polish"),
+        QStringLiteral("script_style_adjust"), QStringLiteral("script_analysis")
+    };
+
+    for (const QString& operation : operations) {
+        for (const auto& target : targets) {
+            const QString originalScript = projectController.scriptText();
+            const QVariantList originalBlocks = projectController.scriptBlocks();
+            const qsizetype originalVersionCount = projectController.scriptVersions().size();
+            const QString caseLabel = operation + QStringLiteral(" / ") + target.first
+                + QStringLiteral(" / ") + target.second;
+            const bool hasMultipleCandidates = operation == QStringLiteral("script_generate")
+                || operation == QStringLiteral("script_rewrite")
+                || operation == QStringLiteral("script_compress")
+                || operation == QStringLiteral("script_expand")
+                || operation == QStringLiteral("script_polish")
+                || operation == QStringLiteral("script_style_adjust");
+            const int candidateCount = hasMultipleCandidates ? 3 : 1;
+
+            MockHttpServer server(200, QByteArrayLiteral("{}"));
+            const auto profile = profileFor(server);
+            const QString profileId = settingsController.upsertProfile(
+                profile.toVariantMap(false));
+            require(!profileId.isEmpty(), settingsController.errorMessage());
+            require(settingsController.saveCredential(profileId,
+                                                       QStringLiteral("test-only-secret")),
+                    settingsController.errorMessage());
+            sceneforge::ai::AiGenerationController generationController(
+                &projectController, &settingsController, &credentialStore);
+            const QString taskId = generationController.prepareTask(
+                operation, target.first, target.second, profileId,
+                false, false, true, QStringLiteral("仅返回满足格式的测试候选。"),
+                candidateCount);
+            require(!taskId.isEmpty(), operation + QStringLiteral(" / ") + target.first
+                        + QStringLiteral(" 请求准备失败：") + generationController.errorMessage());
+            const QVariantMap task = projectController.aiTask(taskId);
+            const QJsonObject manifest = QJsonDocument::fromJson(
+                task.value(QStringLiteral("contextManifestJson")).toString().toUtf8()).object();
+
+            QStringList responseCandidates;
+            if (operation == QStringLiteral("script_generate")
+                && target.first == QStringLiteral("project")) {
+                for (int candidateIndex = 0; candidateIndex < candidateCount; ++candidateIndex) {
+                    QJsonArray episodes;
+                    for (const QVariant& value : projectController.episodes()) {
+                        const QVariantMap episode = value.toMap();
+                        episodes.append(QJsonObject{
+                            {QStringLiteral("episodeId"), episode.value(QStringLiteral("id")).toString()},
+                            {QStringLiteral("title"), episode.value(QStringLiteral("title")).toString()},
+                            {QStringLiteral("text"), QStringLiteral("全剧候选 %1。")
+                                 .arg(candidateIndex + 1)}
+                        });
+                    }
+                    responseCandidates.append(QString::fromUtf8(QJsonDocument(QJsonObject{
+                        {QStringLiteral("format"), QStringLiteral("sceneforge.project-script.v1")},
+                        {QStringLiteral("episodes"), episodes}
+                    }).toJson(QJsonDocument::Compact)));
+                }
+            } else if (operation == QStringLiteral("script_analysis")) {
+                const bool dialogueTarget = target.first == QStringLiteral("script_block")
+                    && target.second == dialogueBlockId;
+                const QString sourceId = dialogueTarget ? dialogueBlockId : initialBlockId;
+                QString sourceText;
+                for (const QVariant& value : originalBlocks) {
+                    const QVariantMap block = value.toMap();
+                    if (block.value(QStringLiteral("id")).toString() == sourceId) {
+                        sourceText = block.value(QStringLiteral("text")).toString().trimmed();
+                    }
+                }
+                const QJsonObject finding{
+                    {QStringLiteral("sourceId"), sourceId},
+                    {QStringLiteral("quote"), sourceText},
+                    {QStringLiteral("category"), QStringLiteral("continuity")},
+                    {QStringLiteral("severity"), QStringLiteral("low")},
+                    {QStringLiteral("observation"), QStringLiteral("测试发现。")},
+                    {QStringLiteral("reason"), QStringLiteral("用于验证服务响应持久化。")},
+                    {QStringLiteral("suggestion"), QStringLiteral("人工复核。")}
+                };
+                const QJsonObject analysis{
+                    {QStringLiteral("format"),
+                     QStringLiteral("sceneforge.script-analysis.v1")},
+                    {QStringLiteral("findings"), QJsonArray{finding}}
+                };
+                responseCandidates.append(QString::fromUtf8(
+                    QJsonDocument(analysis).toJson(QJsonDocument::Compact)));
+            } else if (operation == QStringLiteral("script_rewrite")
+                       || operation == QStringLiteral("script_compress")
+                       || operation == QStringLiteral("script_expand")
+                       || operation == QStringLiteral("script_polish")
+                       || operation == QStringLiteral("script_style_adjust")) {
+                for (int candidateIndex = 0; candidateIndex < candidateCount; ++candidateIndex) {
+                    if (target.first == QStringLiteral("script_block")) {
+                        responseCandidates.append(operation + QStringLiteral(" 候选 %1。\n")
+                                                      .arg(candidateIndex + 1));
+                        continue;
+                    }
+                    QJsonArray rewrittenBlocks;
+                    const QJsonArray targetBlocks = manifest.value(
+                        QStringLiteral("targetScriptBlocks")).toArray();
+                    for (const QJsonValue& value : targetBlocks) {
+                        const QJsonObject block = value.toObject();
+                        rewrittenBlocks.append(QJsonObject{
+                            {QStringLiteral("blockId"), block.value(
+                                 QStringLiteral("blockId"))},
+                            {QStringLiteral("text"), operation + QStringLiteral(" 候选 %1。")
+                                 .arg(candidateIndex + 1)}
+                        });
+                    }
+                    responseCandidates.append(QString::fromUtf8(QJsonDocument(QJsonObject{
+                        {QStringLiteral("format"),
+                         QStringLiteral("sceneforge.script-block-rewrites.v1")},
+                        {QStringLiteral("blocks"), rewrittenBlocks}
+                    }).toJson(QJsonDocument::Compact)));
+                }
+            } else {
+                for (int candidateIndex = 0; candidateIndex < candidateCount; ++candidateIndex) {
+                    responseCandidates.append(operation + QStringLiteral(" 候选 %1。\n")
+                                                  .arg(candidateIndex + 1));
+                }
+            }
+
+            QJsonArray choices;
+            for (const QString& candidate : responseCandidates) {
+                choices.append(QJsonObject{{QStringLiteral("message"), QJsonObject{
+                    {QStringLiteral("role"), QStringLiteral("assistant")},
+                    {QStringLiteral("content"), candidate}
+                }}});
+            }
+            server.setResponseBody(QJsonDocument(QJsonObject{
+                {QStringLiteral("choices"), choices}
+            }).toJson(QJsonDocument::Compact));
+
+            bool taskFinished = false;
+            QEventLoop wait;
+            QObject::connect(&projectController,
+                             &sceneforge::project::ProjectController::aiGenerationTasksChanged,
+                             &wait, [&] {
+                const QString status = projectController.aiTask(taskId)
+                                           .value(QStringLiteral("status")).toString();
+                if (status == QStringLiteral("succeeded") || status == QStringLiteral("failed")) {
+                    taskFinished = true;
+                    wait.quit();
+                }
+            });
+            require(generationController.submitPreparedTask(taskId),
+                    operation + QStringLiteral(" / ") + target.first
+                        + QStringLiteral(" 提交失败：") + generationController.errorMessage());
+            QTimer::singleShot(5000, &wait, &QEventLoop::quit);
+            if (!taskFinished) {
+                wait.exec();
+            }
+
+            const QVariantMap completedTask = projectController.aiTask(taskId);
+            bool candidateCountMatches = true;
+            if (hasMultipleCandidates) {
+                QStringList savedCandidates;
+                int selectedIndex = -1;
+                candidateCountMatches = sceneforge::project::decodeScriptCandidates(
+                    completedTask.value(QStringLiteral("candidateText")).toString(),
+                    &savedCandidates, &selectedIndex)
+                    && savedCandidates.size() == candidateCount && selectedIndex == 0;
+            }
+            require(taskFinished && !server.request().isEmpty() && candidateCountMatches
+                        && completedTask.value(QStringLiteral("status")).toString()
+                               == QStringLiteral("succeeded")
+                        && !completedTask.value(QStringLiteral("candidateText")).toString().isEmpty()
+                        && completedTask.value(QStringLiteral("targetType")).toString()
+                               == target.first
+                        && completedTask.value(QStringLiteral("targetId")).toString()
+                               == target.second
+                        && projectController.scriptText() == originalScript
+                        && projectController.scriptBlocks() == originalBlocks
+                        && projectController.scriptVersions().size() == originalVersionCount,
+                    operation + QStringLiteral(" / ") + target.first
+                        + QStringLiteral(" 服务响应没有成功持久化为候选，或提前修改了剧本。状态：")
+                        + completedTask.value(QStringLiteral("status")).toString()
+                        + QStringLiteral("；错误：")
+                        + completedTask.value(QStringLiteral("errorMessage")).toString());
+
+            if (operation == QStringLiteral("script_analysis")) {
+                require(!projectController.acceptAiTask(taskId)
+                            && projectController.scriptBlocks() == originalBlocks
+                            && projectController.scriptVersions().size() == originalVersionCount
+                            && projectController.aiTask(taskId).value(QStringLiteral("status"))
+                                   .toString() == QStringLiteral("succeeded"),
+                        caseLabel + QStringLiteral("分析结果改变了正式剧本或历史版本。"));
+                projectController.clearError();
+                continue;
+            }
+            if (operation == QStringLiteral("script_generate")
+                && target.first == QStringLiteral("scene")) {
+                // 场景候选须经界面的四项设定核对，专项 QML 测试验证此确认流程。
+                require(projectController.aiTask(taskId).value(QStringLiteral("status"))
+                            .toString() == QStringLiteral("succeeded"),
+                        caseLabel + QStringLiteral("场景候选未保持待人工核对状态。"));
+                continue;
+            }
+
+            const QString selectedText = responseCandidates.last();
+            if (hasMultipleCandidates) {
+                QString selectedEnvelope;
+                require(sceneforge::project::encodeScriptCandidates(
+                            responseCandidates, candidateCount - 1, &selectedEnvelope)
+                            && projectController.updateAiTaskCandidate(taskId, selectedEnvelope),
+                        caseLabel + QStringLiteral("切换候选失败：")
+                            + projectController.errorMessage());
+            }
+            require(projectController.acceptAiTask(taskId),
+                    caseLabel + QStringLiteral("采纳失败：") + projectController.errorMessage());
+            const QVariantList acceptedBlocks = projectController.scriptBlocks();
+            const QVariantList acceptedVersions = projectController.scriptVersions();
+            require(projectController.aiTask(taskId).value(QStringLiteral("status"))
+                        .toString() == QStringLiteral("accepted")
+                        && acceptedVersions.size() == originalVersionCount + 1,
+                    caseLabel + QStringLiteral("采纳状态或原稿/候选版本数量错误。"));
+
+            const bool projectGeneration = operation == QStringLiteral("script_generate")
+                && target.first == QStringLiteral("project");
+            const bool insertion = operation == QStringLiteral("script_continue")
+                || (operation == QStringLiteral("script_generate")
+                    && target.first == QStringLiteral("episode"));
+            QHash<QString, QString> replacements;
+            if (!projectGeneration && !insertion) {
+                if (target.first == QStringLiteral("script_block")) {
+                    replacements.insert(target.second, selectedText);
+                } else {
+                    const QJsonArray rewrittenBlocks = QJsonDocument::fromJson(
+                        selectedText.toUtf8()).object().value(QStringLiteral("blocks")).toArray();
+                    for (const QJsonValue& value : rewrittenBlocks) {
+                        const QJsonObject block = value.toObject();
+                        replacements.insert(block.value(QStringLiteral("blockId")).toString(),
+                                            block.value(QStringLiteral("text")).toString());
+                    }
+                }
+            }
+            qsizetype insertionIndex = originalBlocks.size();
+            if (operation == QStringLiteral("script_continue")
+                && (target.first == QStringLiteral("scene")
+                    || target.first == QStringLiteral("script_block"))) {
+                for (qsizetype index = 0; index < originalBlocks.size(); ++index) {
+                    const QVariantMap block = originalBlocks.at(index).toMap();
+                    const QString field = target.first == QStringLiteral("scene")
+                        ? QStringLiteral("sceneId") : QStringLiteral("id");
+                    if (block.value(field).toString() == target.second) {
+                        insertionIndex = index + 1;
+                    }
+                }
+            }
+            require(acceptedBlocks.size() == originalBlocks.size() + (insertion ? 1 : 0),
+                    caseLabel + QStringLiteral("采纳时错误地增删了段落。"));
+            for (qsizetype index = 0; index < originalBlocks.size(); ++index) {
+                const QVariantMap before = originalBlocks.at(index).toMap();
+                const QVariantMap after = acceptedBlocks.at(
+                    index + (insertion && index >= insertionIndex ? 1 : 0)).toMap();
+                const QString id = before.value(QStringLiteral("id")).toString();
+                require(after.value(QStringLiteral("id")) == before.value(QStringLiteral("id"))
+                            && after.value(QStringLiteral("blockType"))
+                                   == before.value(QStringLiteral("blockType"))
+                            && after.value(QStringLiteral("sceneId"))
+                                   == before.value(QStringLiteral("sceneId"))
+                            && after.value(QStringLiteral("text")).toString()
+                                   == replacements.value(id, before.value(
+                                          QStringLiteral("text")).toString()),
+                        caseLabel + QStringLiteral("改变了非目标正文、段落身份、类型或场次关联。"));
+            }
+            if (insertion) {
+                const QVariantMap inserted = acceptedBlocks.at(insertionIndex).toMap();
+                const QString expectedSceneId = target.first == QStringLiteral("scene")
+                        || target.first == QStringLiteral("script_block")
+                    ? sceneId : QString();
+                require(inserted.value(QStringLiteral("text")).toString() == selectedText
+                            && inserted.value(QStringLiteral("sceneId")).toString()
+                                   == expectedSceneId,
+                        caseLabel + QStringLiteral("续写/生成没有在目标位置插入选定正文。"));
+            }
+            const QVariantMap savedVersion = acceptedVersions.last().toMap();
+            const QString expectedVersionText = projectGeneration
+                ? QJsonDocument::fromJson(selectedText.toUtf8()).object()
+                      .value(QStringLiteral("episodes")).toArray().first().toObject()
+                      .value(QStringLiteral("text")).toString()
+                : originalScript;
+            require(savedVersion.value(QStringLiteral("text")).toString() == expectedVersionText
+                        && savedVersion.value(QStringLiteral("versionType")).toString()
+                               == (projectGeneration ? QStringLiteral("generated_candidate")
+                                                     : QStringLiteral("user_edit")),
+                    caseLabel + QStringLiteral("没有保留原稿或选定的全剧候选版本。"));
+            require(!projectController.acceptAiTask(taskId)
+                        && projectController.scriptBlocks() == acceptedBlocks
+                        && projectController.scriptVersions() == acceptedVersions,
+                    caseLabel + QStringLiteral("重复采纳产生了重复写入。"));
+            projectController.clearError();
+
+            const QString projectPath = projectController.currentProjectPath();
+            require(projectController.closeProject() && projectController.openProject(projectPath),
+                    caseLabel + QStringLiteral("重开失败：") + projectController.errorMessage());
+            require(projectController.scriptBlocks() == acceptedBlocks
+                        && projectController.scriptVersions() == acceptedVersions
+                        && projectController.aiTask(taskId).value(QStringLiteral("status"))
+                               .toString() == QStringLiteral("accepted"),
+                    caseLabel + QStringLiteral("重开后没有恢复确认结果及版本。"));
+        }
+    }
 }
 
 void verifyProjectScriptGenerationFlow()
@@ -635,6 +1223,131 @@ void verifyProjectScriptGenerationFlow()
                 && continuedVersions.last().toMap().value(QStringLiteral("text")).toString()
                        == secondOriginal,
             QStringLiteral("确认全剧续写后没有只追加到最后一集，或未保存其原稿版本。"));
+
+    const QString movedTargetTaskId = generation.prepareTask(
+        QStringLiteral("script_continue"), QStringLiteral("project"),
+        controller.currentProjectId(), profileId, false, false, true,
+        QStringLiteral("继续写下一集。"));
+    require(!movedTargetTaskId.isEmpty(), generation.errorMessage());
+    require(controller.setAiTaskRunning(movedTargetTaskId), controller.errorMessage());
+    require(controller.completeAiTask(movedTargetTaskId,
+                                      QStringLiteral("过期的全剧续写候选。"), {}),
+            controller.errorMessage());
+    require(controller.createEpisode(QStringLiteral("第三集")), controller.errorMessage());
+    const QString thirdEpisodeId = controller.currentEpisodeId();
+    require(controller.selectEpisode(secondEpisodeId), controller.errorMessage());
+    const qsizetype secondEpisodeVersionCount = controller.scriptVersions().size();
+    require(!controller.acceptAiTask(movedTargetTaskId),
+            QStringLiteral("末尾剧集身份变化后仍接受过期的全剧续写候选。"));
+    controller.clearError();
+    require(controller.selectEpisode(thirdEpisodeId)
+                && controller.scriptText().trimmed().isEmpty(),
+            QStringLiteral("拒绝过期全剧续写时仍写入了新末尾剧集。"));
+    require(controller.selectEpisode(secondEpisodeId)
+                && controller.scriptVersions().size() == secondEpisodeVersionCount
+                && controller.scriptText().contains(continuationText.trimmed()),
+            QStringLiteral("拒绝过期全剧续写时修改了原目标剧集。"));
+
+    const QString changedScriptTaskId = generation.prepareTask(
+        QStringLiteral("script_continue"), QStringLiteral("project"),
+        controller.currentProjectId(), profileId, false, false, true,
+        QStringLiteral("从第三集现有剧本继续。"));
+    require(!changedScriptTaskId.isEmpty(), generation.errorMessage());
+    require(controller.setAiTaskRunning(changedScriptTaskId), controller.errorMessage());
+    require(controller.completeAiTask(changedScriptTaskId,
+                                      QStringLiteral("过期的第三集续写候选。"), {}),
+            controller.errorMessage());
+    require(controller.selectEpisode(thirdEpisodeId), controller.errorMessage());
+    const QString thirdBlockId = controller.scriptBlocks().first().toMap()
+                                     .value(QStringLiteral("id")).toString();
+    const QString userUpdatedText = QStringLiteral("第三集用户后续补充的开场。\n");
+    require(controller.updateScriptBlock(thirdBlockId, QStringLiteral("action"), userUpdatedText),
+            controller.errorMessage());
+    require(!controller.acceptAiTask(changedScriptTaskId),
+            QStringLiteral("全剧剧本变化后仍接受基于旧上下文的续写候选。"));
+    controller.clearError();
+    require(controller.scriptText().contains(userUpdatedText.trimmed()),
+            QStringLiteral("拒绝过期续写候选时覆盖了用户的新剧本内容。"));
+
+    const QString renamedTargetTaskId = generation.prepareTask(
+        QStringLiteral("script_continue"), QStringLiteral("project"),
+        controller.currentProjectId(), profileId, false, false, true,
+        QStringLiteral("检查末集标题快照。"));
+    require(!renamedTargetTaskId.isEmpty(), generation.errorMessage());
+    require(controller.setAiTaskRunning(renamedTargetTaskId), controller.errorMessage());
+    require(controller.completeAiTask(renamedTargetTaskId,
+                                      QStringLiteral("基于旧标题的续写。"), {}),
+            controller.errorMessage());
+    const qsizetype thirdVersionCountBeforeRename = controller.scriptVersions().size();
+    require(controller.renameEpisode(thirdEpisodeId, QStringLiteral("第三集标题已修改")),
+            controller.errorMessage());
+    require(!controller.acceptAiTask(renamedTargetTaskId),
+            QStringLiteral("末集标题变化后仍接受了过期的全剧续写候选。"));
+    controller.clearError();
+    require(controller.scriptVersions().size() == thirdVersionCountBeforeRename
+                && controller.scriptText().contains(userUpdatedText.trimmed()),
+            QStringLiteral("拒绝末集标题过期候选时创建了版本或修改了剧本。"));
+    require(controller.renameEpisode(thirdEpisodeId, QStringLiteral("第三集")),
+            controller.errorMessage());
+
+    const QString reorderedTaskId = generation.prepareTask(
+        QStringLiteral("script_continue"), QStringLiteral("project"),
+        controller.currentProjectId(), profileId, false, false, true,
+        QStringLiteral("检查剧集顺序快照。"));
+    require(!reorderedTaskId.isEmpty(), generation.errorMessage());
+    require(controller.setAiTaskRunning(reorderedTaskId), controller.errorMessage());
+    require(controller.completeAiTask(reorderedTaskId,
+                                      QStringLiteral("基于旧顺序的续写。"), {}),
+            controller.errorMessage());
+    require(controller.moveEpisode(firstEpisodeId, 1), controller.errorMessage());
+    require(!controller.acceptAiTask(reorderedTaskId),
+            QStringLiteral("全剧剧集顺序变化后仍接受了过期续写候选。"));
+    controller.clearError();
+    require(controller.selectEpisode(thirdEpisodeId), controller.errorMessage());
+    require(controller.scriptText().contains(userUpdatedText.trimmed()),
+            QStringLiteral("拒绝剧集顺序过期候选时修改了末集剧本。"));
+    require(controller.moveEpisode(firstEpisodeId, -1), controller.errorMessage());
+
+    require(controller.createBibleItem(QStringLiteral("character"), QStringLiteral("顾遥"),
+                                      QStringLiteral("坚持查明真相。")),
+            controller.errorMessage());
+    const QString bibleItemId = controller.bibleItems().first().toMap()
+                                    .value(QStringLiteral("id")).toString();
+    const QString beforeContextExpiry = controller.scriptText();
+    const QString changedBriefTaskId = generation.prepareTask(
+        QStringLiteral("script_continue"), QStringLiteral("project"),
+        controller.currentProjectId(), profileId, true, true, true,
+        QStringLiteral("基于当前简报与设定继续。"));
+    require(!changedBriefTaskId.isEmpty(), generation.errorMessage());
+    require(controller.setAiTaskRunning(changedBriefTaskId), controller.errorMessage());
+    require(controller.completeAiTask(changedBriefTaskId,
+                                      QStringLiteral("基于旧简报的过期续写。"), {}),
+            controller.errorMessage());
+    require(controller.updateDraftField(QStringLiteral("theme"), QStringLiteral("新主题方向")),
+            controller.errorMessage());
+    require(!controller.acceptAiTask(changedBriefTaskId),
+            QStringLiteral("简报在生成后变化时仍接受了全剧续写候选。"));
+    controller.clearError();
+    require(controller.scriptText() == beforeContextExpiry,
+            QStringLiteral("拒绝简报过期续写时修改了正式剧本。"));
+
+    const QString changedBibleTaskId = generation.prepareTask(
+        QStringLiteral("script_continue"), QStringLiteral("project"),
+        controller.currentProjectId(), profileId, true, true, true,
+        QStringLiteral("基于当前设定继续。"));
+    require(!changedBibleTaskId.isEmpty(), generation.errorMessage());
+    require(controller.setAiTaskRunning(changedBibleTaskId), controller.errorMessage());
+    require(controller.completeAiTask(changedBibleTaskId,
+                                      QStringLiteral("基于旧设定的过期续写。"), {}),
+            controller.errorMessage());
+    require(controller.updateBibleItem(bibleItemId, QStringLiteral("顾遥"),
+                                       QStringLiteral("决定先保护同伴。")),
+            controller.errorMessage());
+    require(!controller.acceptAiTask(changedBibleTaskId),
+            QStringLiteral("创作圣经在生成后变化时仍接受了全剧续写候选。"));
+    controller.clearError();
+    require(controller.scriptText() == beforeContextExpiry,
+            QStringLiteral("拒绝创作圣经过期续写时修改了正式剧本。"));
 }
 
 void verifyBatchScriptRewriteGenerationFlow()
@@ -788,6 +1501,229 @@ void verifyBatchScriptRewriteGenerationFlow()
                 && controller.scriptVersions().first().toMap()
                        .value(QStringLiteral("text")).toString().contains(thirdOriginal),
             QStringLiteral("批量采纳没有为第二集写入所选方案并保留原稿。"));
+
+    struct ScriptSnapshot final {
+        QHash<QString, QString> textByBlockId;
+        QHash<QString, int> versionCountByEpisodeId;
+    };
+    const auto snapshotScripts = [&controller, &firstEpisodeId, &secondEpisodeId] {
+        ScriptSnapshot snapshot;
+        for (const QString& episodeId : {firstEpisodeId, secondEpisodeId}) {
+            require(controller.selectEpisode(episodeId), controller.errorMessage());
+            snapshot.versionCountByEpisodeId.insert(episodeId,
+                                                    controller.scriptVersions().size());
+            for (const QVariant& value : controller.scriptBlocks()) {
+                const QVariantMap block = value.toMap();
+                snapshot.textByBlockId.insert(block.value(QStringLiteral("id")).toString(),
+                                              block.value(QStringLiteral("text")).toString());
+            }
+        }
+        return snapshot;
+    };
+    const QStringList transformOperations{
+        QStringLiteral("script_compress"), QStringLiteral("script_expand"),
+        QStringLiteral("script_polish"), QStringLiteral("script_style_adjust")};
+    const QList<QPair<QString, QString>> transformTargets{
+        {QStringLiteral("scene"), firstSceneId},
+        {QStringLiteral("episode"), firstEpisodeId},
+        {QStringLiteral("project"), controller.currentProjectId()}
+    };
+    for (const QString& operation : transformOperations) {
+        for (const auto& target : transformTargets) {
+            const ScriptSnapshot before = snapshotScripts();
+            const QString taskId = generation.prepareTask(
+                operation, target.first, target.second, profileId,
+                false, false, true, QStringLiteral("保持未选中范围不变。"));
+            require(!taskId.isEmpty(), generation.errorMessage());
+            const QJsonObject taskManifest = QJsonDocument::fromJson(
+                controller.aiTask(taskId).value(QStringLiteral("contextManifestJson"))
+                    .toString().toUtf8()).object();
+            const QJsonArray targetBlocks = taskManifest.value(
+                QStringLiteral("targetScriptBlocks")).toArray();
+            require(!targetBlocks.isEmpty(),
+                    operation + QStringLiteral("未固定目标范围中的剧本段落。"));
+            QJsonArray rewrittenBlocks;
+            QHash<QString, QString> candidateTextByBlockId;
+            QSet<QString> targetBlockIds;
+            for (const QJsonValue& value : targetBlocks) {
+                const QString blockId = value.toObject().value(
+                    QStringLiteral("blockId")).toString();
+                const QString candidateText = operation + QStringLiteral("：") + blockId;
+                targetBlockIds.insert(blockId);
+                candidateTextByBlockId.insert(blockId, candidateText);
+                rewrittenBlocks.append(QJsonObject{
+                    {QStringLiteral("blockId"), blockId},
+                    {QStringLiteral("text"), candidateText}
+                });
+            }
+            const QString candidate = QString::fromUtf8(QJsonDocument(QJsonObject{
+                {QStringLiteral("format"), QStringLiteral("sceneforge.script-block-rewrites.v1")},
+                {QStringLiteral("blocks"), rewrittenBlocks}
+            }).toJson(QJsonDocument::Compact));
+            require(controller.setAiTaskRunning(taskId), controller.errorMessage());
+            require(controller.completeAiTask(taskId, candidate, {}), controller.errorMessage());
+            require(snapshotScripts().textByBlockId == before.textByBlockId,
+                    operation + QStringLiteral("候选返回时提前改写了正式剧本。"));
+            require(controller.acceptAiTask(taskId), controller.errorMessage());
+            const ScriptSnapshot after = snapshotScripts();
+            require(after.textByBlockId.size() == before.textByBlockId.size(),
+                    operation + QStringLiteral("改写时增删了目标范围外的段落。"));
+            for (auto block = before.textByBlockId.cbegin();
+                 block != before.textByBlockId.cend(); ++block) {
+                const QString expectedText = targetBlockIds.contains(block.key())
+                    ? candidateTextByBlockId.value(block.key()) : block.value();
+                require(after.textByBlockId.value(block.key()) == expectedText,
+                        operation + QStringLiteral(" / ") + target.first
+                            + QStringLiteral("越界改写或漏写目标段落。"));
+            }
+            for (const QString& episodeId : {firstEpisodeId, secondEpisodeId}) {
+                const bool affected = target.first == QStringLiteral("project")
+                    || episodeId == firstEpisodeId;
+                require(after.versionCountByEpisodeId.value(episodeId)
+                            == before.versionCountByEpisodeId.value(episodeId)
+                                   + (affected ? 1 : 0),
+                        operation + QStringLiteral("没有仅为受影响剧集保存原稿版本。"));
+            }
+        }
+    }
+}
+
+void verifyScopedScriptContinuationPlacementAndStaleness()
+{
+    QTemporaryDir temporaryDirectory;
+    require(temporaryDirectory.isValid(), QStringLiteral("无法创建剧本局部续写测试目录。"));
+    sceneforge::project::ProjectController controller;
+    require(controller.setLibraryRoot(temporaryDirectory.path()), controller.errorMessage());
+    require(controller.createProject(QStringLiteral("局部剧本续写"), {},
+                                     QStringLiteral("series")),
+            controller.errorMessage());
+    const QString episodeId = controller.currentEpisodeId();
+    require(controller.createScene(), controller.errorMessage());
+    const QString firstSceneId = controller.scenes().first().toMap()
+                                     .value(QStringLiteral("id")).toString();
+    require(controller.createScene(), controller.errorMessage());
+    const QString emptySceneId = controller.scenes().last().toMap()
+                                     .value(QStringLiteral("id")).toString();
+    require(controller.createScene(), controller.errorMessage());
+    const QString lastSceneId = controller.scenes().last().toMap()
+                                    .value(QStringLiteral("id")).toString();
+
+    const QString firstBlockId = controller.scriptBlocks().first().toMap()
+                                     .value(QStringLiteral("id")).toString();
+    const QString firstBlockText = QStringLiteral("林澈：我先把门锁上。\n");
+    require(controller.setScriptBlockScene(firstBlockId, firstSceneId),
+            controller.errorMessage());
+    require(controller.updateScriptBlock(firstBlockId, QStringLiteral("dialogue"), firstBlockText),
+            controller.errorMessage());
+    require(controller.createScriptBlock(QStringLiteral("action"), lastSceneId),
+            controller.errorMessage());
+    const QString secondSceneFirstBlockId = controller.scriptBlocks().last().toMap()
+                                                .value(QStringLiteral("id")).toString();
+    const QString secondSceneFirstText = QStringLiteral("走廊的灯闪了两下。\n");
+    require(controller.updateScriptBlock(secondSceneFirstBlockId, QStringLiteral("action"),
+                                          secondSceneFirstText),
+            controller.errorMessage());
+    require(controller.createScriptBlock(QStringLiteral("dialogue"), lastSceneId),
+            controller.errorMessage());
+    const QString secondSceneLastBlockId = controller.scriptBlocks().last().toMap()
+                                               .value(QStringLiteral("id")).toString();
+    const QString secondSceneLastText = QStringLiteral("林澈：有人在后面。\n");
+    require(controller.updateScriptBlock(secondSceneLastBlockId, QStringLiteral("dialogue"),
+                                          secondSceneLastText),
+            controller.errorMessage());
+
+    MockHttpServer server(200, QByteArrayLiteral("{}"));
+    MemoryCredentialStore credentialStore;
+    sceneforge::ai::AiSettingsController settings(&credentialStore);
+    const QString profileId = settings.upsertProfile(profileFor(server).toVariantMap(false));
+    require(!profileId.isEmpty(), settings.errorMessage());
+    require(settings.saveCredential(profileId, QStringLiteral("test-only-secret")),
+            settings.errorMessage());
+    sceneforge::ai::AiGenerationController generation(&controller, &settings, &credentialStore);
+    const auto prepareContinuation = [&generation, &controller, &profileId](
+                                         const QString& targetType,
+                                         const QString& targetId) {
+        const QString taskId = generation.prepareTask(
+            QStringLiteral("script_continue"), targetType, targetId, profileId,
+            false, false, true, QStringLiteral("保持因果并向前续写。"));
+        require(!taskId.isEmpty(), generation.errorMessage());
+        require(controller.setAiTaskRunning(taskId), controller.errorMessage());
+        return taskId;
+    };
+    const auto completeAndAccept = [&controller, &prepareContinuation](
+                                       const QString& targetType,
+                                       const QString& targetId,
+                                       const QString& candidate) {
+        const QString taskId = prepareContinuation(targetType, targetId);
+        require(controller.completeAiTask(taskId, candidate, {}), controller.errorMessage());
+        const QString beforeAccept = controller.scriptText();
+        require(controller.acceptAiTask(taskId), controller.errorMessage());
+        require(controller.scriptText() != beforeAccept,
+                QStringLiteral("局部续写确认后未添加剧本内容。"));
+    };
+
+    completeAndAccept(QStringLiteral("script_block"), firstBlockId,
+                      QStringLiteral("紧接对白的续写。\n"));
+    QVariantList blocks = controller.scriptBlocks();
+    require(blocks.size() == 4
+                && blocks.at(0).toMap().value(QStringLiteral("id")).toString() == firstBlockId
+                && blocks.at(0).toMap().value(QStringLiteral("text")).toString() == firstBlockText
+                && blocks.at(1).toMap().value(QStringLiteral("text")).toString()
+                       == QStringLiteral("紧接对白的续写。\n")
+                && blocks.at(1).toMap().value(QStringLiteral("sceneId")).toString()
+                       == firstSceneId
+                && blocks.at(2).toMap().value(QStringLiteral("id")).toString()
+                       == secondSceneFirstBlockId,
+            QStringLiteral("对白段落续写没有紧接目标追加，或改变了既有段落顺序/身份。"));
+
+    completeAndAccept(QStringLiteral("scene"), firstSceneId,
+                      QStringLiteral("第一场末尾续写。\n"));
+    blocks = controller.scriptBlocks();
+    require(blocks.at(2).toMap().value(QStringLiteral("text")).toString()
+                    == QStringLiteral("第一场末尾续写。\n")
+                && blocks.at(2).toMap().value(QStringLiteral("sceneId")).toString()
+                       == firstSceneId
+                && blocks.at(3).toMap().value(QStringLiteral("id")).toString()
+                       == secondSceneFirstBlockId,
+            QStringLiteral("场次续写没有留在目标场次末尾，或越过后续场次内容。"));
+
+    completeAndAccept(QStringLiteral("scene"), emptySceneId,
+                      QStringLiteral("空场次续写。\n"));
+    blocks = controller.scriptBlocks();
+    require(blocks.at(3).toMap().value(QStringLiteral("text")).toString()
+                    == QStringLiteral("空场次续写。\n")
+                && blocks.at(3).toMap().value(QStringLiteral("sceneId")).toString()
+                       == emptySceneId
+                && blocks.at(4).toMap().value(QStringLiteral("id")).toString()
+                       == secondSceneFirstBlockId,
+            QStringLiteral("空场次续写没有插入后续场次之前。"));
+
+    completeAndAccept(QStringLiteral("episode"), episodeId,
+                      QStringLiteral("本集末尾续写。\n"));
+    blocks = controller.scriptBlocks();
+    require(blocks.last().toMap().value(QStringLiteral("text")).toString()
+                    == QStringLiteral("本集末尾续写。\n"),
+            QStringLiteral("单集续写没有追加到目标剧集末尾。"));
+
+    const QString staleTaskId = prepareContinuation(QStringLiteral("script_block"), firstBlockId);
+    require(controller.completeAiTask(staleTaskId, QStringLiteral("过期续写候选。"), {}),
+            controller.errorMessage());
+    const QString userEdit = QStringLiteral("用户后来修改的门锁对白。\n");
+    require(controller.updateScriptBlock(firstBlockId, QStringLiteral("dialogue"), userEdit),
+            controller.errorMessage());
+    require(!controller.acceptAiTask(staleTaskId),
+            QStringLiteral("目标对白变化后仍采纳了过期续写候选。"));
+    controller.clearError();
+    require(controller.scriptText().contains(userEdit)
+                && !controller.scriptText().contains(QStringLiteral("过期续写候选。")),
+            QStringLiteral("拒绝过期局部续写时未保留用户修改，或写入了过期候选。"));
+
+    const QString missingContextTask = generation.prepareTask(
+        QStringLiteral("script_continue"), QStringLiteral("scene"), firstSceneId,
+        profileId, false, false, false, QStringLiteral("没有剧本正文上下文。"));
+    require(missingContextTask.isEmpty(),
+            QStringLiteral("没有目标剧本正文时仍允许创建续写任务。"));
+    generation.clearError();
 }
 
 void verifySingleCandidateSceneReviewEnvelope()
@@ -920,6 +1856,62 @@ void verifyScriptBlockGenerationReplacesSelectedTarget()
                 && projectController.scriptVersions().first().toMap()
                        .value(QStringLiteral("text")).toString() == originalText,
             QStringLiteral("确认段落生成后没有替换指定段落、保留其语义类型和原稿版本。"));
+
+    require(projectController.createScene(), projectController.errorMessage());
+    const QString firstSceneId = projectController.scenes().first().toMap()
+                                     .value(QStringLiteral("id")).toString();
+    require(projectController.createScene(), projectController.errorMessage());
+    const QString secondSceneId = projectController.scenes().last().toMap()
+                                      .value(QStringLiteral("id")).toString();
+    require(projectController.setScriptBlockScene(blockId, firstSceneId),
+            projectController.errorMessage());
+    for (const QString& operation : {QStringLiteral("script_generate"),
+                                     QStringLiteral("script_rewrite")}) {
+        for (const QString& change : {QStringLiteral("text"), QStringLiteral("type"),
+                                      QStringLiteral("scene")}) {
+            const QString staleTaskId = generationController.prepareTask(
+                operation, QStringLiteral("script_block"), blockId, profileId,
+                false, false, true, QStringLiteral("为当前段落提出新的候选。"));
+            require(!staleTaskId.isEmpty(), generationController.errorMessage());
+            require(projectController.setAiTaskRunning(staleTaskId)
+                        && projectController.completeAiTask(
+                            staleTaskId, QStringLiteral("不应覆盖后续修改的旧候选。"), {}),
+                    projectController.errorMessage());
+            const QVariantMap currentBlock = projectController.scriptBlocks().first().toMap();
+            if (change == QStringLiteral("scene")) {
+                const QString newSceneId = currentBlock.value(QStringLiteral("sceneId")).toString()
+                        == firstSceneId ? secondSceneId : firstSceneId;
+                require(projectController.setScriptBlockScene(blockId, newSceneId),
+                        projectController.errorMessage());
+            } else {
+                const QString currentType = currentBlock.value(QStringLiteral("blockType")).toString();
+                const QString newType = change == QStringLiteral("type")
+                    ? (currentType == QStringLiteral("dialogue") ? QStringLiteral("action")
+                                                                 : QStringLiteral("dialogue"))
+                    : currentType;
+                const QString newText = currentBlock.value(QStringLiteral("text")).toString()
+                    + (change == QStringLiteral("text") ? QStringLiteral("用户的后续修改。")
+                                                         : QString());
+                require(projectController.updateScriptBlock(blockId, newType, newText),
+                        projectController.errorMessage());
+            }
+            const QVariantList editedBlocks = projectController.scriptBlocks();
+            const QVariantList preservedVersions = projectController.scriptVersions();
+            require(!projectController.acceptAiTask(staleTaskId)
+                        && projectController.scriptBlocks() == editedBlocks
+                        && projectController.scriptVersions() == preservedVersions
+                        && projectController.aiTask(staleTaskId).value(QStringLiteral("status"))
+                               .toString() == QStringLiteral("succeeded"),
+                    operation + QStringLiteral("在目标的 ") + change
+                        + QStringLiteral(" 变化后仍采纳旧候选或产生了部分写入。"));
+            projectController.clearError();
+            require(!projectController.saveAiTaskCandidateAsScriptVersion(staleTaskId)
+                        && projectController.scriptVersions() == preservedVersions,
+                    operation + QStringLiteral("在目标的 ") + change
+                        + QStringLiteral(" 变化后仍另存了过期候选版本。"));
+            projectController.clearError();
+        }
+    }
 }
 
 void verifyGenerationConfirmationAndCandidateFlow()
@@ -1130,11 +2122,14 @@ void verifyGenerationConfirmationAndCandidateFlow()
     const QStringList rewriteOperations{
         QStringLiteral("script_compress"), QStringLiteral("script_expand"),
         QStringLiteral("script_polish"), QStringLiteral("script_style_adjust")};
-    QString compressionTaskId;
+    QString lastTransformText;
+    QString lastTransformSourceText;
     for (const QString& operation : rewriteOperations) {
+        const QString previousText = projectController.scriptText();
+        const qsizetype previousVersionCount = projectController.scriptVersions().size();
         const QString transformTaskId = generationController.prepareTask(
             operation, QStringLiteral("script_block"), blockId, profileId,
-            false, false, true, QStringLiteral("保留既有剧情事实。"));
+            false, false, true, QStringLiteral("保留既有剧情事实。"), 3);
         require(!transformTaskId.isEmpty(), generationController.errorMessage());
         const QVariantMap transformTask = projectController.aiTask(transformTaskId);
         require(transformTask.value(QStringLiteral("operation")).toString() == operation
@@ -1142,29 +2137,47 @@ void verifyGenerationConfirmationAndCandidateFlow()
                            == QStringLiteral("awaiting_confirmation")
                     && !transformTask.value(QStringLiteral("systemInstruction")).toString().isEmpty(),
                 QStringLiteral("段落改写操作没有生成待确认的专用任务。"));
-        if (operation == QStringLiteral("script_compress")) {
-            compressionTaskId = transformTaskId;
-        } else {
-            require(generationController.cancelTask(transformTaskId),
-                    generationController.errorMessage());
-        }
+        require(projectController.setAiTaskRunning(transformTaskId),
+                projectController.errorMessage());
+        const QStringList transformCandidates{
+            operation + QStringLiteral(" 候选一。\n"),
+            operation + QStringLiteral(" 候选二。\n"),
+            operation + QStringLiteral(" 候选三。\n")};
+        QString candidateEnvelope;
+        require(sceneforge::project::encodeScriptCandidates(transformCandidates, 0,
+                                                             &candidateEnvelope),
+                QStringLiteral("无法编码段落转换候选。"));
+        require(projectController.completeAiTask(transformTaskId, candidateEnvelope, {}),
+                projectController.errorMessage());
+        require(projectController.scriptText() == previousText,
+                QStringLiteral("段落改写候选在确认前改变了正式剧本。"));
+        require(sceneforge::project::encodeScriptCandidates(transformCandidates, 2,
+                                                             &candidateEnvelope),
+                QStringLiteral("无法选择第三个段落转换候选。"));
+        require(projectController.updateAiTaskCandidate(transformTaskId, candidateEnvelope),
+                projectController.errorMessage());
+        const QString acceptedTransformText = transformCandidates.at(2);
+        require(projectController.acceptAiTask(transformTaskId),
+                projectController.errorMessage());
+        const QVariantList transformVersions = projectController.scriptVersions();
+        require(projectController.scriptText() == acceptedTransformText
+                    && transformVersions.size() == previousVersionCount + 1
+                    && transformVersions.last().toMap()
+                           .value(QStringLiteral("versionType")).toString()
+                           == QStringLiteral("user_edit")
+                    && transformVersions.last().toMap().value(QStringLiteral("text")).toString()
+                           == previousText,
+                operation + QStringLiteral("确认后未替换指定段落，或未保留原稿版本。"));
+        lastTransformSourceText = previousText;
+        lastTransformText = acceptedTransformText;
     }
-    require(projectController.setAiTaskRunning(compressionTaskId),
-            projectController.errorMessage());
-    require(projectController.completeAiTask(compressionTaskId,
-                                            QStringLiteral("压缩后的段落候选。"), {}),
-            projectController.errorMessage());
-    require(projectController.acceptAiTask(compressionTaskId),
-            projectController.errorMessage());
-    require(projectController.scriptText() == QStringLiteral("压缩后的段落候选。"),
-            QStringLiteral("确认段落压缩候选后没有替换指定段落。"));
     const QVariantList preservedVersions = projectController.scriptVersions();
     require(!preservedVersions.isEmpty()
                 && preservedVersions.last().toMap().value(QStringLiteral("versionType")).toString()
                        == QStringLiteral("user_edit")
                 && preservedVersions.last().toMap().value(QStringLiteral("text")).toString()
-                       == QStringLiteral("剧本候选第二版。"),
-            QStringLiteral("采纳覆盖式 AI 改写时没有保存原剧本版本。"));
+                       == lastTransformSourceText,
+            QStringLiteral("采纳覆盖式 AI 改写后没有保留最近的正式原稿版本。"));
     const QString multiRewriteTaskId = generationController.prepareTask(
         QStringLiteral("script_rewrite"), QStringLiteral("script_block"), blockId,
         profileId, false, false, true, QStringLiteral("改写这句对白，保持事实。"), 3);
@@ -1191,7 +2204,7 @@ void verifyGenerationConfirmationAndCandidateFlow()
     require(projectController.scriptText() == QStringLiteral("改写候选第三版。")
                 && projectController.scriptVersions().last().toMap()
                        .value(QStringLiteral("text")).toString()
-                       == QStringLiteral("压缩后的段落候选。"),
+                       == lastTransformText,
             QStringLiteral("选定的对白改写候选没有被应用，或原稿未保留为独立版本。"));
     const QString combinedTaskId = generationController.prepareTask(
         QStringLiteral("script_rewrite"), QStringLiteral("script_block"), blockId,
@@ -1794,11 +2807,15 @@ int main(int argc, char* argv[])
         verifyMultipleCandidateResponse();
         verifyAuthenticationFailure();
         verifyCancellation();
+        verifyGenerationFailureAndRunningCancellation();
         verifyStructuredScriptAnalysisPreview();
+        verifyScriptOperationTargetMatrix();
+        verifyScriptBlockGenerationReplacesSelectedTarget();
+        verifyScriptServiceResponseTargetMatrix();
         verifyProjectScriptGenerationFlow();
+        verifyScopedScriptContinuationPlacementAndStaleness();
         verifyBatchScriptRewriteGenerationFlow();
         verifySingleCandidateSceneReviewEnvelope();
-        verifyScriptBlockGenerationReplacesSelectedTarget();
         verifyGenerationConfirmationAndCandidateFlow();
         verifyBibleUpdateMultipleCandidateFlow();
         std::cout << "PASS: OpenAI-compatible text requests, structured responses, errors, and cancellation\n";
