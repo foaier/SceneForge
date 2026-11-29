@@ -156,6 +156,36 @@ TestCase {
         compare(projectController.projects.length, 2)
     }
 
+    function test_projectPackageContentsCanBeSelected() {
+        findChild(appWindow, "blankEntryButton").clicked()
+        findChild(appWindow, "createProjectButton").clicked()
+        tryCompare(projectController, "hasOpenProject", true)
+        tryCompare(projectController, "saveStatus", "saved", 4000)
+
+        findChild(appWindow, "createProjectPackageButton").clicked()
+        var dialog = findChild(appWindow, "packageContentsDialog")
+        verify(dialog !== null)
+        tryVerify(function() { return dialog.visible })
+
+        var storyCheck = findChild(appWindow, "packageStoryCheck")
+        var bibleCheck = findChild(appWindow, "packageBibleCheck")
+        var storyboardCheck = findChild(appWindow, "packageStoryboardCheck")
+        var referencesCheck = findChild(appWindow, "packageReferencesCheck")
+        var versionsCheck = findChild(appWindow, "packageVersionsCheck")
+        var mediaCheck = findChild(appWindow, "packageMediaCheck")
+        verify(storyCheck !== null && bibleCheck !== null && storyboardCheck !== null
+               && referencesCheck !== null && versionsCheck !== null && mediaCheck !== null)
+        verify(storyCheck.checked && bibleCheck.checked && storyboardCheck.checked
+               && referencesCheck.checked && versionsCheck.checked && mediaCheck.checked)
+
+        bibleCheck.checked = false
+        storyboardCheck.checked = false
+        mediaCheck.checked = false
+        verify(storyCheck.checked && !bibleCheck.checked && !storyboardCheck.checked
+               && referencesCheck.checked && versionsCheck.checked && !mediaCheck.checked)
+        dialog.close()
+    }
+
     function test_blankProjectAllowsUndecidedFields() {
         findChild(appWindow, "blankEntryButton").clicked()
         findChild(appWindow, "createProjectButton").clicked()
