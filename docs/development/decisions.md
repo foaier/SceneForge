@@ -1,9 +1,9 @@
 ---
 title: 技术决策记录
 doc_id: DEV-007
-version: 0.7-draft
+version: 0.10-draft
 date_created: 2026-11-27
-last_updated: 2026-11-28
+last_updated: 2026-11-30
 status: discussion-draft
 ---
 
@@ -37,7 +37,7 @@ status: discussion-draft
 
 - **DEC-001 最低 Windows 版本**：RFC-001 指定 Windows 10/11 优先。Windows 10 Home/Pro 常规支持已于 2025-10-14 结束；产品可兼容 Windows 10，但是否将其列为持续支持平台、以及具体版本，需要确认更新策略后确定。
 - **DEC-002 Qt 与 FFmpeg 发行许可**：按实际 Qt 模块、FFmpeg build flags、编解码器和分发方式审查；调用子进程不免除随应用分发二进制的责任。
-- **DEC-003 剧本文档库**：格式范围和候选依赖已做第一轮原型调查；PDF 文本提取依赖及真实办公软件互操作尚未通过验证，完整决策保持开放。结论见下文 TASK-R002-016 记录。
+- **DEC-003 剧本文档库**：PDFium 原生 C 接口已通过 C++20 构建和代表性输入验证，作为 PDF 文本提取优先候选；DOCX 原生容器/结构原型也已通过，可启动有限 DOCX/PDF 读取校正子范围。其他格式互操作、正式集成和辅助技术验证未关闭，完整决策保持开放。结论见下文 TASK-R002-016 记录。
 - **DEC-004 专业剪辑引擎**：阶段 4 前比较 MLT 和其他成熟方案；FFmpeg CLI 不承担实时时间线编辑器职责。
 - **DEC-006 安装与更新**：MSIX、MSI 或其他 Windows 安装方式，自动更新与离线安装策略待发行模式确定后决策。
 - **DEC-007 Windows 发行架构**：首发 x64 是否唯一支持，ARM64 是否列入兼容计划。
@@ -56,23 +56,58 @@ status: discussion-draft
 
 ## TASK-R002-016 剧本文档格式与依赖调查
 
-**检查日期：2026-11-28。状态：部分完成。** 代表性合成样例已建立并验证。当前开发机未安装 Final Draft、Microsoft Word 或 LibreOffice，因此没有这些应用实际导出的互操作文件；PDF 文本提取器和产品分发许可策略也尚未确定。因此本节定义的是暂定支持边界，不表示应用已实现或已通过格式互操作验收。
+**检查日期：2026-11-28；补充验证：2026-11-29、2026-11-30。状态：部分完成。** 本机 LibreOffice 26.8.3.1 已完成 DOCX 打开/往返和 PDF 导出；Microsoft Word、Final Draft/Fade In 和屏幕阅读器仍未验证。2026-11-30，PDFium 160.0.8179.0 的原生 C 接口通过现用 MinGW 13.1.0/C++20/Qt 6.11.2 构建和独立原型 CTest，成为 PDF 文本提取优先候选；不需要等待 Qt PDF 模块安装。PdfPig 保留作历史对照工具。同日，libzip 1.12.1/zlib 1.4 已按现用工具链重建，DOCX 容器与 Qt XML 结构读取通过正常/异常样例及真实 Writer 文件验证。DOCX 与 PDFium 联合原型 CTest 4/4 通过，可启动对应的有限导入校正子范围；应用导入尚未集成，其他格式及整体互操作验收仍保持开放。
 
 | 格式/用途 | 首阶段拟定范围 | 样例结果与证据 | 当前结论 |
 |---|---|---|---|
 | Fountain 导入/导出 | 有限支持 UTF-8 剧本文本、标题页常用字段、分集/段落、场景标题、动作、角色、对白、括号、转场、注释及删稿区；非标准语法和无法映射字段需在转换预览中列明，保留原文件 | 合成样例覆盖上述结构及中文；对照 Fountain 官方语法说明。候选 `screenplay-tools` C++ 解析器 smoke test 得到 12 个语义元素，但未做完整字段对照和往返测试 | 可继续实现窄范围原型；不承诺支持所有方言或所有排版特性 |
 | FDX 导入/导出 | 有限支持常用剧本段落和已验证的场景编号；已知支持的扩展信息逐项核对，未识别 XML/属性必须保留原件并列入损失预览 | 合成样例包含 `SceneProperties`、`SceneArcBeats`、`Summary`、`DualDialogue`、页眉动态标签及水印。候选解析器 smoke test 仅产出 9 个基础元素：未读取标题页和场景元数据，双人对白子段落变为空角色；代码将未知类型降为 Action，异常时捕获后静默返回 | 候选不可直接采用；必须有真实应用导出样例验证版本和扩展字段。没有公开官方完整 schema 的结论仅限本次检索 |
-| DOCX 导入/导出 | 有限支持语义段落样式、常见标题/对白、基本表格和顺序；复杂排版作为校正线索，不把版面推断伪装成确定剧本结构。输出须使用可理解的语义样式，具体辅助技术可访问性需单独验收 | 合成 OOXML 包包含双栏、带重复表头的表格、场景标题大纲级别、页眉/页脚、分页、修订、超链接及中英文字；.NET 包/XML 检查通过，python-docx 1.2.0 可打开并读出 12 个段落、1 个表格和双栏设置。libzip v1.12.1 静态库与 zlib v1.4 在 MinGW 构建后可读出样例 8 个包成员及 `word/document.xml` 的表格/修订标记。未用 Word/LibreOffice 渲染或屏幕阅读器验证 | OOXML 包处理已有可行候选原型；复杂文档识别、真实软件互操作和可访问性仍待测 |
-| PDF 文本导入 | 仅考虑具有可提取文本层的 PDF；按页提取并进入人工校正，阅读顺序/结构无法确定时标为待确认 | 合成最小文本层 PDF 用 pypdf 6.10.0 抽取 206 字符且内容符合预期；Qt `QPdfWriter` 文字绘制 PDF 抽取为 0 字符；图像 PDF 抽取 0 字符且含一个图像对象。Qt PDF 的 `QPdfDocument::getAllText()` API 存在于 Qt PDF 模块文档，但开发机 Qt 6.11.2 未安装该模块，尚未执行 API 验证 | 样例覆盖已完成；产品提取器仍待定，需在真实文本 PDF 上验证所选依赖。不得将视觉绘制文本视为文本层 |
-| PDF 输出/扫描件 | 可打印视觉 PDF 与可访问 PDF 是不同范围；扫描图片 PDF 首阶段只保留原件、提示人工整理，不承诺 OCR。未证明带结构标签和辅助技术兼容前，不宣称符合 PDF/UA 或等效可访问性要求 | 本机可生成视觉 PDF；所有样例均无 `/StructTreeRoot`，Qt `QPdfWriter` 绘制文字样例也未被 pypdf 提取。Qt 官方文档将 QPdfWriter 描述为绘图输出设备，没有给出本原型所需的结构化标签验收证据 | 视觉输出可作为候选能力；可访问 PDF 输出状态待定，不能把打印成功等同于可访问 |
+| DOCX 导入/导出 | 导入有限保留 XML 顺序、段落直接样式 ID、表格归属及插入/删除修订，复杂版式和未知构造作为校正线索；输出语义样式与可访问性须另验收 | libzip/zlib 在现用 MinGW 13.1.0 重建，Qt XML 读取器通过原创 8 部件和 Writer 往返 12 部件文件，均保留 16 段落、4 表格段落、中英文字和修订分类；容器/关系/XML 的异常输入与限额有自动测试 | 可启动有限读取校正实现；不自动认定剧本类型或执行字段/外部链接。Word 全版本、样式继承、完整 OOXML schema、导出及屏幕阅读器未验收，详见[DOCX 验证](../../app/prototypes/document-format-probe/docx-validation.md) |
+| PDF 文本导入 | 仅考虑具有可提取文本层的 PDF；按页提取并进入人工校正，阅读顺序/结构无法确定时标为待确认 | PDFium 原生原型读取合成文本 213 字符、LibreOffice 两页 334/179 字符；保留中英内容、页序和补充平面字符；混合页保留无文本页，乱码提示替代字符；加密、截断及限额失败不返回部分成功。pypdf/PdfPig 的不同计数作为对照，不代表语义优劣 | 原生 C++ 构建和样例门槛已通过，优先采用固定 PDFium C 接口候选；完整许可清单、下载哈希及验证边界见[原型记录](../../app/prototypes/document-format-probe/pdfium-validation.md)。仍需产品任务隔离/取消、原件保留、结构校正及集成验收 |
+| PDF 输出/扫描件 | 可打印视觉 PDF 与可访问 PDF 是不同范围；扫描图片 PDF 首阶段只保留原件、提示人工整理，不承诺 OCR。没有通过适用验证和辅助技术评估前，不宣称符合 PDF/UA 或等效可访问性要求 | LibreOffice 默认 PDF 导出包含结构树，但样例在 PDF/UA-1 自动检查下有 3 项失败。启用 PDFUACompliance 后，对带超链接 tooltip 的 DOCX 导出由 veraPDF 1.30.4 检查通过（106 条规则、1904 项检查、0 失败）；无 tooltip 样例仍有 2 项链接描述失败。未用屏幕阅读器测试 | 视觉输出可作为候选；单一合成样例已证明带标识且带可访问链接说明时可通过 PDF/UA-1 自动检查，但尚无产品导出或屏幕阅读器验收。扫描 PDF 不支持 OCR |
 
 ### 候选依赖
 
 - **Fountain/FDX：`screenplay-tools`**。公开仓库为 MIT 许可证，C++ 代码可用 MinGW 15.2.0 编译；本次检查提交 `d0bd5587d5bbe395b12ccda2bb277ce93cf4e0a6`（2026-11-18）。候选工程测试因其引用的 `tests` 样例文件缺失而 24 个用例全部无法打开输入；自建 smoke test 发现 FDX 扩展丢失及异常静默问题。暂不作为可直接接入的依赖，Fountain 部分可作为后续对照对象。若未来采用，需保留 MIT 版权与许可文本并固定提交。
-- **DOCX ZIP 容器：libzip + zlib**。libzip `v1.12.1` 为 BSD 3-Clause，zlib `v1.4` 使用 zlib license；两者可分别静态构建，组合后能读取合成 DOCX 的 8 个 ZIP 成员并取出 XML。MinGW 15.2.0 下 libzip 首次构建遇到缺少 `DWORD_MAX` 定义，增加构建期兼容定义 `DWORD_MAX=4294967295UL` 后通过；该适配需在正式依赖构建规则中复验。若静态链接，发行包仍须保留两项适用版权/许可声明。它们是当前优先候选，还需验证重复/恶意 ZIP 条目、大小限制、损坏包和实际 Word/LibreOffice 文件。OOXML XML 解析可评估现有 Qt Core 能力，避免仅为 XML 再引入一套解析库；实际选择仍要做打包和许可清单检查。
-- **PDF 文本提取：Qt PDF / PDFium 或其他候选**。Qt 6.11 文档说明 Qt PDF 使用 PDFium，且 `QPdfDocument` 提供 `getAllText()`；Qt 的第三方组件清单列出 PDFium、Abseil、FreeType、ICU、libjpeg-turbo、libpng、zlib 等对应许可。必须同时确认 Qt PDF 模块本身在选定发行模式下的授权条件，并随包履行所有适用第三方声明；本机未安装该 Qt 模块，不能据文档 API 直接认定可用。暂不冻结依赖。
+- **DOCX ZIP 容器：libzip + zlib**。libzip `v1.12.1` 为 BSD 3-Clause，zlib `v1.4` 使用 zlib license；两者可分别静态构建，组合后能读取合成 DOCX 的 8 个 ZIP 成员并取出 XML。MinGW 15.2.0 下 libzip 首次构建遇到缺少 `DWORD_MAX` 定义，增加构建期兼容定义 `DWORD_MAX=4294967295UL` 后通过；该适配需在正式依赖构建规则中复验。若静态链接，发行包仍须保留两项适用版权/许可声明。2026-11-30 已在 MinGW 13.1.0 重新构建并复验该兼容定义；重复条目、路径歧义、损坏 CRC、大小/膨胀比、XML DTD/深度及真实 LibreOffice 往返文件均有 C++ 测试。Qt Core 的 XML 读取器已用于 OPC 主部件寻址与段落、表格、修订和未知构造检查，不计算样式继承或自动接受修订。读取子范围原型已通过，详见[DOCX 验证记录](../../app/prototypes/document-format-probe/docx-validation.md)；Word 独立样本和完整发行包验收仍待完成；有限导入已集成，见本节后续记录。
+- **PDF 文本提取：优先采用 PDFium 原生 C 接口候选**。固定社区构建 `bblanchon/pdfium-binaries chromium/8179`（160.0.8179.0，无 V8/XFA，Windows x64）已核对发布资产 SHA-256，现用 MinGW 13.1.0 能链接其导入库并运行 DLL。原型选用按页 Unicode 提取，以显式映射缺失提示和代理对合并保留文本。根 MIT 许可只覆盖打包工程；发行时需保留根 LICENSE 以及整个 `licenses/` 下 18 个文件中的适用版权/声明，包括 PDFium 的 BSD 风格/Apache-2.0 文本与所含组件许可。版本、哈希、来源与复现步骤见[PDFium 验证记录](../../app/prototypes/document-format-probe/pdfium-validation.md)。已加入产品读取进程构建，具备取消/超时与人工校正；完整兼容性和实际安装包仍须验收。Qt PDF 作为备选，其模块安装及授权结论不再是这条原生路线的前置条件。
 
-本次原型目录为 [`app/prototypes/document-format-probe`](../../app/prototypes/document-format-probe/README.md)。样例和检查脚本不是产品依赖，且未覆盖实际办公软件生成文件、损坏/加密 PDF、文本阅读顺序、OCR、屏幕阅读器或所有 Fountain/FDX 方言。
+本次原型目录为 [`app/prototypes/document-format-probe`](../../app/prototypes/document-format-probe/README.md)。样例和检查脚本不是产品依赖；PDFium 已覆盖代表性损坏/加密输入、Unicode 与混合页，不覆盖任意 PDF 的字体编码和阅读顺序，也不证明 OCR、屏幕阅读器或全部 Fountain/FDX 方言可用。
+
+### 2026-11-29 补充验证记录
+
+- LibreOffice 26.8.3.1 官方 Windows x64 MSI 的 SHA-256 与官方安装信息一致；仅临时管理员镜像解压。`.docx` 往返计数和 PDF 结果及可复现步骤见[格式原型记录](../../app/prototypes/document-format-probe/README.md)。
+- veraPDF 1.30.4 CLI（官方临时归档；GPL-3.0/MPL-2.0 工具许可）仅用于核查 PDF/UA-1 样例规则，不随产品分发。自动检查通过不替代屏幕阅读器用户体验测试。
+- `PdfPig` v0.1.16 发布于 2026-08-22，NuGet 标注 Apache-2.0；仓库/固定提交见下方链接。当前只作为 .NET 实验提取器，不加入 C++ 应用；提取结果段落边界不足，字符数与 pypdf 不一致。
+- 验证限制：开发机仍无 Microsoft Word、Final Draft/Fade In；DOCX 互操作只证明 LibreOffice 对合成输入的处理。当时 FDX 仍无真实编辑器文件、PDF 尚无已选 C++ 产品依赖；后者由 2026-11-30 的 PDFium 验证及集成补足；PDF/UA 未做屏幕阅读器和人工视觉评估。
+
+### 2026-11-30 原生 PDF 提取补充结论
+
+- PDFium 原生构建与原型 CTest 2/2 通过，替代上节“无已验证 C++ 提取器”的旧状态；该原型步骤本身未交付产品导入，后续集成另记。固定版本的分发材料和支持边界已记录，不能把原型通过扩大为全量 PDF 支持。
+- 重新用 LibreOffice Writer 26.8.3.1 导出原创 DOCX，将两页 PDF 存档并纳入 C++ 回归测试。检查发现页眉/页脚进入文本顺序，跨行标题和修订显示仍需人工校正，这些内容不能直接套用剧本语义结构。
+- TASK-R002-016 整体保持部分完成，FDX/Word 等互操作和输出可访问性仍待验收；后续任务按下文分格式、分输入输出方向启动，不因某个读取原型通过而关闭整个任务。
+
+### 格式实现启动条件（2026-11-30）
+
+原先把全部格式挂在一个总门槛下，会让已验证的读取路线等待无关的输出或其他格式。现按格式和导入/导出方向判定启动条件；这只调整实施依赖，不删除需求、不减少验收场景，也不把原型当作产品支持。
+
+| 子范围 | 当前结论 | 可启动工作 / 仍需满足的条件 |
+|---|---|---|
+| 通用导入预览与校正（TASK-R002-013） | 已有可用 DOCX/PDF 原型输入，可开始 | 原件保留、候选范围、校正、损失说明及人工确认；具体格式仍逐项交付 |
+| PDF 文本导入（TASK-R002-020） | 固定 PDFium 读取原型通过，可开始有限子范围 | 逐页校正、无文本页提示、失败/取消、原件持久保留与产品集成；不包括 OCR/解密 |
+| DOCX 导入（TASK-R002-020） | 普通容器和正文结构读取原型通过，可开始有限子范围 | 保留修订和未知构造提示、原件及人工校正；未验证方言与 Word 兼容性继续列入最终验收 |
+| Fountain / FDX 交换（TASK-R002-018） | 尚未通过 | 逐格式语义映射、未知构造、真实编辑器文件及往返损失证据 |
+| DOCX / PDF 模板与导出（TASK-R002-014） | 尚未通过 | 选定实际导出路线，验证语言/字段选择、输出保真及适用可访问性；读取成功不解除输出门槛 |
+
+所有任务仍须满足其完整完成条件才能关闭；TASK-R002-016 保持部分完成。首次可用导入流程按上述已验证输入实施，其他目标格式仍保留在任务范围内。
+
+### 2026-11-30 导入产品集成
+
+- 已验证读取器移到 `app/src/documents/readers/`，独立原型回归和产品工作进程复用同一份源码；原型的通过范围不因此扩大。
+- 产品使用 `SceneForgeDocumentWorker` 读取 DOCX/PDF，主进程通过临时结果文件接收候选，标准输出/错误不记录作品正文。每次仅启动一个读取任务，可取消，30 秒超时终止；进程隔离不等同安全沙箱，未验证任意解析器内部内存上限。
+- 首条产品流程为选择现有剧集、逐段校正、确认后追加；保留原稿、原件及采用/排除记录。其他格式、自动新建作品/分集、模板导出和辅助技术仍保留各自验收。
+- 固定 libzip 1.12.1、zlib 1.4 与 PDFium 160.0.8179.0 现已加入工作进程构建；版本匹配与 Windows PDFium DLL SHA-256 在配置阶段检查。许可材料保存在 `app/licenses/documents/` 并复制到构建输出；安装包交付仍需与 Qt 运行时一起核查完整性。
+- 原件快照确认时再次校验 SHA-256；目标剧集指纹变化时拒绝旧候选，用户可显式重新核对目标。SQLite v14 中导入记录和新增剧本/场次同事务提交；文件落盘后数据库失败时保留副本，不宣称跨文件系统/数据库原子事务。
 
 ### 参考资料
 
@@ -82,4 +117,8 @@ status: discussion-draft
 - [`screenplay-tools` 源码与 MIT 许可](https://github.com/wildwinter/screenplay-tools/tree/d0bd5587d5bbe395b12ccda2bb277ce93cf4e0a6)；提交与测试结果见上述记录。
 - [libzip 发布页](https://github.com/nih-at/libzip/releases/tag/v1.12.1)与 [BSD 3-Clause 许可文本](https://github.com/nih-at/libzip/blob/v1.12.1/LICENSE)；本次核对：2026-11-28。
 - [zlib v1.4 发布页](https://github.com/madler/zlib/releases/tag/v1.4)与 [zlib license](https://github.com/madler/zlib/blob/v1.4/LICENSE)；本次核对：2026-11-28。
+- [LibreOffice 官方下载页](https://www.libreoffice.org/download/download-libreoffice/)与[许可证说明](https://www.libreoffice.org/about-us/licenses/)；2026-11-29 使用官方 26.8.3.1 Windows x64 安装包，仅作临时镜像互操作测试。
+- [veraPDF 官方软件页](https://verapdf.org/software/)；临时测试 CLI 1.30.4，仅用于 PDF/UA-1 规则验证，不作为产品依赖。
+- [`PdfPig` v0.1.16 NuGet 包](https://www.nuget.org/packages/PdfPig/0.1.16)与[发布记录](https://github.com/UglyToad/PdfPig/releases/tag/v0.1.16)；Apache-2.0，作为 .NET 抽取比较工具，不选作产品 C++ 依赖。
 - [Open FDX Toolkit 的公开样例](https://github.com/sfingali/open-fdx-toolkit/tree/main/tests/fixtures)仅作为 FDX XML 结构的社区观察来源；其项目声明格式知识经反向分析获得，不视为 Final Draft 官方规范或背书。本次访问：2026-11-28。
+- [PDFium 固定社区构建发布页](https://github.com/bblanchon/pdfium-binaries/releases/tag/chromium/8179)与[原生文本 API](https://pdfium.googlesource.com/pdfium/+/refs/heads/chromium/8179/public/fpdf_text.h)；2026-11-30 核对并运行。发行许可以已核验归档内的根 LICENSE 和 licenses 全目录为准。
