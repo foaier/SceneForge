@@ -33,6 +33,12 @@ status: discussion-draft
 | ADR-T-004 | 文本/图片使用能力适配器；默认服务按能力配置，单任务可覆盖 | 模拟服务契约测试、密钥存储和用户确认流程 |
 | ADR-T-005 | 时间线交换可评估 OpenTimelineIO；完整媒体引擎选择不在阶段 1 冻结 | 阶段 0/4 前用真实素材做引擎对比原型 |
 
+## RFC-002 收尾的 FDX 有限接入决定（2026-11-30）
+
+新增公开仓库 `wildwinter/screenplay-tools` 的 `tests/TestFDX-FD.fdx` 样例验证（此前已下载；MIT 许可随样例保留）。这是社区提供的 Final Draft 导出样例，不能据此证明其全部编辑器版本。样例根版本为 5；自有读取器原先只接受 1/2/3，现增加经过该样例验证的 5。独立 XML 核对 16 段正文与类型一致，49 个扩展/设置项默认排除并显示转换说明；场号、标题页、SceneProperties 均有说明。自有输出经过独立 Python `screenplay-tools` 解析和输出，再由原生读取器读回，16 段一致。
+
+这些证据满足基础六类段落与已列明扩展损失的有限接入依据，允许 FDX 进入与 Fountain 相同的人工校正、原件保留和导出预览流程。此决定更新下方旧的“产品接入门槛未解除”记录，不把社区文件或独立解析器往返表述为真实编辑器 GUI 往返。完整编辑器、分页/字体、辅助技术以及未知扩展的兼容性验收仍开放。无需安装或使用 Fade In。证据及复现见 [FDX 原型](../../app/prototypes/fdx-exchange-probe/README.md)。
+
 ## 待决策/需验证事项
 
 - **DEC-001 最低 Windows 版本**：RFC-001 指定 Windows 10/11 优先。Windows 10 Home/Pro 常规支持已于 2025-10-14 结束；产品可兼容 Windows 10，但是否将其列为持续支持平台、以及具体版本，需要确认更新策略后确定。
@@ -150,3 +156,11 @@ status: discussion-draft
 - [`PdfPig` v0.1.16 NuGet 包](https://www.nuget.org/packages/PdfPig/0.1.16)与[发布记录](https://github.com/UglyToad/PdfPig/releases/tag/v0.1.16)；Apache-2.0，作为 .NET 抽取比较工具，不选作产品 C++ 依赖。
 - [Open FDX Toolkit 的公开样例](https://github.com/sfingali/open-fdx-toolkit/tree/main/tests/fixtures)仅作为 FDX XML 结构的社区观察来源；其项目声明格式知识经反向分析获得，不视为 Final Draft 官方规范或背书。本次访问：2026-11-28。
 - [PDFium 固定社区构建发布页](https://github.com/bblanchon/pdfium-binaries/releases/tag/chromium/8179)与[原生文本 API](https://pdfium.googlesource.com/pdfium/+/refs/heads/chromium/8179/public/fpdf_text.h)；2026-11-30 核对并运行。发行许可以已核验归档内的根 LICENSE 和 licenses 全目录为准。
+
+### RFC-002 最终收尾边界（2026-11-30）
+
+本轮使用已固定的 Qt/libzip/zlib/PDFium 依赖，未新增产品第三方库。公开 Word 元数据 DOCX 样例仅作为测试资料，来源、哈希和 MIT 许可已存档；不代表本机 Word 验证。FDX 基础接入依据上文公开样例及独立往返结果，完整扩展语义保持有限支持。
+
+存储 schema v19 保存参考图片来源和授权。新增隔离测试以真实子进程终止检验未提交事务回滚与失效锁恢复；60 集/4800 段和 32 MiB 媒体完成有界备份恢复。没有对用户磁盘做容量耗尽，也没有模拟系统崩溃或物理断电；这些不能改写为已通过。
+
+验收中的“实现完成”“自动化通过”“外部 GUI/辅助技术验证”分别记录在 [收尾检查](../../specs/002-story-and-script/closure.md)，不以测试总数替代缺少环境的验收项。遵守用户要求，本轮未安装、下载或启动 Fade In。
