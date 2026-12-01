@@ -1,7 +1,7 @@
 ---
 title: 镜造（SceneForge）技术架构总览
 doc_id: DEV-001
-version: 0.21-draft
+version: 0.29-draft
 date_created: 2026-11-27
 last_updated: 2026-11-30
 status: discussion-draft
@@ -19,7 +19,7 @@ status: discussion-draft
 
 剧本输出复用同一文档模块：`projectcontrollerexports` 提供逐集版本选择入口，`scriptexportbuilder` 只从所选内容构建只读快照；`exportdocument` 校验快照结构与限额。`documentexportcontroller` 负责预览确认、导出前快照复核、独立进程取消/超时；`writers` 分别写出 DOCX 和 PDF，`exportfilepublisher` 负责目标目录临时文件与不覆盖发布。`SceneForgeExportWorker` 只接收本次快照，不读取作品数据库，不调用外部 AI；当前一次运行一个导出任务，退出时取消，未实现持久任务恢复。QML 只展示选择、预览和状态。
 
-Fountain 基础交换复用文档进程与审核模型：`readers/fountainreader` 只生成有界、待确认的类型建议，逐段附带转换说明及默认采用范围；注释/删稿不能直接写入正式内容。`writers/fountainwriter` 的同一转换函数同时用于主进程预览与工作进程输出，预览文字与文件一致。外部 fountain-js 仅验证原型，不参与应用构建或运行；FDX 未接入。
+Fountain 基础交换复用文档进程与审核模型：`readers/fountainreader` 只生成有界、待确认的类型建议，逐段附带转换说明及默认采用范围；注释/删稿不能直接写入正式内容。`writers/fountainwriter` 的同一转换函数同时用于主进程预览与工作进程输出，预览文字与文件一致。外部 fountain-js 仅验证原型，不参与应用构建或运行。FDX 的 `fdxreader`/`fdxwriter` 同样复用该流程，按有限版本读取基础段落并记录扩展损失；外部 screenplay-tools 仅用于独立对照。
 
 ## 2. 技术基线
 
@@ -86,7 +86,19 @@ QML 不直接读写数据库、不组装 AI 提示词、不启动外部进程，
 
 模块通过明确的应用服务交互；不得用全局可变对象共享作品内容。跨模块引用使用稳定 ID，而不是依赖界面行号或显示名称。
 
+手工镜头设计由 `ShotDesign` 表达固定的专业字段及预计时长，序列化与校验集中在 `shotdesign`；控制器的设计提交与排序集中在 `projectcontrollershots`。`ShotDesignDialog` 持有编辑副本，简化/专业视图共享输入，应用前复核目标快照；正式内存内容只在整批校验后更新。持久化仍由作品仓库负责，保存时生成剧集历史及关联文字参考复核记录。镜头顺序独立于稳定身份，排序不重建素材关系。
+
+`StoryboardAnalyzer` 只读统计镜头计划时长并检查明确字段、场次及声音关联；`QualityAnalyzer` 合并分镜结果与原有剧本检查，但保留两套独立时长解释。`durationtarget` 共享有边界的小数目标解析，避免文本估算和镜头计划采用不同规则；`qualityfinding` 按规则、稳定对象与依据摘要构造复核身份。`StoryboardDurationReport` 负责汇总显示，镜头提示通过稳定 ID 跨集打开设计或定位场次选择器。检查不修改正文或设计，内容变化清除报告；控制器拒绝处理已失效的提示。`StoryboardAnalyzer` 同时支持按稳定 ID 检查单集、单场次或单镜头：读取完整的本集关联依据，只输出选中范围，局部集合不参与整集目标比较。`projectcontrollerquality` 集中负责综合检查、分镜范围校验和复核状态更新；报告记录实际范围，处理提示后按原范围复查。`StoryboardCheckControls` 管理待选范围和当前集的对象选择，实际报告范围由结果标题说明；排序不更换选择身份，切换集清空待选目标，删除目标后不回退到其他对象。结构字段检查不代表语义连续性分析。
+
+`QualityIntentionalDialog` 持有分镜提示的独立快照，只有确认后才提交理由；`projectcontrollerquality` 复核作品、提示依据和原状态并保持原检查范围。`qualityreviewstore` 集中处理复核记录校验、读取、写入及表结构升级，作品仓库负责外围事务与迁移备份。提示的规则依据 `reason` 与用户保留理由 `reviewReason` 分开呈现；有意变化不等于系统判定没有问题，也不触发内容改写。理由按原有提示指纹关联，当前依据变化后重新等待人工复核。
+
 当前设定变化线索由 `StoryImpactAnalyzer` 对比保存前后的创作圣经，并在结构化剧本文本中检索设定名称、条目描述及其他变更字段的字面内容；如果已修改的旧描述或字段值仍出现在剧本段落中，会提示可能与新设定不一致。该结果只是人工复核线索，不等于语义冲突判定；无法定位及尚未交付的视觉对象必须显示为未能判定。影响记录由作品存储层持久化，检查本身不重写剧本或素材。完整的场次、镜头及视觉参考关系仍按 RFC-003 的对象和验收要求实现。
+
+手工场次信息由 `SceneBreakdown` 表达，固定字段序列化、校验和差异描述集中在 `scenebreakdown`。`projectcontrollerscenes` 提供场次、关联剧本及前后场次快照，并在应用前核对整个窗口依据；`SceneDetailsDialog` 只编辑副本，切换关联剧本页或取消均不写入。`sceneimpactanalyzer` 按保存前后的场次归属和镜头关系定位需复核的镜头、文字参考，保留字段差异，不改写下游内容。场次字段进入场次与剧集历史，复制和资料包由既有存储流程保留。场次另用稳定设定 ID 关联本作品的角色、地点和道具；文字说明与关联独立保留，不按同名文本自动绑定。`SceneBibleReferences` 负责搜索、分类、选择和只读查看设定，选择只保存在窗口副本中；`projectcontrollerscenes` 将可选设定的身份、名称、说明、状态、详情与来源纳入窗口依据，变更后须重开核对。`scenebiblereferences` 校验唯一身份与允许类型，并沿场次、镜头和文字参考关系产生设定变更线索；影响汇总按同一来源与目标去重。删除设定解除当前关联，保留手写文字及旧影响证据。`scenereferencestore` 负责关系表读写和 v18 升级 SQL，事务与备份由仓库持有。场次抽取由独立 `sceneextraction` 产生候选和来源，控制器在人工确认后写入；不扩展 AI 请求上下文或文件导出字段。
+
+`scenescriptchanges` 在保存前后按同一场次的稳定段落身份对比正文、语义类型和场内相对顺序，每个变化场次生成一条汇总影响记录。新增/移入、移出/删除均保留原文或当前原文；不以其他场次导致的全局序号移动判定场内变化，也不把确认状态当作正文变化。新建/复制场次没有旧信息依据，不生成虚假的过期提示；删除的场次不再作为目标。记录复用现有 `scene` 影响类型，由作品保存事务统一提交。
+
+`projectcontrollerscenereview` 固定作品、剧集、当前场次、关联剧本、可选设定、所选影响及本场全部已记录变化的快照。`SceneReviewDialog` 以只读页展示变化证据、当前场次信息和当前关联剧本；可以进入既有场次编辑窗口，或显式保留当前值。保存未完成、上下文或任何本场变更记录/状态变化时，旧窗口拒绝确认；即使正文改回原值，期间产生的记录仍使旧确认失效。一次操作只更新一条影响记录，不改变场次信息、正文、内容确认状态或修改历史。场次列表单独显示待复核数量，内容的草稿/确认状态与上游影响的复核状态独立。
 
 ## 5. 程序和任务边界
 
@@ -125,6 +137,8 @@ app/
 - **恢复能力**：任务失败只影响当前任务；版本恢复写入新版本，不覆盖历史。
 - **可替换性**：AI、文档格式、媒体探测和未来剪辑引擎均有适配边界。
 - **可访问性**：按 RFC-001 的 WCAG 2.2 AA 目标验收实际已交付的核心流程；逐项记录满足、未满足或不适用状态及理由，覆盖键盘与可见焦点、对比度与非颜色状态、辅助技术名称/状态和放大显示。分镜画布、时间线和字幕编辑等复杂区域不能默认排除，后续阶段必须分别复核新增流程。
+
+  主创作页与 AI 窗口的输入名称包含字段用途及适用对象/段落序号。`FocusNavigation.js` 只负责跳过隐藏/禁用焦点项及滚动显示焦点，多行文本保留 Enter 换行、Tab/Shift+Tab 导航；布局变化后再核对焦点位置，避免动态重复器尚未布局时滚错位置。AI 窗口受宿主尺寸约束，长内容滚动展示。测试分别使用 Qt 可访问接口和独立 Windows UI Automation 客户端；系统接口通过不能替代人工朗读体验。
 - **可诊断性**：日志按任务 ID 关联；不记录密钥，不默认记录完整私密提示词或素材内容。
 
 ## 8. 安全和隐私边界
@@ -150,3 +164,15 @@ API 密钥保存在操作系统密钥存储中，作品数据库只保存凭据�
 - [SQLite 使用场景](https://www.sqlite.org/whentouse.html) 与 [WAL 模式限制](https://www.sqlite.org/wal.html)
 - [Windows CryptProtectData](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata)
 - [Windows 10 Home/Pro 生命周期](https://learn.microsoft.com/en-us/lifecycle/products/windows-10-home-and-pro)：常规支持于 2025-10-14 结束；兼容运行不等于该操作系统仍受微软安全支持。
+
+## RFC-002 结构与图片收尾
+
+`storystructureedit` 只变换作品副本；`projectcontrollerstructure` 核对来源快照和修订序号后将候选整体提交，再替换内存。失败保持原草稿。`storyimpactlocations` 在相同事务内重定位既有影响记录，保留原始证据、理由和复核状态；合并集/场次历史指向保留对象，快照正文不改写。
+
+`projectcontrollersceneextraction` 提供未关联剧本分组预览与场次字段重新提取，`sceneextraction` 只做明确标题与字面依据的保守候选，不自动绑定设定身份。`visualasset` 负责图片解码限额、受控路径、原件摘要和元数据校验；`projectcontrollervisualassets` 协调参考快照、图片副本和来源编辑。图片选择状态属于参考的素材记录，尚不是 RFC-003 的完整制作状态机。
+
+资料包检查、清单与恢复都读取 `visualSources`，区分纳入、缺失、排除媒体并保留授权信息。新图片列为 schema v19；旧包可不带图片清单，恢复后仍通过实际记录和文件检查。全部文档导入目标先在副本中校验，已有多集与新集可一起提交；草稿恢复不延续总确认。
+
+`importstructuresuggestions` 只根据当前未核对自由文本提出有原文依据的类型/拆分建议；`ImportReviewModel` 负责预览修订校验、整批限额和选中建议的原子应用，`ImportStructureDialog` 负责逐项选择。应用只改变导入校正副本，保留来源文字和损失说明，不写作品或创作圣经；最终导入仍通过原有确认与持久化流程。
+
+`directorywriteprobe` 在平台边界使用新建临时文件检查保存时目录的当前可写性，弥补 Windows 已打开数据库句柄不随 ACL 修改立即失效的行为。检查失败阻止保存事务，控制器继续保留草稿与重试入口；检查不替代数据库实际提交的错误处理。
