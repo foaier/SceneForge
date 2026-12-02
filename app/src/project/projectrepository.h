@@ -2,6 +2,7 @@
 
 #include "projectinfo.h"
 #include "projectdraft.h"
+#include "../platform/trash.h"
 
 #include <QList>
 #include <QLockFile>
@@ -30,23 +31,25 @@ public:
                        const QString& initialDescription,
                        const QString& projectType,
                        ProjectInfo* project,
-                       QString* errorMessage);
+                       QString* errorMessage,
+                       const QString& requestedId = {});
     bool openProject(const QString& projectPath,
                      ProjectInfo* project,
                      QString* errorMessage);
     bool renameProject(const QString& name, QString* errorMessage);
     bool loadDraft(ProjectDraft* draft, QString* errorMessage) const;
     bool setArchived(bool archived, QString* errorMessage);
-    bool moveToTrash(QString* errorMessage);
+    bool moveToTrash(QString* errorMessage, const platform::TrashOperation& operation = {});
     bool saveDraft(const ProjectDraft& draft,
-                   QString* errorMessage);
+                   QString* errorMessage, const QHash<QString, QString>& mergedEpisodes = {},
+                   const QHash<QString, QString>& mergedTargets = {});
     QVariantList loadHistory(const QString& scopeType,
                              const QString& scopeId,
                              QString* errorMessage) const;
-    QVariantMap loadQualityFindingStatuses(QString* errorMessage) const;
+    QVariantMap loadQualityFindingReviews(QString* errorMessage) const;
     bool setQualityFindingStatus(const QString& findingId,
                                  const QString& status,
-                                 QString* errorMessage);
+                                 QString* errorMessage, const QString& reason = {});
     QVariantList loadStoryImpacts(QString* errorMessage) const;
     bool setStoryImpactReview(const QString& impactId,
                               const QString& status,

@@ -3,8 +3,11 @@
 #include "projectinfo.h"
 
 #include <QString>
+#include <functional>
 
 namespace sceneforge::project {
+
+struct ProjectPackageControl;
 
 struct ProjectPackageContents final {
     // 以下选项决定资料包快照中保留的内容类别。
@@ -22,17 +25,25 @@ public:
                               const QString& packagePath,
                               bool includeMedia,
                               QString* errorMessage,
-                              bool includePersistentFiles = false);
+                              bool includePersistentFiles = false,
+                              const ProjectPackageControl* control = nullptr,
+                              const std::function<bool(QString*)>& validateBeforePublish = {});
     static bool createPackage(const ProjectInfo& project,
                               const QString& packagePath,
                               const ProjectPackageContents& contents,
-                              QString* errorMessage);
+                              QString* errorMessage,
+                              const QString& expectedToken = {},
+                              const ProjectPackageControl* control = nullptr);
     static bool restorePackage(const QString& packagePath,
                                const QString& libraryRoot,
                                ProjectInfo* restoredProject,
                                QString* errorMessage,
                                const QString& restoredName = QString(),
-                               QString* contentsNotice = nullptr);
+                               QString* contentsNotice = nullptr,
+                               const QString& expectedManifestDigest = {},
+                               const QString& restoredId = {},
+                               const ProjectPackageControl* control = nullptr,
+                               bool resetArchive = false);
 };
 
 } // 命名空间 sceneforge::project

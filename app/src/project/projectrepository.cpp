@@ -1,11 +1,19 @@
 #include "projectrepository.h"
+#include "storyimpactlocations.h"
+#include "visualasset.h"
+#include "qualityreviewstore.h"
+#include "../documents/documentimportstore.h"
 
 #include "biblecatalog.h"
+#include "scenebiblereferences.h"
+#include "scenereferencestore.h"
 #include "scriptcatalog.h"
 #include "storyimpactanalyzer.h"
 #include "../platform/librarypathvalidator.h"
+#include "../platform/directorywriteprobe.h"
 
 #include <QDateTime>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -35,6 +43,25 @@ void assignError(QString* destination, const QString& message)
 QString databaseFailure(const QString& action, const QSqlError& error)
 {
     return action + QStringLiteral("：") + error.text();
+}
+
+std::unique_ptr<QLockFile> lockProjectAccess(const QString& projectPath, QString* error)
+{
+    QString identity = QDir::cleanPath(projectPath);
+#ifdef Q_OS_WIN
+    identity = identity.toCaseFolded();
+#endif
+    const auto key = QString::fromLatin1(QCryptographicHash::hash(identity.toUtf8(), QCryptographicHash::Sha256).toHex());
+    auto guard = std::make_unique<QLockFile>(QFileInfo(projectPath).dir().filePath(
+        QStringLiteral(".sceneforge-access-") + key + QStringLiteral(".lock")));
+    guard->setStaleLockTime(0);
+    if (!guard->tryLock(0)) {
+        assignError(error, guard->error() == QLockFile::PermissionError
+            ? QStringLiteral("无法锁定作品访问，请检查资料库目录的写入权限。")
+            : QStringLiteral("作品正在其他进程中打开或移除，请等待完成后再试。"));
+        return {};
+    }
+    return guard;
 }
 
 bool isAiTaskStatus(const QString& status)
@@ -152,7 +179,8 @@ QString composeScriptText(const QList<ScriptBlockDraft>& blocks)
     for (const ScriptBlockDraft& block : blocks) {
         textParts.append(block.text);
     }
-    return textParts.join(QLatin1Char('\n'));
+    const auto text = textParts.join(QLatin1Char('\n'));
+    return text.isNull() ? QStringLiteral("") : text;
 }
 
 QJsonObject scriptBlockSnapshot(const ScriptBlockDraft& block)
@@ -169,12 +197,16 @@ QJsonObject scriptBlockSnapshot(const ScriptBlockDraft& block)
 
 QJsonObject sceneSnapshot(const SceneDraft& scene)
 {
+    auto ids = scene.bibleItemIds;
+    std::sort(ids.begin(), ids.end());
     return {
         {QStringLiteral("id"), scene.id},
         {QStringLiteral("title"), scene.title},
         {QStringLiteral("goal"), scene.goal},
         {QStringLiteral("conflictOrTurn"), scene.conflictOrTurn},
         {QStringLiteral("targetDurationSeconds"), scene.targetDurationSeconds},
+        {QStringLiteral("breakdown"), sceneBreakdownToJson(scene.breakdown)},
+        {QStringLiteral("bibleItemIds"), QJsonArray::fromStringList(ids)},
         {QStringLiteral("sortOrder"), scene.sortOrder},
         {QStringLiteral("contentStatus"), scene.contentStatus}
     };
@@ -196,6 +228,7 @@ QJsonObject shotSnapshot(const ShotDraft& shot)
         {QStringLiteral("sortOrder"), shot.sortOrder},
         {QStringLiteral("title"), shot.title},
         {QStringLiteral("description"), shot.description},
+        {QStringLiteral("design"), shotDesignToJson(shot.design)},
         {QStringLiteral("contentStatus"), shot.contentStatus},
         {QStringLiteral("scriptBlockIds"), scriptBlockIds},
         {QStringLiteral("bibleItemIds"), bibleItemIds}
@@ -217,6 +250,7 @@ QJsonObject visualReferenceSnapshot(const VisualReferenceDraft& reference)
         {QStringLiteral("title"), reference.title},
         {QStringLiteral("description"), reference.description},
         {QStringLiteral("usage"), reference.usage},
+        {QStringLiteral("assets"), QJsonArray::fromVariantList(reference.assets)},
         {QStringLiteral("sceneId"), reference.sceneId},
         {QStringLiteral("shotIds"), shotIds},
         {QStringLiteral("bibleItemIds"), bibleItemIds}
@@ -294,15 +328,7 @@ QJsonObject episodeSnapshot(const EpisodeDraft& episode)
     QStringList sortedBibleItemIds = episode.bibleItemIds;
     std::sort(sortedBibleItemIds.begin(), sortedBibleItemIds.end());
     for (const SceneDraft& scene : episode.scenes) {
-        scenes.append(QJsonObject{
-            {QStringLiteral("id"), scene.id},
-            {QStringLiteral("sortOrder"), scene.sortOrder},
-            {QStringLiteral("title"), scene.title},
-            {QStringLiteral("goal"), scene.goal},
-            {QStringLiteral("conflictOrTurn"), scene.conflictOrTurn},
-            {QStringLiteral("targetDurationSeconds"), scene.targetDurationSeconds},
-            {QStringLiteral("contentStatus"), scene.contentStatus}
-        });
+        scenes.append(sceneSnapshot(scene));
     }
     for (const ScriptBlockDraft& block : episode.scriptBlocks) {
         scriptBlocks.append(scriptBlockSnapshot(block));
@@ -448,6 +474,11 @@ QList<ProjectInfo> ProjectRepository::listProjects(QStringList* issues) const
         QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks,
         QDir::Name | QDir::IgnoreCase);
     for (const QFileInfo& directory : directories) {
+        if (directory.fileName() == QStringLiteral(".sceneforge-import-drafts")
+            || directory.fileName().startsWith(QStringLiteral(".sceneforge-import-build-"))
+            || directory.fileName().startsWith(QStringLiteral(".restore-"))
+            || directory.fileName().endsWith(QStringLiteral(".sfpackage"), Qt::CaseInsensitive)
+            || directory.fileName().contains(QStringLiteral(".sfpackage.partial-"), Qt::CaseInsensitive)) continue;
         const QString databasePath = projectDatabasePath(directory.absoluteFilePath());
         if (!QFileInfo(databasePath).isFile()) {
             if (issues != nullptr) {
@@ -490,7 +521,8 @@ bool ProjectRepository::createProject(const QString& name,
                                       const QString& initialDescription,
                                       const QString& projectType,
                                       ProjectInfo* project,
-                                      QString* errorMessage)
+                                      QString* errorMessage,
+                                      const QString& requestedId)
 {
     if (hasOpenProject()) {
         assignError(errorMessage, QStringLiteral("请先关闭当前作品，再创建新作品。"));
@@ -513,7 +545,12 @@ bool ProjectRepository::createProject(const QString& name,
     }
 
     ProjectInfo newProject;
-    newProject.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    if (!requestedId.isEmpty() && (QUuid::fromString(requestedId).isNull()
+        || QUuid::fromString(requestedId).toString(QUuid::WithoutBraces) != requestedId)) {
+        assignError(errorMessage, QStringLiteral("新作品身份无效。"));
+        return false;
+    }
+    newProject.id = requestedId.isEmpty() ? QUuid::createUuid().toString(QUuid::WithoutBraces) : requestedId;
     newProject.name = projectName;
     newProject.projectType = projectType;
     newProject.path = QDir(m_libraryRoot).filePath(newProject.id);
@@ -588,6 +625,9 @@ bool ProjectRepository::openProject(const QString& projectPath,
     }
 
     const QString canonicalProjectPath = QFileInfo(projectPath).canonicalFilePath();
+    // 锁放在资料库中，移除时释放作品内锁后仍能阻止另一个实例打开目录。
+    const auto accessGuard = lockProjectAccess(canonicalProjectPath, errorMessage);
+    if (!accessGuard) return false;
     const QString databasePath = projectDatabasePath(canonicalProjectPath);
     if (!QFileInfo(databasePath).isFile()) {
         assignError(errorMessage, QStringLiteral("所选目录中没有可打开的作品数据库。"));
@@ -689,6 +729,16 @@ bool ProjectRepository::loadDraft(ProjectDraft* draft,
     if (!hasOpenProject()) {
         assignError(errorMessage, QStringLiteral("没有已打开的作品。"));
         return false;
+    }
+
+    // 外部工具可能关闭外键约束写入孤立关联，不能在保存时静默丢弃。
+    {
+        QSqlQuery references(m_database);
+        if (!references.exec(QStringLiteral("PRAGMA foreign_key_check(scene_bible_items)"))
+            || references.next() || references.lastError().isValid()) {
+            assignError(errorMessage, QStringLiteral("场次设定关联已损坏，原文件已保留。"));
+            return false;
+        }
     }
 
     QSqlQuery briefQuery(m_database);
@@ -871,7 +921,7 @@ bool ProjectRepository::loadDraft(ProjectDraft* draft,
         QSqlQuery sceneQuery(m_database);
         sceneQuery.prepare(QStringLiteral(
             "SELECT scene_id, position, title, goal, conflict_or_turn, "
-            "target_duration_seconds, content_status FROM scenes "
+            "target_duration_seconds, content_status, breakdown_json FROM scenes "
             "WHERE episode_id=? ORDER BY position, scene_id"));
         sceneQuery.addBindValue(episode.id);
         if (!sceneQuery.exec()) {
@@ -889,6 +939,15 @@ bool ProjectRepository::loadDraft(ProjectDraft* draft,
             scene.conflictOrTurn = sceneQuery.value(4).toString();
             scene.targetDurationSeconds = sceneQuery.value(5).toInt();
             scene.contentStatus = sceneQuery.value(6).toString();
+            QJsonParseError parseError;
+            const auto breakdown = QJsonDocument::fromJson(sceneQuery.value(7).toString().toUtf8(), &parseError);
+            if (parseError.error != QJsonParseError::NoError || !breakdown.isObject()) {
+                assignError(errorMessage, QStringLiteral("场次信息数据损坏，作品数据库已保留。"));
+                return false;
+            }
+            if (!readSceneBreakdown(breakdown.object(), &scene.breakdown, errorMessage)) return false;
+            if (!loadSceneReferences(m_database, scene.id, &scene.bibleItemIds, errorMessage)
+                || !validateSceneBibleReferences(scene.bibleItemIds, loaded.bibleItems, errorMessage)) return false;
             if (QUuid::fromString(scene.id).isNull() || scene.sortOrder < 0
                 || scene.targetDurationSeconds < 0 || scene.targetDurationSeconds > 86400
                 || (scene.contentStatus != QStringLiteral("draft")
@@ -957,7 +1016,7 @@ bool ProjectRepository::loadDraft(ProjectDraft* draft,
         QSet<int> shotPositions;
         QSqlQuery shotQuery(m_database);
         shotQuery.prepare(QStringLiteral(
-            "SELECT shot_id, scene_id, position, title, description, content_status "
+            "SELECT shot_id, scene_id, position, title, description, content_status, design_json "
             "FROM shots WHERE episode_id=? ORDER BY position, shot_id"));
         shotQuery.addBindValue(episode.id);
         if (!shotQuery.exec()) {
@@ -974,6 +1033,12 @@ bool ProjectRepository::loadDraft(ProjectDraft* draft,
             shot.title = shotQuery.value(3).toString();
             shot.description = shotQuery.value(4).toString();
             shot.contentStatus = shotQuery.value(5).toString();
+            const auto design = QJsonDocument::fromJson(shotQuery.value(6).toByteArray());
+            if (!design.isObject() || !readShotDesign(design.object(), &shot.design, errorMessage)) {
+                if (errorMessage && errorMessage->isEmpty())
+                    *errorMessage = QStringLiteral("镜头设计数据无效，作品数据库已保留。");
+                return false;
+            }
             if (QUuid::fromString(shot.id).isNull()
                 || !episodeSceneIds.contains(shot.sceneId)
                 || shot.sortOrder < 0 || shotPositions.contains(shot.sortOrder)
@@ -1038,7 +1103,7 @@ bool ProjectRepository::loadDraft(ProjectDraft* draft,
         }
         QSqlQuery visualReferenceQuery(m_database);
         visualReferenceQuery.prepare(QStringLiteral(
-            "SELECT reference_id, title, description, usage, scene_id "
+            "SELECT reference_id, title, description, usage, scene_id, assets_json "
             "FROM visual_references WHERE episode_id=? ORDER BY created_at, reference_id"));
         visualReferenceQuery.addBindValue(episode.id);
         if (!visualReferenceQuery.exec()) {
@@ -1061,6 +1126,9 @@ bool ProjectRepository::loadDraft(ProjectDraft* draft,
             reference.description = visualReferenceQuery.value(2).toString();
             reference.usage = visualReferenceQuery.value(3).toString();
             reference.sceneId = visualReferenceQuery.value(4).toString();
+            const auto assets = QJsonDocument::fromJson(visualReferenceQuery.value(5).toString().toUtf8());
+            if (!assets.isArray() || !validateVisualAssets(assets.array(), errorMessage)) return false;
+            reference.assets = assets.array().toVariantList();
             if (QUuid::fromString(reference.id).isNull()
                 || reference.title.trimmed().isEmpty()
                 || !episodeSceneIds.contains(reference.sceneId)
@@ -1111,6 +1179,7 @@ bool ProjectRepository::loadDraft(ProjectDraft* draft,
             return false;
         }
         for (const VisualReferenceDraft& reference : episode.visualReferences) {
+            if (!validateVisualAssets(QJsonArray::fromVariantList(reference.assets), errorMessage)) return false;
             for (const QString& shotId : reference.shotIds) {
                 if (!episodeShotIds.contains(shotId)) {
                     assignError(errorMessage,
@@ -1250,6 +1319,9 @@ bool ProjectRepository::loadDraft(ProjectDraft* draft,
         assignError(errorMessage, QStringLiteral("作品至少需要保留一个剧集或短片内容单元。"));
         return false;
     }
+    if (!documents::loadImportRecords(m_database, &loaded.documentImports, errorMessage)) {
+        return false;
+    }
     *draft = loaded;
     if (errorMessage != nullptr) {
         errorMessage->clear();
@@ -1258,7 +1330,8 @@ bool ProjectRepository::loadDraft(ProjectDraft* draft,
 }
 
 bool ProjectRepository::saveDraft(const ProjectDraft& inputDraft,
-                                  QString* errorMessage)
+                                  QString* errorMessage, const QHash<QString, QString>& mergedEpisodes,
+                                  const QHash<QString, QString>& mergedTargets)
 {
     ProjectDraft draft = inputDraft;
     for (EpisodeDraft& episode : draft.episodes) {
@@ -1283,6 +1356,7 @@ bool ProjectRepository::saveDraft(const ProjectDraft& inputDraft,
         assignError(errorMessage, QStringLiteral("作品至少需要保留一个剧集或短片内容单元。"));
         return false;
     }
+    if (!platform::probeDirectoryWrite(m_currentProject.path, errorMessage)) return false;
     if (draft.contentStatus != QStringLiteral("draft")
         && draft.contentStatus != QStringLiteral("confirmed")) {
         assignError(errorMessage, QStringLiteral("作品确认状态无效，修改未保存。"));
@@ -1374,6 +1448,8 @@ bool ProjectRepository::saveDraft(const ProjectDraft& inputDraft,
             episodeBibleItemIds.insert(itemId);
         }
         for (const SceneDraft& scene : episode.scenes) {
+            if (!validateSceneBreakdown(scene.breakdown, errorMessage)) return false;
+            if (!validateSceneBibleReferences(scene.bibleItemIds, draft.bibleItems, errorMessage)) return false;
             if (QUuid::fromString(scene.id).isNull() || scene.sortOrder < 0
                 || sceneIds.contains(scene.id) || scenePositions.contains(scene.sortOrder)
                 || (scene.contentStatus != QStringLiteral("draft")
@@ -1420,6 +1496,7 @@ bool ProjectRepository::saveDraft(const ProjectDraft& inputDraft,
                             QStringLiteral("镜头身份、场次、顺序或状态无效，修改未保存。"));
                 return false;
             }
+            if (!validateShotDesign(shot.design, errorMessage)) return false;
             QSet<QString> linkedBlocks;
             for (const QString& blockId : shot.scriptBlockIds) {
                 if (!episodeScriptBlockIds.contains(blockId) || linkedBlocks.contains(blockId)) {
@@ -1450,6 +1527,7 @@ bool ProjectRepository::saveDraft(const ProjectDraft& inputDraft,
             QStringLiteral("lighting"), QStringLiteral("color"),
             QStringLiteral("style")};
         for (const VisualReferenceDraft& reference : episode.visualReferences) {
+            if (!validateVisualAssets(QJsonArray::fromVariantList(reference.assets), errorMessage)) return false;
             if (QUuid::fromString(reference.id).isNull()
                 || visualReferenceIds.contains(reference.id)
                 || !episodeSceneIds.contains(reference.sceneId)
@@ -1581,6 +1659,24 @@ bool ProjectRepository::saveDraft(const ProjectDraft& inputDraft,
     QStringList episodePlaceholders;
     for (qsizetype i = 0; i < draft.episodes.size(); ++i) {
         episodePlaceholders.append(QStringLiteral("?"));
+    }
+    // 合集保留被并入集的历史并注明原身份；与正文保存同事务，失败一起回滚。
+    for (auto it = mergedEpisodes.cbegin(); it != mergedEpisodes.cend(); ++it) {
+        const auto exists = [](const ProjectDraft& value, const QString& id) {
+            return std::any_of(value.episodes.cbegin(), value.episodes.cend(), [&](const auto& episode) { return episode.id == id; });
+        };
+        if (!exists(previousDraft, it.key()) || exists(draft, it.key()) || !exists(draft, it.value())) {
+            assignError(errorMessage, QStringLiteral("合并剧集历史的来源或目标无效。")); rollback(); return false;
+        }
+        QSqlQuery transferHistory(m_database);
+        transferHistory.prepare(QStringLiteral("UPDATE content_history SET scope_id=?, summary=? || summary "
+            "WHERE scope_type='episode' AND scope_id=?"));
+        transferHistory.addBindValue(it.value());
+        transferHistory.addBindValue(QStringLiteral("并入集 %1 的原记录：").arg(it.key()));
+        transferHistory.addBindValue(it.key());
+        if (!transferHistory.exec()) {
+            assignError(errorMessage, QStringLiteral("无法保留被合并剧集的历史。")); rollback(); return false;
+        }
     }
     QSqlQuery removeEpisodeHistory(m_database);
     removeEpisodeHistory.prepare(QStringLiteral(
@@ -1827,13 +1923,13 @@ bool ProjectRepository::saveDraft(const ProjectDraft& inputDraft,
             QSqlQuery sceneQuery(m_database);
             sceneQuery.prepare(QStringLiteral(
                 "INSERT INTO scenes(scene_id, episode_id, position, title, goal, conflict_or_turn, "
-                "target_duration_seconds, content_status) "
-                "VALUES(?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(scene_id) DO UPDATE SET "
+                "target_duration_seconds, content_status, breakdown_json) "
+                "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(scene_id) DO UPDATE SET "
                 "episode_id=excluded.episode_id, position=excluded.position, "
                 "title=excluded.title, goal=excluded.goal, "
                 "conflict_or_turn=excluded.conflict_or_turn, "
                 "target_duration_seconds=excluded.target_duration_seconds, "
-                "content_status=excluded.content_status"));
+                "content_status=excluded.content_status, breakdown_json=excluded.breakdown_json"));
             sceneQuery.addBindValue(scene.id);
             sceneQuery.addBindValue(episode.id);
             sceneQuery.addBindValue(scene.sortOrder);
@@ -1842,10 +1938,15 @@ bool ProjectRepository::saveDraft(const ProjectDraft& inputDraft,
             sceneQuery.addBindValue(scene.conflictOrTurn);
             sceneQuery.addBindValue(scene.targetDurationSeconds);
             sceneQuery.addBindValue(scene.contentStatus);
+            sceneQuery.addBindValue(jsonText(sceneBreakdownToJson(scene.breakdown)));
             if (!sceneQuery.exec()) {
                 assignError(errorMessage,
                             databaseFailure(QStringLiteral("无法保存场次身份"),
                                             sceneQuery.lastError()));
+                rollback();
+                return false;
+            }
+            if (!saveSceneReferences(m_database, scene.id, scene.bibleItemIds, errorMessage)) {
                 rollback();
                 return false;
             }
@@ -1931,10 +2032,11 @@ bool ProjectRepository::saveDraft(const ProjectDraft& inputDraft,
             QSqlQuery shotQuery(m_database);
             shotQuery.prepare(QStringLiteral(
                 "INSERT INTO shots(shot_id, episode_id, scene_id, position, title, description, "
-                "content_status) VALUES(?, ?, ?, ?, ?, ?, ?) "
+                "content_status, design_json) VALUES(?, ?, ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT(shot_id) DO UPDATE SET episode_id=excluded.episode_id, "
                 "scene_id=excluded.scene_id, position=excluded.position, title=excluded.title, "
-                "description=excluded.description, content_status=excluded.content_status"));
+                "description=excluded.description, content_status=excluded.content_status, "
+                "design_json=excluded.design_json"));
             shotQuery.addBindValue(shot.id);
             shotQuery.addBindValue(episode.id);
             shotQuery.addBindValue(shot.sceneId);
@@ -1942,6 +2044,7 @@ bool ProjectRepository::saveDraft(const ProjectDraft& inputDraft,
             shotQuery.addBindValue(shot.title);
             shotQuery.addBindValue(shot.description);
             shotQuery.addBindValue(shot.contentStatus);
+            shotQuery.addBindValue(jsonText(shotDesignToJson(shot.design)));
             if (!shotQuery.exec()) {
                 assignError(errorMessage,
                             databaseFailure(QStringLiteral("无法保存镜头"),
@@ -2022,10 +2125,10 @@ bool ProjectRepository::saveDraft(const ProjectDraft& inputDraft,
             QSqlQuery referenceQuery(m_database);
             referenceQuery.prepare(QStringLiteral(
                 "INSERT INTO visual_references(reference_id, episode_id, title, description, "
-                "usage, scene_id, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?) "
+                "usage, scene_id, created_at, updated_at, assets_json) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT(reference_id) DO UPDATE SET episode_id=excluded.episode_id, "
                 "title=excluded.title, description=excluded.description, usage=excluded.usage, "
-                "scene_id=excluded.scene_id, updated_at=excluded.updated_at"));
+                "scene_id=excluded.scene_id, updated_at=excluded.updated_at, assets_json=excluded.assets_json"));
             referenceQuery.addBindValue(reference.id);
             referenceQuery.addBindValue(episode.id);
             referenceQuery.addBindValue(reference.title);
@@ -2034,6 +2137,7 @@ bool ProjectRepository::saveDraft(const ProjectDraft& inputDraft,
             referenceQuery.addBindValue(reference.sceneId);
             referenceQuery.addBindValue(timestamp);
             referenceQuery.addBindValue(timestamp);
+            referenceQuery.addBindValue(QString::fromUtf8(QJsonDocument(QJsonArray::fromVariantList(reference.assets)).toJson(QJsonDocument::Compact)));
             if (!referenceQuery.exec()) {
                 assignError(errorMessage,
                             databaseFailure(QStringLiteral("无法保存视觉参考"),
@@ -2478,6 +2582,18 @@ bool ProjectRepository::saveDraft(const ProjectDraft& inputDraft,
         }
     }
 
+    if (!documents::saveImportRecords(m_database, draft.documentImports, errorMessage)) {
+        rollback();
+        return false;
+    }
+
+    auto relocated = mergedTargets;
+    for (auto it = mergedEpisodes.cbegin(); it != mergedEpisodes.cend(); ++it) relocated.insert(it.key(), it.value());
+    if (!relocateStoryImpacts(m_database, draft, relocated, errorMessage)) {
+        rollback();
+        return false;
+    }
+
     const QDateTime savedAt = QDateTime::currentDateTimeUtc();
     {
         QSqlQuery timestampQuery(m_database);
@@ -2551,28 +2667,13 @@ QVariantList ProjectRepository::loadHistory(const QString& scopeType,
     return entries;
 }
 
-QVariantMap ProjectRepository::loadQualityFindingStatuses(QString* errorMessage) const
+QVariantMap ProjectRepository::loadQualityFindingReviews(QString* errorMessage) const
 {
-    QVariantMap statuses;
     if (!hasOpenProject()) {
         assignError(errorMessage, QStringLiteral("没有已打开的作品。"));
-        return statuses;
+        return {};
     }
-    QSqlQuery query(m_database);
-    if (!query.exec(QStringLiteral(
-            "SELECT finding_id, status FROM quality_finding_reviews"))) {
-        assignError(errorMessage,
-                    databaseFailure(QStringLiteral("无法读取质量检查处理状态"),
-                                    query.lastError()));
-        return statuses;
-    }
-    while (query.next()) {
-        statuses.insert(query.value(0).toString(), query.value(1).toString());
-    }
-    if (errorMessage != nullptr) {
-        errorMessage->clear();
-    }
-    return statuses;
+    return loadQualityReviews(m_database, errorMessage);
 }
 
 QVariantList ProjectRepository::loadStoryImpacts(QString* errorMessage) const
@@ -2665,45 +2766,14 @@ bool ProjectRepository::setStoryImpactReview(const QString& impactId,
     return true;
 }
 
-bool ProjectRepository::setQualityFindingStatus(const QString& findingId,
-                                                const QString& status,
-                                                QString* errorMessage)
+bool ProjectRepository::setQualityFindingStatus(const QString& findingId, const QString& status,
+                                                QString* errorMessage, const QString& reason)
 {
     if (!hasOpenProject()) {
         assignError(errorMessage, QStringLiteral("没有已打开的作品。"));
         return false;
     }
-    static const QRegularExpression validId(QStringLiteral("^[0-9a-f]{64}$"));
-    if (!validId.match(findingId).hasMatch()
-        || (status != QStringLiteral("ignored") && status != QStringLiteral("addressed")
-            && status != QStringLiteral(""))) {
-        assignError(errorMessage, QStringLiteral("质量提示处理状态无效。"));
-        return false;
-    }
-
-    QSqlQuery query(m_database);
-    if (status.isEmpty()) {
-        query.prepare(QStringLiteral("DELETE FROM quality_finding_reviews WHERE finding_id=?"));
-        query.addBindValue(findingId);
-    } else {
-        query.prepare(QStringLiteral(
-            "INSERT INTO quality_finding_reviews(finding_id, status, updated_at) "
-            "VALUES(?, ?, ?) ON CONFLICT(finding_id) DO UPDATE SET "
-            "status=excluded.status, updated_at=excluded.updated_at"));
-        query.addBindValue(findingId);
-        query.addBindValue(status);
-        query.addBindValue(QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
-    }
-    if (!query.exec()) {
-        assignError(errorMessage,
-                    databaseFailure(QStringLiteral("无法保存质量提示处理状态"),
-                                    query.lastError()));
-        return false;
-    }
-    if (errorMessage != nullptr) {
-        errorMessage->clear();
-    }
-    return true;
+    return writeQualityReview(m_database, findingId, status, reason, errorMessage);
 }
 
 bool ProjectRepository::setArchived(bool archived, QString* errorMessage)
@@ -2727,23 +2797,28 @@ bool ProjectRepository::setArchived(bool archived, QString* errorMessage)
     return true;
 }
 
-bool ProjectRepository::moveToTrash(QString* errorMessage)
+bool ProjectRepository::moveToTrash(QString* errorMessage, const platform::TrashOperation& operation)
 {
     if (!hasOpenProject() || !isDirectChildOfLibrary(m_currentProject.path)) {
         assignError(errorMessage, QStringLiteral("仅允许移除当前资料库中的作品目录。"));
         return false;
     }
     const QString path = m_currentProject.path;
-    // 关闭 SQLite 文件句柄，但保留作品锁，防止另一个实例同时打开待移除作品。
+    const auto accessGuard = lockProjectAccess(path, errorMessage);
+    if (!accessGuard) return false;
+    // 回收站移动需要释放目录内句柄；目录外访问锁覆盖释放到系统操作返回的间隙。
     releaseDatabase();
     if (m_projectLock != nullptr) {
         m_projectLock->unlock();
         m_projectLock.reset();
     }
-    const bool moved = QFile::moveToTrash(path);
+    QString failure;
+    const bool moved = operation ? operation(path, &failure) : platform::moveToTrash(path, &failure);
     closeProject();
-    if (!moved) {
-        assignError(errorMessage, QStringLiteral("无法将作品移到回收站，作品目录已保留。请检查文件占用和回收站支持。"));
+    if (!moved || QFileInfo::exists(path)) {
+        // 系统失败可能产生部分结果，不能仅凭目录存在就宣称其中全部文件保持不变。
+        assignError(errorMessage, QStringLiteral("系统未确认作品已完整移到回收站。请核对原位置与回收站，再重新检查范围。原位置：%1。%2")
+            .arg(path, failure));
         return false;
     }
     if (errorMessage != nullptr) {
@@ -2833,10 +2908,10 @@ bool ProjectRepository::migrateProjectDatabase(QSqlDatabase& database,
                     &schemaVersion, errorMessage)) {
         return false;
     }
-    if (schemaVersion.toInt() == 13) {
+    if (schemaVersion.toInt() == 19) {
         return true;
     }
-    if (schemaVersion.toInt() < 1 || schemaVersion.toInt() > 13) {
+    if (schemaVersion.toInt() < 1 || schemaVersion.toInt() > 19) {
         assignError(errorMessage, QStringLiteral("作品数据库版本不受当前应用支持。"));
         return false;
     }
@@ -2907,7 +2982,87 @@ bool ProjectRepository::migrateProjectDatabase(QSqlDatabase& database,
         }
     };
 
-    // v12 到 v13 增加可恢复的 AI 任务与候选记录，不修改既有作品内容。
+    if (schemaVersion.toInt() == 18) {
+        if (!execute(QStringLiteral("ALTER TABLE visual_references ADD COLUMN assets_json TEXT NOT NULL DEFAULT '[]'"))
+            || !execute(QStringLiteral("PRAGMA user_version=19"))) { rollback(); return false; }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("图片来源迁移提交失败。")); rollback(); return false; }
+        return true;
+    }
+    // v17 到 v18 建立场次设定关系，并保留原有影响复核记录。
+    if (schemaVersion.toInt() == 17) {
+        if (!migrateSceneReferenceSchema(database, errorMessage)
+            || !execute(QStringLiteral("PRAGMA user_version=18"))) {
+            rollback();
+            return false;
+        }
+        if (!database.commit()) {
+            assignError(errorMessage, QStringLiteral("无法提交场次设定关联迁移。"));
+            rollback();
+            return false;
+        }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+
+    // v16 到 v17 增加手工场次信息；旧作品保持所有字段待决定。
+    if (schemaVersion.toInt() == 16) {
+        if (!execute(QStringLiteral("ALTER TABLE scenes ADD COLUMN breakdown_json TEXT NOT NULL DEFAULT '{}'"))
+            || !execute(QStringLiteral("PRAGMA user_version=17"))) {
+            rollback();
+            return false;
+        }
+        if (!database.commit()) {
+            assignError(errorMessage, QStringLiteral("无法提交场次信息迁移。"));
+            rollback();
+            return false;
+        }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+
+    // v15 到 v16 保留既有复核记录，增加有意变化及其独立理由。
+    if (schemaVersion.toInt() == 15) {
+        if (!migrateQualityReviewTable(database, errorMessage)
+            || !execute(QStringLiteral("PRAGMA user_version=16"))) {
+            rollback();
+            return false;
+        }
+        if (!database.commit()) {
+            assignError(errorMessage, QStringLiteral("无法提交质量复核记录迁移。"));
+            rollback();
+            return false;
+        }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+
+    // v14 到 v15 补充专业镜头字段；空对象保持旧镜头的未决定状态。
+    if (schemaVersion.toInt() == 14) {
+        if (!execute(QStringLiteral("ALTER TABLE shots ADD COLUMN design_json TEXT NOT NULL DEFAULT '{}'"))
+            || !execute(QStringLiteral("PRAGMA user_version=15"))) {
+            rollback();
+            return false;
+        }
+        if (!database.commit()) {
+            assignError(errorMessage, QStringLiteral("无法提交镜头设计字段迁移。"));
+            rollback();
+            return false;
+        }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+
+    // v13 到 v14 增加导入原件及人工校正记录，沿用迁移前一致性备份。
+    if (schemaVersion.toInt() == 13) {
+        if (!documents::createImportTable(database, errorMessage)
+            || !execute(QStringLiteral("PRAGMA user_version=14"))) {
+            rollback();
+            return false;
+        }
+        if (!database.commit()) {
+            assignError(errorMessage, QStringLiteral("无法提交文档导入记录迁移。"));
+            rollback();
+            return false;
+        }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+
     if (schemaVersion.toInt() == 12) {
         if (!execute(QStringLiteral(
                 "CREATE TABLE ai_generation_tasks ("
@@ -2934,7 +3089,7 @@ bool ProjectRepository::migrateProjectDatabase(QSqlDatabase& database,
             rollback();
             return false;
         }
-        return true;
+        return migrateProjectDatabase(database, projectPath, errorMessage);
     }
 
     // v11 到 v12 区分普通复核与需要说明理由的有意例外。
@@ -3913,11 +4068,7 @@ bool ProjectRepository::initializeProjectDatabase(QSqlDatabase& database,
             "CREATE TABLE content_history ("
             "revision_id TEXT PRIMARY KEY, scope_type TEXT NOT NULL, scope_id TEXT NOT NULL, "
             "created_at TEXT NOT NULL, summary TEXT NOT NULL, snapshot_json TEXT NOT NULL)"))
-        || !execute(QStringLiteral(
-            "CREATE TABLE quality_finding_reviews ("
-            "finding_id TEXT PRIMARY KEY, "
-            "status TEXT NOT NULL CHECK(status IN ('ignored', 'addressed')), "
-            "updated_at TEXT NOT NULL)"))
+        || !createQualityReviewTable(database, errorMessage)
         || !execute(QStringLiteral(
             "CREATE TABLE story_impact_findings ("
             "impact_id TEXT PRIMARY KEY, "
@@ -3925,7 +4076,7 @@ bool ProjectRepository::initializeProjectDatabase(QSqlDatabase& database,
             "change_summary TEXT NOT NULL, "
             "target_type TEXT NOT NULL CHECK(target_type IN "
             "('script_block', 'episode', 'unassessed', 'unsupported_asset', 'shot', "
-            "'visual_reference')), "
+            "'visual_reference', 'scene')), "
             "episode_id TEXT NOT NULL DEFAULT '', episode_title TEXT NOT NULL DEFAULT '', "
             "scene_id TEXT NOT NULL DEFAULT '', scene_title TEXT NOT NULL DEFAULT '', "
             "script_block_id TEXT NOT NULL DEFAULT '', block_type TEXT NOT NULL DEFAULT '', "
@@ -4041,7 +4192,12 @@ bool ProjectRepository::initializeProjectDatabase(QSqlDatabase& database,
         rollback();
         return false;
     }
-    if (!execute(QStringLiteral("PRAGMA user_version=13"))) {
+    if (!documents::createImportTable(database, errorMessage)
+        || !execute(QStringLiteral("ALTER TABLE shots ADD COLUMN design_json TEXT NOT NULL DEFAULT '{}'"))
+        || !execute(QStringLiteral("ALTER TABLE scenes ADD COLUMN breakdown_json TEXT NOT NULL DEFAULT '{}'"))
+        || !createSceneReferenceTable(database, errorMessage)
+        || !execute(QStringLiteral("ALTER TABLE visual_references ADD COLUMN assets_json TEXT NOT NULL DEFAULT '[]'"))
+        || !execute(QStringLiteral("PRAGMA user_version=19"))) {
         rollback();
         return false;
     }
@@ -4075,7 +4231,7 @@ bool ProjectRepository::readProjectInfo(QSqlDatabase& database,
                     &schemaVersion, errorMessage)) {
         return false;
     }
-    if (schemaVersion.toInt() < 1 || schemaVersion.toInt() > 13) {
+    if (schemaVersion.toInt() < 1 || schemaVersion.toInt() > 19) {
         assignError(errorMessage, QStringLiteral("作品数据库版本不受当前应用支持。"));
         return false;
     }

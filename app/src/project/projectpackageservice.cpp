@@ -1,4 +1,8 @@
 #include "projectpackageservice.h"
+#include "projectpackageinspection.h"
+#include "projectpackagemanifest.h"
+#include "projectpackagecontrol.h"
+#include "../platform/librarypathvalidator.h"
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -14,7 +18,10 @@
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
+#include <QSqlRecord>
 #include <QUuid>
+#include <QTemporaryDir>
+#include <algorithm>
 
 namespace sceneforge::project {
 namespace {
@@ -37,7 +44,8 @@ QString escapedSqlString(const QString& value)
     return QStringLiteral("'") + escaped + QLatin1Char('\'');
 }
 
-bool hashFile(const QString& path, QString* digest, qint64* size, QString* errorMessage)
+bool hashFile(const QString& path, QString* digest, qint64* size, QString* errorMessage,
+              const std::function<bool(qint64)>& checkpoint = {})
 {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
@@ -47,6 +55,7 @@ bool hashFile(const QString& path, QString* digest, qint64* size, QString* error
     QCryptographicHash hash(QCryptographicHash::Sha256);
     qint64 totalSize = 0;
     while (!file.atEnd()) {
+        if (checkpoint && !checkpoint(0)) return false;
         const QByteArray data = file.read(1024 * 1024);
         if (data.isEmpty() && file.error() != QFileDevice::NoError) {
             assignError(errorMessage, QStringLiteral("读取资料包文件失败：") + path);
@@ -54,6 +63,7 @@ bool hashFile(const QString& path, QString* digest, qint64* size, QString* error
         }
         hash.addData(data);
         totalSize += data.size();
+        if (checkpoint && !checkpoint(data.size())) return false;
     }
     *digest = QString::fromLatin1(hash.result().toHex());
     *size = totalSize;
@@ -63,11 +73,12 @@ bool hashFile(const QString& path, QString* digest, qint64* size, QString* error
 bool appendFileRecord(const QString& path,
                       const QString& relativePath,
                       QJsonArray* files,
-                      QString* errorMessage)
+                      QString* errorMessage,
+                      const std::function<bool(qint64)>& checkpoint = {})
 {
     QString digest;
     qint64 size = 0;
-    if (!hashFile(path, &digest, &size, errorMessage)) {
+    if (!hashFile(path, &digest, &size, errorMessage, checkpoint)) {
         return false;
     }
     files->append(QJsonObject{
@@ -78,10 +89,39 @@ bool appendFileRecord(const QString& path,
     return true;
 }
 
+bool copyPackageFile(const QString& source, const QString& destination,
+                     const std::function<bool(qint64)>& checkpoint, QString* error)
+{
+    QFile input(source);
+    QFile output(destination);
+    if (!input.open(QIODevice::ReadOnly) || !output.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+        assignError(error, QStringLiteral("无法读写资料包文件：") + destination);
+        return false;
+    }
+    while (!input.atEnd()) {
+        if (checkpoint && !checkpoint(0)) return false;
+        const auto bytes = input.read(1024 * 1024);
+        if ((bytes.isEmpty() && input.error() != QFileDevice::NoError)
+            || output.write(bytes) != bytes.size()) {
+            assignError(error, QStringLiteral("复制资料包文件失败：") + destination);
+            return false;
+        }
+        if (checkpoint && !checkpoint(bytes.size())) return false;
+    }
+    if (!output.flush()) {
+        assignError(error, QStringLiteral("无法完成资料包文件写入：") + destination);
+        return false;
+    }
+    return true;
+}
+
 bool copyMediaDirectory(const QString& sourceRoot,
                         const QString& packageRoot,
                         QJsonArray* files,
-                        QString* errorMessage)
+                        QString* errorMessage,
+                        bool includeScriptSources,
+                        bool includeVisualSources,
+                        const std::function<bool(qint64)>& checkpoint = {})
 {
     const QStringList mediaDirectories = {
         QStringLiteral("media/originals"),
@@ -98,27 +138,33 @@ bool copyMediaDirectory(const QString& sourceRoot,
                         QStringLiteral("媒体目录不能是符号链接：") + sourceDirectory);
             return false;
         }
-        QDirIterator iterator(sourceDirectory, QDir::Files | QDir::NoDotAndDotDot,
+        QDirIterator iterator(sourceDirectory, QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot,
                               QDirIterator::Subdirectories);
         while (iterator.hasNext()) {
+            if (checkpoint && !checkpoint(0)) return false;
             const QString sourcePath = iterator.next();
             const QFileInfo sourceInfo(sourcePath);
-            if (sourceInfo.isSymLink() || !sourceInfo.isFile()) {
+            const QString relativePath = QDir(sourceRoot).relativeFilePath(sourcePath)
+                                             .replace(QLatin1Char('\\'), QLatin1Char('/'));
+            if (!includeScriptSources && (relativePath == QStringLiteral("media/originals/script-imports")
+                || relativePath.startsWith(QStringLiteral("media/originals/script-imports/")))) continue;
+            if (!includeVisualSources && (relativePath == QStringLiteral("media/originals/visual-assets")
+                || relativePath.startsWith(QStringLiteral("media/originals/visual-assets/")))) continue;
+            if (sourceInfo.isSymLink() || (!sourceInfo.isFile() && !sourceInfo.isDir())) {
                 assignError(errorMessage,
                             QStringLiteral("资料包不支持包含符号链接或特殊文件：")
                                 + sourcePath);
                 return false;
             }
-            const QString relativePath = QDir(sourceRoot).relativeFilePath(sourcePath)
-                                             .replace(QLatin1Char('\\'), QLatin1Char('/'));
+            if (sourceInfo.isDir()) continue;
             const QString targetPath = QDir(packageRoot).filePath(relativePath);
             if (!QDir().mkpath(QFileInfo(targetPath).absolutePath())
-                || !QFile::copy(sourcePath, targetPath)) {
+                || !copyPackageFile(sourcePath, targetPath, checkpoint, errorMessage)) {
                 assignError(errorMessage,
                             QStringLiteral("无法复制媒体文件到资料包：") + relativePath);
                 return false;
             }
-            if (!appendFileRecord(targetPath, relativePath, files, errorMessage)) {
+            if (!appendFileRecord(targetPath, relativePath, files, errorMessage, checkpoint)) {
                 return false;
             }
         }
@@ -127,12 +173,14 @@ bool copyMediaDirectory(const QString& sourceRoot,
 }
 
 bool copyPersistentFiles(const QString& sourceRoot, const QString& packageRoot,
-                         QJsonArray* files, QString* errorMessage)
+                         QJsonArray* files, QString* errorMessage,
+                         const std::function<bool(qint64)>& checkpoint = {})
 {
     QDirIterator iterator(sourceRoot,
                           QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot,
                           QDirIterator::Subdirectories);
     while (iterator.hasNext()) {
+        if (checkpoint && !checkpoint(0)) return false;
         iterator.next();
         const QFileInfo info = iterator.fileInfo();
         const QString relative = QDir(sourceRoot).relativeFilePath(info.absoluteFilePath());
@@ -157,8 +205,8 @@ bool copyPersistentFiles(const QString& sourceRoot, const QString& packageRoot,
         }
         const QString destination = QDir(packageRoot).filePath(relative);
         if (!QDir().mkpath(QFileInfo(destination).absolutePath())
-            || !QFile::copy(info.absoluteFilePath(), destination)
-            || !appendFileRecord(destination, relative, files, errorMessage)) {
+            || !copyPackageFile(info.absoluteFilePath(), destination, checkpoint, errorMessage)
+            || !appendFileRecord(destination, relative, files, errorMessage, checkpoint)) {
             assignError(errorMessage, QStringLiteral("无法打包作品文件：") + relative);
             return false;
         }
@@ -261,6 +309,20 @@ bool applyPackageContents(const QString& databasePath,
                         failure = QStringLiteral("无法从资料包中排除故事与剧本内容：")
                                   + sqlError;
                     }
+                    // 场次文字属于故事与剧本范围；旧版本数据库尚无此列。
+                    if (failure.isEmpty() && database.tables().contains(QStringLiteral("scene_bible_items"))
+                        && !execute(QStringLiteral("DELETE FROM scene_bible_items"))) {
+                        failure = QStringLiteral("无法从资料包中排除场次设定关联：") + sqlError;
+                    }
+                    if (failure.isEmpty() && database.record(QStringLiteral("scenes")).contains(QStringLiteral("breakdown_json"))
+                        && !execute(QStringLiteral("UPDATE scenes SET breakdown_json='{}'"))) {
+                        failure = QStringLiteral("无法从资料包中排除场次信息：") + sqlError;
+                    }
+                    // 原始文档及校正记录都可能包含被排除的剧本文字。
+                    if (failure.isEmpty() && database.tables().contains(QStringLiteral("document_imports"))
+                        && !execute(QStringLiteral("DELETE FROM document_imports"))) {
+                        failure = QStringLiteral("无法从资料包中排除文档导入记录。");
+                    }
                 }
                 if (failure.isEmpty() && !contents.creativeBible
                     && !execute(QStringLiteral("DELETE FROM bible_items"))) {
@@ -279,6 +341,13 @@ bool applyPackageContents(const QString& databasePath,
                 }
 
                 const bool includeVersions = contents.versions && contents.storyAndScript;
+                // 剧集历史也包含分镜/图片来源；排除类别时同步清理其历史字段，避免旁路携带。
+                if (failure.isEmpty() && includeVersions && !contents.visualReferences
+                    && !execute(QStringLiteral("UPDATE content_history SET snapshot_json=json_remove(snapshot_json,'$.visualReferences') WHERE scope_type='episode'")))
+                    failure = QStringLiteral("无法从历史快照排除视觉参考：") + sqlError;
+                if (failure.isEmpty() && includeVersions && !contents.storyboard
+                    && !execute(QStringLiteral("UPDATE content_history SET snapshot_json=json_remove(snapshot_json,'$.shots') WHERE scope_type='episode'")))
+                    failure = QStringLiteral("无法从历史快照排除分镜：") + sqlError;
                 if (failure.isEmpty() && !includeVersions
                     && !execute(QStringLiteral("DELETE FROM script_versions"))) {
                     failure = QStringLiteral("无法从资料包中排除版本信息：")
@@ -291,10 +360,15 @@ bool applyPackageContents(const QString& databasePath,
                 }
                 if (failure.isEmpty() && includeVersions && !contents.creativeBible
                     && !execute(QStringLiteral(
-                        "DELETE FROM content_history WHERE scope_type NOT IN "
-                        "('scene', 'script_block')"))) {
+                        "DELETE FROM content_history WHERE scope_type NOT IN ('scene','script_block')"))) {
                     failure = QStringLiteral("无法清除未纳入创作圣经的历史快照：")
                               + sqlError;
+                }
+                // 保留所选场次文字的历史，只清理已排除设定的身份引用。
+                if (failure.isEmpty() && includeVersions && !contents.creativeBible
+                    && !execute(QStringLiteral("UPDATE content_history SET snapshot_json="
+                        "json_remove(snapshot_json,'$.bibleItemIds') WHERE scope_type='scene'"))) {
+                    failure = QStringLiteral("无法清理场次历史中的设定关联：") + sqlError;
                 }
                 const bool includesAllContent = contents.storyAndScript
                     && contents.creativeBible && contents.storyboard
@@ -333,28 +407,14 @@ bool applyPackageContents(const QString& databasePath,
     return success;
 }
 
-bool isSafeRelativePath(const QString& value, QString* normalizedPath)
-{
-    QString path = value;
-    path.replace(QLatin1Char('\\'), QLatin1Char('/'));
-    const QString cleaned = QDir::cleanPath(path);
-    if (path.trimmed().isEmpty() || QFileInfo(path).isAbsolute()
-        || cleaned == QStringLiteral(".") || cleaned == QStringLiteral("..")
-        || cleaned.startsWith(QStringLiteral("../")) || cleaned.startsWith(QLatin1Char('/'))
-        || cleaned.contains(QLatin1Char(':'))) {
-        return false;
-    }
-    *normalizedPath = cleaned;
-    return true;
-}
-
 bool validatePackageFile(const QString& packageRoot,
                          const QJsonObject& record,
                          QString* normalizedPath,
-                         QString* errorMessage)
+                         QString* errorMessage,
+                         const std::function<bool(qint64)>& checkpoint = {})
 {
     if (!record.value(QStringLiteral("path")).isString()
-        || !isSafeRelativePath(record.value(QStringLiteral("path")).toString(),
+        || !isSafePackageRelativePath(record.value(QStringLiteral("path")).toString(),
                                normalizedPath)) {
         assignError(errorMessage, QStringLiteral("资料包清单包含不安全的文件路径。"));
         return false;
@@ -380,7 +440,7 @@ bool validatePackageFile(const QString& packageRoot,
     QString digest;
     qint64 size = 0;
     if (expectedSize < 0 || expectedDigest.size() != 64
-        || !hashFile(canonicalFile, &digest, &size, errorMessage)
+        || !hashFile(canonicalFile, &digest, &size, errorMessage, checkpoint)
         || size != expectedSize || digest != expectedDigest) {
         if (errorMessage != nullptr && errorMessage->isEmpty()) {
             *errorMessage = QStringLiteral("资料包文件校验失败：") + *normalizedPath;
@@ -394,7 +454,7 @@ bool rewriteRestoredIdentity(const QString& databasePath,
                              const QString& sourceProjectId,
                              const QString& projectId,
                              const QString& projectName,
-                             QString* errorMessage)
+                             QString* errorMessage, bool resetArchive)
 {
     const QString connectionName = QStringLiteral("package-restore-")
                                    + QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -414,8 +474,10 @@ bool rewriteRestoredIdentity(const QString& databasePath,
             const QString updatedAt = QDateTime::currentDateTimeUtc()
                                           .toString(Qt::ISODateWithMs);
             QSqlQuery updateInfo(database);
-            updateInfo.prepare(QStringLiteral(
-                "UPDATE project_info SET project_id=?, name=?, updated_at=? WHERE singleton=1"));
+            // 普通恢复沿用旧字段集合；复制来源已迁移到当前版本，才在发布前取消归档。
+            updateInfo.prepare(resetArchive ? QStringLiteral(
+                "UPDATE project_info SET project_id=?, name=?, updated_at=?, archived=0 WHERE singleton=1")
+                : QStringLiteral("UPDATE project_info SET project_id=?, name=?, updated_at=? WHERE singleton=1"));
             updateInfo.addBindValue(projectId);
             updateInfo.addBindValue(projectName);
             updateInfo.addBindValue(updatedAt);
@@ -457,21 +519,41 @@ bool rewriteRestoredIdentity(const QString& databasePath,
     return success;
 }
 
-void removePartialDirectory(const QString& path)
-{
-    if (QFileInfo::exists(path)) {
-        QDir(path).removeRecursively();
-    }
-}
-
 } // namespace
 
 static bool createPackageInternal(const ProjectInfo& project,
                                   const QString& packagePath,
                                   const ProjectPackageContents& contents,
                                   QString* errorMessage,
-                                  bool includePersistentFiles)
+                                  bool includePersistentFiles,
+                                  const QString& expectedToken = {},
+                                  const ProjectPackageControl* control = nullptr,
+                                  const std::function<bool(QString*)>& validateBeforePublish = {})
 {
+    QString ignoredError;
+    if (!errorMessage) errorMessage = &ignoredError;
+    errorMessage->clear();
+    const auto cancelled = [&] {
+        if (!control || !control->cancelled || !control->cancelled()) return false;
+        *errorMessage = QStringLiteral("资料包创建已取消。");
+        return true;
+    };
+    if (cancelled()) return false;
+    QString phase = QStringLiteral("核对打包范围");
+    qint64 mediaBytes = 0;
+    qint64 processedBytes = 0;
+    const auto report = [&](int percent) {
+        if (control && control->progress) control->progress(phase, percent);
+    };
+    const auto checkpoint = [&](qint64 bytes) {
+        if (cancelled()) return false;
+        processedBytes += bytes;
+        report(phase == QStringLiteral("复制并校验媒体") && mediaBytes > 0
+            ? static_cast<int>(std::clamp(100.0 * static_cast<double>(processedBytes)
+                / (2.0 * static_cast<double>(mediaBytes)), 0.0, 100.0)) : -1);
+        return !cancelled();
+    };
+    report(-1);
     const QString sourceRoot = QFileInfo(project.path).canonicalFilePath();
     const QString targetPath = QDir::cleanPath(QFileInfo(packagePath).absoluteFilePath());
     const QString parentDirectory = QFileInfo(targetPath).absolutePath();
@@ -483,56 +565,82 @@ static bool createPackageInternal(const ProjectInfo& project,
         return false;
     }
     const QString canonicalParent = QFileInfo(parentDirectory).canonicalFilePath();
-    if (canonicalParent.isEmpty() || canonicalParent == sourceRoot
-        || canonicalParent.startsWith(sourceRoot + QDir::separator(), Qt::CaseInsensitive)) {
+    if (canonicalParent.isEmpty() || canonicalParent.compare(sourceRoot, Qt::CaseInsensitive) == 0
+        || canonicalParent.startsWith(sourceRoot + QLatin1Char('/'), Qt::CaseInsensitive)) {
         assignError(errorMessage, QStringLiteral("资料包必须保存在作品目录之外。"));
         return false;
     }
-    const QString stagePath = targetPath + QStringLiteral(".partial-")
-                              + QUuid::createUuid().toString(QUuid::WithoutBraces);
-    if (!QDir().mkpath(stagePath)) {
+    const auto previewMatches = [&]() {
+        if (cancelled()) return false;
+        if (expectedToken.isEmpty() && !control) return true;
+        const auto inspected = inspectProjectPackage(project, contents, errorMessage,
+            control ? control->cancelled : std::function<bool()>{});
+        if (cancelled() || inspected.isEmpty()) return false;
+        mediaBytes = inspected.value(QStringLiteral("mediaBytes")).toLongLong();
+        if (expectedToken.isEmpty() || inspected.value(QStringLiteral("token")).toString() == expectedToken) return true;
+        assignError(errorMessage, QStringLiteral("作品内容或媒体范围已变化，请重新预览资料包后确认。"));
+        return false;
+    };
+    if (!previewMatches()) return false;
+    QTemporaryDir stage(targetPath + QStringLiteral(".partial-XXXXXX"));
+    if (!stage.isValid()) {
         assignError(errorMessage, QStringLiteral("无法创建资料包临时目录。"));
         return false;
     }
-    const auto fail = [&](const QString& message) {
-        removePartialDirectory(stagePath);
+    const QString stagePath = stage.path();
+    const auto fail = [&](QString message) {
+        if (cancelled()) message = *errorMessage;
+        if (!stage.remove()) message += QStringLiteral(" 临时资料包清理失败，请检查：") + stagePath;
         assignError(errorMessage, message);
         return false;
     };
-
+    phase = QStringLiteral("生成作品快照");
+    report(-1);
+    if (cancelled()) return fail(*errorMessage);
     QJsonArray files;
     const QString databasePath = QDir(stagePath).filePath(QStringLiteral("project.sqlite"));
     if (!snapshotDatabase(QDir(sourceRoot).filePath(QStringLiteral("project.sqlite")),
                           databasePath, errorMessage)) {
-        removePartialDirectory(stagePath);
-        return false;
+        return fail(*errorMessage);
     }
+    if (cancelled()) return fail(*errorMessage);
     if (!includePersistentFiles
         && !applyPackageContents(databasePath, contents, errorMessage)) {
-        removePartialDirectory(stagePath);
-        return false;
+        return fail(*errorMessage);
     }
-    if (!appendFileRecord(databasePath, QStringLiteral("project.sqlite"), &files, errorMessage)
-        || (includePersistentFiles
-                && !copyPersistentFiles(sourceRoot, stagePath, &files, errorMessage))
+    if (!appendFileRecord(databasePath, QStringLiteral("project.sqlite"), &files, errorMessage, checkpoint))
+        return fail(*errorMessage);
+    phase = includePersistentFiles ? QStringLiteral("复制并校验持久文件") : QStringLiteral("复制并校验媒体");
+    processedBytes = 0;
+    report(!includePersistentFiles && mediaBytes > 0 ? 0 : -1);
+    if (cancelled()) return fail(*errorMessage);
+    if ((includePersistentFiles && !copyPersistentFiles(sourceRoot, stagePath, &files, errorMessage, checkpoint))
         || (!includePersistentFiles && contents.media
-            && !copyMediaDirectory(sourceRoot, stagePath, &files, errorMessage))) {
-        removePartialDirectory(stagePath);
-        return false;
-    }
+            && !copyMediaDirectory(sourceRoot, stagePath, &files, errorMessage, contents.storyAndScript, contents.visualReferences, checkpoint)))
+        return fail(*errorMessage);
+    phase = QStringLiteral("核验来源与打包范围");
+    report(-1);
+    if (cancelled()) return fail(*errorMessage);
     const QString existingNoticePath = QDir(sourceRoot).filePath(kPackageNoticeFile);
     if (QFileInfo::exists(existingNoticePath)) {
         const QString packageNoticePath = QDir(stagePath).filePath(kPackageNoticeFile);
         if (!QFileInfo(existingNoticePath).isFile() || QFileInfo(existingNoticePath).isSymLink()
-            || !QFile::copy(existingNoticePath, packageNoticePath)
-            || !appendFileRecord(packageNoticePath, kPackageNoticeFile, &files, errorMessage)) {
-            removePartialDirectory(stagePath);
-            assignError(errorMessage, QStringLiteral("无法保留作品中的资料包范围提示。"));
-            return false;
+            || !copyPackageFile(existingNoticePath, packageNoticePath, checkpoint, errorMessage)
+            || !appendFileRecord(packageNoticePath, kPackageNoticeFile, &files, errorMessage, checkpoint)) {
+            return fail(QStringLiteral("无法保留作品中的资料包范围提示。"));
         }
     }
 
     const bool includeVersions = contents.versions && contents.storyAndScript;
+
+    QJsonArray sourceDocuments;
+    QJsonArray visualSources;
+    if (!inspectPackageVisualSources(stagePath, contents.media || includePersistentFiles,
+        &visualSources, errorMessage, control ? control->cancelled : std::function<bool()>{})) return fail(*errorMessage);
+    if (!inspectPackageSources(stagePath, contents.media || includePersistentFiles,
+                                &sourceDocuments, errorMessage, control ? control->cancelled : std::function<bool()>{}) || !previewMatches()) {
+        return fail(*errorMessage);
+    }
 
     QJsonObject manifest{
         {QStringLiteral("format"), QStringLiteral("sceneforge-project-package")},
@@ -551,22 +659,35 @@ static bool createPackageInternal(const ProjectInfo& project,
             {QStringLiteral("media"), contents.media || includePersistentFiles},
             {QStringLiteral("persistentFiles"), includePersistentFiles}
         }},
-        {QStringLiteral("files"), files}
+        {QStringLiteral("files"), files},
+        {QStringLiteral("sourceDocuments"), sourceDocuments},
+        {QStringLiteral("visualSources"), visualSources}
     };
+    phase = QStringLiteral("写入资料包清单");
+    report(-1);
+    if (cancelled()) return fail(*errorMessage);
     QSaveFile manifestFile(QDir(stagePath).filePath(kPackageManifest));
     const QByteArray manifestBytes = QJsonDocument(manifest).toJson(QJsonDocument::Indented);
-    if (!manifestFile.open(QIODevice::WriteOnly)
+    if (manifestBytes.size() > kMaximumPackageManifestBytes || files.size() > 100000
+        || !manifestFile.open(QIODevice::WriteOnly)
         || manifestFile.write(manifestBytes) != manifestBytes.size()
         || !manifestFile.commit()) {
-        return fail(QStringLiteral("无法写入资料包清单，临时结果已清理。"));
+        return fail(QStringLiteral("无法写入资料包清单。"));
     }
-    if (!QDir(parentDirectory).exists()) {
+    // 生命周期备份还须复核媒体之外的持久文件，检查通过后才进入不可取消的发布阶段。
+    if (validateBeforePublish && !validateBeforePublish(errorMessage)) return fail(*errorMessage);
+    if (QFileInfo(parentDirectory).canonicalFilePath() != canonicalParent) {
         return fail(QStringLiteral("资料包目标父目录不存在。"));
     }
+    if (cancelled() || (control && control->beginPublish && !control->beginPublish()))
+        return fail(QStringLiteral("资料包创建已取消。"));
+    phase = QStringLiteral("正在完成打包，暂不可取消");
+    report(-1);
     if (!QDir(parentDirectory).rename(QFileInfo(stagePath).fileName(),
                                       QFileInfo(targetPath).fileName())) {
         return fail(QStringLiteral("无法发布资料包；原作品保持不变。"));
     }
+    stage.setAutoRemove(false);
     if (errorMessage != nullptr) {
         errorMessage->clear();
     }
@@ -577,20 +698,24 @@ bool ProjectPackageService::createPackage(const ProjectInfo& project,
                                           const QString& packagePath,
                                           bool includeMedia,
                                           QString* errorMessage,
-                                          bool includePersistentFiles)
+                                          bool includePersistentFiles,
+                                          const ProjectPackageControl* control,
+                                          const std::function<bool(QString*)>& validateBeforePublish)
 {
     ProjectPackageContents contents;
     contents.media = includeMedia;
     return createPackageInternal(project, packagePath, contents,
-                                 errorMessage, includePersistentFiles);
+                                 errorMessage, includePersistentFiles, {}, control, validateBeforePublish);
 }
 
 bool ProjectPackageService::createPackage(const ProjectInfo& project,
                                           const QString& packagePath,
                                           const ProjectPackageContents& contents,
-                                          QString* errorMessage)
+                                          QString* errorMessage,
+                                          const QString& expectedToken,
+                                          const ProjectPackageControl* control)
 {
-    return createPackageInternal(project, packagePath, contents, errorMessage, false);
+    return createPackageInternal(project, packagePath, contents, errorMessage, false, expectedToken, control);
 }
 
 bool ProjectPackageService::restorePackage(const QString& packagePath,
@@ -598,8 +723,18 @@ bool ProjectPackageService::restorePackage(const QString& packagePath,
                                            ProjectInfo* restoredProject,
                                            QString* errorMessage,
                                            const QString& restoredName,
-                                           QString* contentsNotice)
+                                           QString* contentsNotice,
+                                           const QString& expectedManifestDigest,
+                                           const QString& restoredId,
+                                           const ProjectPackageControl* control,
+                                           bool resetArchive)
 {
+    const auto cancelled = [&] {
+        if (!control || !control->cancelled || !control->cancelled()) return false;
+        assignError(errorMessage, QStringLiteral("资料包恢复已取消。"));
+        return true;
+    };
+    if (cancelled()) return false;
     const QString packageRoot = QFileInfo(packagePath).canonicalFilePath();
     const QString library = QFileInfo(libraryRoot).canonicalFilePath();
     if (packageRoot.isEmpty() || library.isEmpty()
@@ -607,18 +742,24 @@ bool ProjectPackageService::restorePackage(const QString& packagePath,
         assignError(errorMessage, QStringLiteral("所选目录不是有效的镜造资料包。"));
         return false;
     }
-    QFile manifestFile(QDir(packageRoot).filePath(kPackageManifest));
-    if (!manifestFile.open(QIODevice::ReadOnly)) {
-        assignError(errorMessage, QStringLiteral("无法读取资料包清单。"));
+    if (errorMessage) errorMessage->clear();
+    if (library.compare(packageRoot, Qt::CaseInsensitive) == 0
+        || library.startsWith(packageRoot + QLatin1Char('/'), Qt::CaseInsensitive)
+        || !QFileInfo(library).isDir() || !QFileInfo(library).isWritable()) {
+        assignError(errorMessage, QStringLiteral("请选择资料包之外可写的恢复目录。"));
         return false;
     }
-    QJsonParseError parseError;
-    const QJsonDocument document = QJsonDocument::fromJson(manifestFile.readAll(), &parseError);
-    if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
-        assignError(errorMessage, QStringLiteral("资料包清单格式无效。"));
+    if (!platform::validateLibraryPath(library, errorMessage)) return false;
+    ProjectPackageManifest inspection;
+    if (!readProjectPackageManifest(packageRoot, &inspection, errorMessage)) return false;
+    if (!expectedManifestDigest.isEmpty()
+        && (inspection.digest != expectedManifestDigest
+            || packageRoot.compare(QDir::cleanPath(packagePath), Qt::CaseInsensitive) != 0
+            || library.compare(QDir::cleanPath(libraryRoot), Qt::CaseInsensitive) != 0)) {
+        assignError(errorMessage, QStringLiteral("资料包或恢复位置已变化，请重新预览并确认。"));
         return false;
     }
-    const QJsonObject manifest = document.object();
+    const auto manifest = inspection.contents;
     const QString sourceId = manifest.value(QStringLiteral("sourceProjectId")).toString();
     const QString sourceName = manifest.value(QStringLiteral("sourceProjectName")).toString();
     const QJsonObject includes = manifest.value(QStringLiteral("includes")).toObject();
@@ -646,16 +787,21 @@ bool ProjectPackageService::restorePackage(const QString& packagePath,
         omittedContents.append(QStringLiteral("媒体文件"));
     }
     const QJsonArray fileRecords = manifest.value(QStringLiteral("files")).toArray();
-    if (manifest.value(QStringLiteral("format")).toString()
-            != QStringLiteral("sceneforge-project-package")
-        || manifest.value(QStringLiteral("version")).toInt() < 1
-        || manifest.value(QStringLiteral("version")).toInt() > kPackageVersion
-        || QUuid::fromString(sourceId).isNull() || sourceName.trimmed().isEmpty()
-        || fileRecords.isEmpty() || fileRecords.size() > 100000) {
-        assignError(errorMessage, QStringLiteral("资料包版本、身份或文件清单无效。"));
-        return false;
-    }
-
+    QString phase = QStringLiteral("校验资料包文件");
+    qint64 completedBytes = 0;
+    const auto reportProgress = [&](int percent) {
+        if (control && control->progress) control->progress(phase, percent);
+    };
+    const auto checkpoint = [&](qint64 bytes) {
+        if (cancelled()) return false;
+        completedBytes += bytes;
+        const int percent = inspection.totalBytes <= 0 ? 0
+            : static_cast<int>(std::clamp(100.0 * static_cast<double>(completedBytes)
+                / static_cast<double>(inspection.totalBytes), 0.0, 100.0));
+        reportProgress(percent);
+        return !cancelled();
+    };
+    reportProgress(0);
     QJsonObject projectDatabaseRecord;
     QSet<QString> normalizedPaths;
     for (const QJsonValue& value : fileRecords) {
@@ -663,8 +809,9 @@ bool ProjectPackageService::restorePackage(const QString& packagePath,
             assignError(errorMessage, QStringLiteral("资料包文件清单包含无效项目。"));
             return false;
         }
+        if (cancelled()) return false;
         QString relativePath;
-        if (!validatePackageFile(packageRoot, value.toObject(), &relativePath, errorMessage)
+        if (!validatePackageFile(packageRoot, value.toObject(), &relativePath, errorMessage, checkpoint)
             || normalizedPaths.contains(relativePath)) {
             if (errorMessage != nullptr && errorMessage->isEmpty()) {
                 *errorMessage = QStringLiteral("资料包文件清单包含重复路径。");
@@ -681,30 +828,81 @@ bool ProjectPackageService::restorePackage(const QString& packagePath,
         return false;
     }
 
-    const QString projectId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    const QString projectId = restoredId.isEmpty()
+        ? QUuid::createUuid().toString(QUuid::WithoutBraces) : restoredId;
+    if (QUuid::fromString(projectId).isNull()
+        || QUuid::fromString(projectId).toString(QUuid::WithoutBraces) != projectId
+        || QUuid::fromString(projectId) == QUuid::fromString(sourceId)) {
+        assignError(errorMessage, QStringLiteral("恢复副本身份无效，请重新预览。"));
+        return false;
+    }
     const QString projectName = restoredName.trimmed().isEmpty()
         ? sourceName + QStringLiteral("（恢复副本）") : restoredName.trimmed();
     const QString targetPath = QDir(library).filePath(projectId);
-    const QString stagePath = QDir(library).filePath(
-        QStringLiteral(".restore-") + QUuid::createUuid().toString(QUuid::WithoutBraces));
-    if (QFileInfo::exists(targetPath) || !QDir().mkpath(stagePath)) {
+    if (QFileInfo::exists(targetPath)) {
+        assignError(errorMessage, QStringLiteral("恢复目标已被占用，请重新预览生成新的副本位置。"));
+        return false;
+    }
+    if (cancelled()) return false;
+    QTemporaryDir stage(QDir(library).filePath(QStringLiteral(".restore-XXXXXX")));
+    if (!stage.isValid()) {
         assignError(errorMessage, QStringLiteral("无法创建恢复副本的临时目录。"));
         return false;
     }
-    const auto fail = [&](const QString& message) {
-        removePartialDirectory(stagePath);
-        assignError(errorMessage, message);
+    const QString stagePath = stage.path();
+    const auto fail = [&](QString message) {
+        if (cancelled()) message = QStringLiteral("资料包恢复已取消。");
+        const bool cleaned = stage.remove();
+        assignError(errorMessage, cleaned ? message
+            : message + QStringLiteral(" 临时副本清理失败，请检查：") + stagePath);
         return false;
     };
+    phase = QStringLiteral("复制资料包文件");
+    completedBytes = 0;
+    reportProgress(0);
     for (const QString& relativePath : normalizedPaths) {
+        if (cancelled()) return fail(QStringLiteral("资料包恢复已取消。"));
         const QString sourceFile = QDir(packageRoot).filePath(relativePath);
         const QString destination = QDir(stagePath).filePath(relativePath);
-        if (!QDir().mkpath(QFileInfo(destination).absolutePath())
-            || !QFile::copy(sourceFile, destination)) {
-            return fail(QStringLiteral("无法复制资料包文件：") + relativePath);
-        }
+        if (!QDir().mkpath(QFileInfo(destination).absolutePath()))
+            return fail(QStringLiteral("无法创建恢复文件目录：") + relativePath);
+        if (!copyPackageFile(sourceFile, destination, checkpoint, errorMessage))
+            return fail(errorMessage ? *errorMessage : QStringLiteral("资料包文件复制失败。"));
+    }
+    phase = QStringLiteral("核验复制后的文件");
+    completedBytes = 0;
+    reportProgress(0);
+    // 再核验实际复制结果，防止源文件在首次校验与复制之间发生变化。
+    for (const auto& value : fileRecords) {
+        QString relativePath;
+        if (!checkpoint(0) || !validatePackageFile(stagePath, value.toObject(), &relativePath, errorMessage, checkpoint))
+            return fail(errorMessage ? *errorMessage : QStringLiteral("复制结果校验失败。"));
+    }
+    if (cancelled()) return fail(QStringLiteral("资料包恢复已取消。"));
+    phase = QStringLiteral("核对来源记录与作品数据");
+    reportProgress(-1);
+    ProjectPackageManifest latest;
+    if (!readProjectPackageManifest(packageRoot, &latest, errorMessage)
+        || latest.digest != inspection.digest) {
+        return fail(QStringLiteral("恢复过程中资料包清单发生变化，请重新预览并确认。"));
+    }
+    // 从已校验的数据库与复制后的原件重建状态，不信任外部清单中的提示文字。
+    QJsonArray restoredSources;
+    if (!inspectPackageSources(stagePath, wasIncluded(QStringLiteral("media")),
+                               &restoredSources, errorMessage, control ? control->cancelled : std::function<bool()>{}))
+        return fail(errorMessage ? *errorMessage : QStringLiteral("来源记录校验失败。"));
+    if (manifest.contains(QStringLiteral("sourceDocuments"))
+        && (!manifest.value(QStringLiteral("sourceDocuments")).isArray()
+            || manifest.value(QStringLiteral("sourceDocuments")).toArray() != restoredSources)) {
+        return fail(QStringLiteral("资料包中的文档来源清单与实际内容不一致。"));
     }
     QString persistedNotice;
+    QJsonArray restoredVisualSources;
+    if (!inspectPackageVisualSources(stagePath, wasIncluded(QStringLiteral("media")), &restoredVisualSources,
+        errorMessage, control ? control->cancelled : std::function<bool()>{})) return fail(*errorMessage);
+    if (manifest.contains(QStringLiteral("visualSources"))
+        && (!manifest.value(QStringLiteral("visualSources")).isArray() || manifest.value(QStringLiteral("visualSources")).toArray() != restoredVisualSources))
+        return fail(QStringLiteral("资料包的图片来源清单与实际内容不一致。"));
     const QString restoredNoticePath = QDir(stagePath).filePath(kPackageNoticeFile);
     if (QFileInfo::exists(restoredNoticePath)) {
         QFile existingNotice(restoredNoticePath);
@@ -714,10 +912,25 @@ bool ProjectPackageService::restorePackage(const QString& packagePath,
         }
         persistedNotice = QString::fromUtf8(existingNotice.readAll()).trimmed();
     }
-    const QString newOmissionNotice = omittedContents.isEmpty()
+    QString newOmissionNotice = omittedContents.isEmpty()
         ? QString()
         : QStringLiteral("未随包提供：") + omittedContents.join(QStringLiteral("、"))
               + QStringLiteral("。");
+    int missingSources = 0;
+    int missingImages = 0;
+    for (const auto& source : restoredVisualSources) {
+        if (source.toObject().value(QStringLiteral("fileStatus")) != QStringLiteral("included")) ++missingImages;
+    }
+    if (missingImages > 0)
+        newOmissionNotice += QStringLiteral("参考图片缺失或未随包提供 %1 份；来源与授权记录已保留，可在参考图片窗口补回同一原件。")
+                                 .arg(missingImages);
+    for (const auto& source : restoredSources) {
+        if (source.toObject().value(QStringLiteral("status")).toString() == QStringLiteral("missing")) ++missingSources;
+    }
+    if (missingSources > 0) {
+        newOmissionNotice += QStringLiteral("导入原件缺失 %1 份；已保留文字和校正记录，请在导入记录中查看对应原件。")
+                                 .arg(missingSources);
+    }
     if (!newOmissionNotice.isEmpty()
         && !persistedNotice.contains(newOmissionNotice, Qt::CaseSensitive)) {
         if (!persistedNotice.isEmpty()) {
@@ -737,16 +950,21 @@ bool ProjectPackageService::restorePackage(const QString& packagePath,
             return fail(QStringLiteral("无法保存恢复后的资料包范围提示。"));
         }
     }
+    if (cancelled()) return fail(QStringLiteral("资料包恢复已取消。"));
     const QString restoredDatabasePath = QDir(stagePath).filePath(QStringLiteral("project.sqlite"));
     if (!rewriteRestoredIdentity(restoredDatabasePath, sourceId, projectId,
-                                 projectName, errorMessage)) {
-        removePartialDirectory(stagePath);
-        return false;
+                                 projectName, errorMessage, resetArchive)) {
+        return fail(errorMessage ? *errorMessage : QStringLiteral("恢复作品身份失败。"));
     }
+    if (cancelled() || (control && control->beginPublish && !control->beginPublish()))
+        return fail(QStringLiteral("资料包恢复已取消。"));
+    phase = QStringLiteral("正在完成恢复，暂不可取消");
+    reportProgress(-1);
     if (!QDir(library).rename(QFileInfo(stagePath).fileName(), projectId)) {
         return fail(QStringLiteral("无法将恢复副本移入作品资料库；资料包仍可重试。"));
     }
 
+    stage.setAutoRemove(false);
     if (restoredProject != nullptr) {
         restoredProject->id = projectId;
         restoredProject->name = projectName;
