@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
+import "FocusNavigation.js" as FocusNavigation
 
 ApplicationWindow {
     id: window
@@ -13,6 +14,13 @@ ApplicationWindow {
     minimumHeight: 620
     title: qsTr("镜造")
     color: "#1E2023"
+    onActiveFocusItemChanged: focusRevealTimer.restart()
+    Timer {
+        id: focusRevealTimer
+        // 重复器新建控件后先完成布局，再根据最终位置滚动。
+        interval: 16
+        onTriggered: FocusNavigation.reveal(window.activeFocusItem)
+    }
 
     readonly property color panelColor: "#27292D"
     readonly property color raisedColor: "#303338"
@@ -21,9 +29,51 @@ ApplicationWindow {
     readonly property color secondaryText: "#A5A8AE"
     readonly property color accentColor: "#C49A57"
     readonly property var projectControllerReference: projectController
+    function openImpactScene(episodeId, sceneId) {
+        if (!projectController.selectEpisode(episodeId)) return
+        const snapshot = projectController.sceneDetailsSnapshot(sceneId)
+        if (!snapshot.scene) return
+        sceneDetailsDialog.showScene(sceneId)
+    }
+    function openSceneReview(episodeId, impactId) {
+        if (!projectController.selectEpisode(episodeId)) return
+        sceneReviewDialog.showImpact(impactId)
+    }
+    function openQualityShot(finding) {
+        const episodeId = finding.episodeId
+        const shotId = finding.shotId
+        const sceneMissing = finding.code === "shot_scene_missing"
+        if (!projectController.selectEpisode(episodeId)) return
+        Qt.callLater(function() {
+            if (projectController.currentEpisodeId !== episodeId) return
+            const shot = projectController.shots.find(item => item.id === shotId)
+            if (!shot) return
+            if (!sceneMissing) {
+                shotDesignDialog.showShot(shot)
+                return
+            }
+            for (let i = 0; i < shotsRepeater.count; ++i) {
+                const card = shotsRepeater.itemAt(i)
+                if (card.shotInfo.id !== shotId) continue
+                const field = card.sceneSelector
+                const viewport = pageScroll.contentItem
+                const point = field.mapToItem(viewport.contentItem, 0, 0)
+                viewport.contentY = Math.max(0, Math.min(viewport.contentHeight - viewport.height, point.y - 40))
+                field.forceActiveFocus(Qt.OtherFocusReason)
+                return
+            }
+        })
+    }
     readonly property var qualityProjectEstimate: projectController.qualityReport.projectEstimate || ({})
     property bool ideaMode: true
     property bool templateMode: false
+    property bool briefQuestionsExpanded: true
+    Connections {
+        target: projectController
+        function onCurrentProjectIdChanged() {
+            window.briefQuestionsExpanded = true
+        }
+    }
     property string newProjectType: "single_short"
     property string pendingEpisodeRemovalId: ""
     property string pendingSceneRemovalId: ""
@@ -41,6 +91,7 @@ ApplicationWindow {
     property string pendingScriptVersionRestoreId: ""
     property string scriptVersionComparison: ""
     property alias projectStoryFieldsView: projectStoryFieldsRepeater
+    property alias briefQuestionsView: briefQuestionRepeater
     property alias scenesView: scenesRepeater
     property alias scriptBlocksView: scriptBlockRepeater
     property alias shotsView: shotsRepeater
@@ -72,6 +123,28 @@ ApplicationWindow {
         { key: "episodeOutline", label: qsTr("分集大纲"), hint: qsTr("多集作品可按集记录主要事件；单集作品可留空。") },
         { key: "sceneOutline", label: qsTr("场次大纲"), hint: qsTr("按顺序写下每场的目的、冲突或转折。") }
     ]
+    function briefClarificationQuestions() {
+        const story = projectController.currentProjectStory || ({})
+        const questions = [
+            { key: "centralConflict", prompt: qsTr("主角最想要什么，主要阻碍是什么？") },
+            { key: "theme", prompt: qsTr("希望观众看完后留下什么感受或思考？") },
+            { key: "storySynopsis", prompt: qsTr("除了这句话，故事接下来可能发生什么？") },
+            { key: "endingDirection", prompt: qsTr("你希望故事最终走向怎样的结局？") },
+            { key: "characterRelationships", prompt: qsTr("哪些人物关系会推动故事，关系将如何变化？") }
+        ]
+        return questions.filter(function(question) {
+            return !String(story[question.key] || "").trim()
+        }).slice(0, 3)
+    }
+    function focusProjectStoryField(key) {
+        for (let index = 0; index < projectStoryFieldsRepeater.count; ++index) {
+            const row = projectStoryFieldsRepeater.itemAt(index)
+            if (row && row.modelData.key === key) {
+                row.editor.forceActiveFocus(Qt.TabFocusReason)
+                return
+            }
+        }
+    }
     readonly property var scriptBlockTypes: [
         { key: "unstructured_text", label: qsTr("自由文本") },
         { key: "scene_heading", label: qsTr("场景标题") },
@@ -289,6 +362,58 @@ ApplicationWindow {
     }
 
     onClosing: function(close) {
+        if (projectController.projectDuplicateBusy) {
+            close.accepted = false
+            projectController.cancelProjectDuplicate()
+            duplicateProjectDialog.open()
+            return
+        }
+        if (projectController.projectRemovalBusy) {
+            close.accepted = false
+            projectController.cancelProjectRemovalTask()
+            removeProjectDialog.open()
+            return
+        }
+        if (projectController.packageRestorePreviewBusy) {
+            close.accepted = false
+            projectController.cancelPackageRestorePreview()
+            packageSourceDialog.open()
+            return
+        }
+        if (projectController.removalPreviewBusy) {
+            close.accepted = false
+            projectController.cancelRemovalPreview()
+            removeProjectDialog.open()
+            return
+        }
+        if (projectController.removalBackupBusy) {
+            close.accepted = false
+            projectController.cancelRemovalBackup()
+            removeProjectDialog.open()
+            return
+        }
+        if (projectController.packagePreviewBusy) {
+            close.accepted = false
+            projectController.cancelProjectPackagePreview()
+            packageContentsDialog.open()
+            return
+        }
+        if (projectController.packageCreateBusy) {
+            close.accepted = false
+            projectController.cancelProjectPackage()
+            packageContentsDialog.open()
+            return
+        }
+        if (projectController.packageRestoreBusy) {
+            close.accepted = false
+            projectController.cancelPackageRestore()
+            packageSourceDialog.open()
+            return
+        }
+        if (!documentImportController.flushDraft()) {
+            close.accepted = false
+            scriptImportDialog.open()
+        }
         if (projectController.hasOpenProject
                 && projectController.saveStatus !== "saved") {
             close.accepted = false
@@ -306,166 +431,62 @@ ApplicationWindow {
         }
     }
 
-    FolderDialog {
-        id: packageDestinationDialog
-        title: qsTr("选择资料包保存位置")
-        onAccepted: projectController.createProjectPackageWithOptions(
-                        selectedFolder.toLocalFile(), {
-                            storyAndScript: packageStoryCheck.checked,
-                            creativeBible: packageBibleCheck.checked,
-                            storyboard: packageStoryboardCheck.checked,
-                            visualReferences: packageReferencesCheck.checked,
-                            versions: packageVersionsCheck.checked,
-                            media: packageMediaCheck.checked
-                        })
-    }
-
-    Dialog {
+    ProjectPackageDialog {
         id: packageContentsDialog
-        objectName: "packageContentsDialog"
-        title: qsTr("选择资料包内容")
-        modal: true
-        width: Math.min(520, window.width - 40)
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        onAccepted: packageDestinationDialog.open()
-
-        contentItem: ColumnLayout {
-            spacing: 8
-            Text {
-                Layout.fillWidth: true
-                text: qsTr("资料包将在所选目录中创建，恢复时会生成独立作品副本。未选择的作品内容或媒体文件不会放入资料包，并会在恢复提示中列出。")
-                color: primaryText
-                wrapMode: Text.WordWrap
-            }
-            CheckBox {
-                id: packageStoryCheck
-                objectName: "packageStoryCheck"
-                text: qsTr("故事与剧本（含简报、场次和剧本正文）")
-                checked: true
-                onToggled: if (!checked) packageVersionsCheck.checked = false
-            }
-            CheckBox {
-                id: packageBibleCheck
-                objectName: "packageBibleCheck"
-                text: qsTr("创作圣经（含角色、地点和故事设定）")
-                checked: true
-            }
-            CheckBox {
-                id: packageStoryboardCheck
-                objectName: "packageStoryboardCheck"
-                text: qsTr("分镜")
-                checked: true
-            }
-            CheckBox {
-                id: packageReferencesCheck
-                objectName: "packageReferencesCheck"
-                text: qsTr("视觉参考记录")
-                checked: true
-            }
-            CheckBox {
-                id: packageVersionsCheck
-                objectName: "packageVersionsCheck"
-                text: qsTr("剧本版本与修改历史")
-                checked: true
-                enabled: packageStoryCheck.checked
-            }
-            Text {
-                Layout.fillWidth: true
-                visible: !packageStoryCheck.checked
-                text: qsTr("版本与修改历史依赖故事/剧本内容；未选择故事与剧本时一并排除。")
-                color: secondaryText
-                wrapMode: Text.WordWrap
-            }
-            CheckBox {
-                id: packageMediaCheck
-                objectName: "packageMediaCheck"
-                text: qsTr("媒体文件（原始、生成和派生素材）")
-                checked: true
-            }
-        }
+        projects: projectController
     }
 
-    FolderDialog {
+    ImportSourceRecoveryDialog {
+        id: importSourceRecoveryDialog
+        projects: projectController
+    }
+
+    Connections {
+        target: projectController
+        function onLibraryChanged() { libraryPathField.text = projectController.libraryRoot }
+    }
+
+    ProjectPackageRestoreDialog {
         id: packageSourceDialog
-        title: qsTr("选择要恢复的资料包目录")
-        onAccepted: projectController.restoreProjectPackage(selectedFolder.toLocalFile())
+        projects: projectController
     }
 
-    FolderDialog {
-        id: removalBackupDialog
-        title: qsTr("选择移除前资料包的保存位置")
-        onAccepted: projectController.backupProjectBeforeRemoval(selectedFolder.toLocalFile())
-    }
-
-    Dialog {
+    ProjectRemovalDialog {
         id: removeProjectDialog
-        objectName: "removeProjectDialog"
-        title: qsTr("移到系统回收站")
-        modal: true
-        width: Math.min(600, window.width - 40)
-        standardButtons: DialogButtonBox.NoButton
-        onRejected: projectController.cancelProjectRemoval()
+        projects: projectController
+    }
 
-        contentItem: ColumnLayout {
-            spacing: 12
-            Text {
-                Layout.fillWidth: true
-                text: qsTr("将作品“%1”及其全部本地文件移到系统回收站。此操作会移除 %2 个文件（含 %3 个素材文件），约 %4。")
-                          .arg(projectController.projectRemovalPreview.name || "")
-                          .arg(projectController.projectRemovalPreview.fileCount || 0)
-                          .arg(projectController.projectRemovalPreview.mediaCount || 0)
-                          .arg(window.formatFileSize(projectController.projectRemovalPreview.totalBytes || 0))
-                color: primaryText
-                wrapMode: Text.WordWrap
-            }
-            Text {
-                Layout.fillWidth: true
-                visible: projectController.errorMessage.length > 0
-                text: projectController.errorMessage
-                color: "#F0C4C1"
-                wrapMode: Text.WordWrap
-            }
-            Button {
-                visible: projectController.errorMessage.length > 0
-                text: qsTr("重新检查范围")
-                onClicked: {
-                    var path = projectController.projectRemovalPreview.path
-                    if (projectController.previewProjectRemoval(path)) {
-                        removeProjectDialog.close()
-                        removeProjectDialog.open()
-                    }
-                }
-            }
-            Text {
-                Layout.fillWidth: true
-                visible: (projectController.projectRemovalPreview.backupPath || "").length > 0
-                text: qsTr("已创建移除前资料包：%1").arg(projectController.projectRemovalPreview.backupPath || "")
-                color: "#B9D4BF"
-                wrapMode: Text.WrapAnywhere
-            }
-            Button {
-                text: qsTr("先创建移除前资料包")
-                onClicked: removalBackupDialog.open()
-            }
-            RowLayout {
-                Layout.alignment: Qt.AlignRight
-                Button {
-                    text: qsTr("取消")
-                    onClicked: {
-                        projectController.cancelProjectRemoval()
-                        removeProjectDialog.close()
-                    }
-                }
-                Button {
-                    text: qsTr("移到系统回收站")
-                    highlighted: true
-                    onClicked: {
-                        if (projectController.confirmProjectRemoval())
-                            removeProjectDialog.close()
-                    }
-                }
-            }
-        }
+    ProjectDuplicateDialog {
+        id: duplicateProjectDialog
+        projects: projectController
+    }
+
+    QualityIntentionalDialog {
+        id: qualityIntentionalDialog
+        projects: projectController
+    }
+
+    SceneDetailsDialog {
+        id: sceneDetailsDialog
+        projects: projectController
+    }
+
+    StoryStructureDialog {
+        id: storyStructureDialog
+        parent: Overlay.overlay
+        controller: projectController
+    }
+    SceneExtractionDialog { id: sceneExtractionDialog; controller: projectController }
+    VisualAssetsDialog { id: visualAssetsDialog; controller: projectController }
+    SceneReviewDialog {
+        id: sceneReviewDialog
+        projects: projectController
+        onEditSceneRequested: sceneId => Qt.callLater(function() { sceneDetailsDialog.showScene(sceneId) })
+    }
+
+    ShotDesignDialog {
+        id: shotDesignDialog
+        projects: projectController
     }
 
     Dialog {
@@ -574,6 +595,10 @@ ApplicationWindow {
                 wrapMode: Text.WordWrap
             }
             TextArea {
+                Accessible.name: qsTr("版本差异，减号表示删除，加号表示新增")
+                Keys.priority: Keys.BeforeItem
+                Keys.onTabPressed: event => { FocusNavigation.advance(this, true); event.accepted = true }
+                Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true }
                 Layout.fillWidth: true
                 Layout.preferredHeight: 420
                 readOnly: true
@@ -643,6 +668,12 @@ ApplicationWindow {
                     objectName: "openAiServiceSettingsButton"
                     text: qsTr("AI 服务")
                     onClicked: aiServiceSettingsDialog.open()
+                }
+                Button {
+                    objectName: "openImportDraftsButton"
+                    text: qsTr("导入草稿")
+                    visible: documentImportController.savedDrafts.length > 0
+                    onClicked: importDraftsDialog.open()
                 }
 
                 Button {
@@ -745,11 +776,16 @@ ApplicationWindow {
 
         ScrollView {
             id: pageScroll
+            objectName: "projectPageScroll"
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
+            contentWidth: availableWidth
+            contentHeight: pageContent.implicitHeight
 
             ColumnLayout {
+                id: pageContent
+                onImplicitHeightChanged: focusRevealTimer.restart()
                 width: Math.min(pageScroll.availableWidth - 64, 920)
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.topMargin: 46
@@ -788,11 +824,20 @@ ApplicationWindow {
                         anchors.margins: 20
                         spacing: 12
 
-                        Text {
-                            text: qsTr("作品资料库位置")
-                            color: primaryText
-                            font.pixelSize: 15
-                            font.weight: Font.DemiBold
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text {
+                                Layout.fillWidth: true
+                                text: qsTr("作品资料库位置")
+                                color: primaryText
+                                font.pixelSize: 15
+                                font.weight: Font.DemiBold
+                            }
+                            Button {
+                                objectName: "restoreProjectPackageButton"
+                                text: qsTr("恢复资料包")
+                                onClicked: packageSourceDialog.open()
+                            }
                         }
 
                         Text {
@@ -808,6 +853,7 @@ ApplicationWindow {
                             spacing: 10
 
                             TextField {
+                                Accessible.name: qsTr("作品资料库目录")
                                 id: libraryPathField
                                 Layout.fillWidth: true
                                 text: projectController.libraryRoot
@@ -924,6 +970,10 @@ ApplicationWindow {
                         }
 
                         TextArea {
+                            Accessible.name: qsTr("最初的故事想法")
+                            Keys.priority: Keys.BeforeItem
+                            Keys.onTabPressed: event => { FocusNavigation.advance(this, true); event.accepted = true }
+                            Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true }
                             id: initialIdeaField
                             objectName: "initialIdeaField"
                             visible: window.ideaMode
@@ -939,6 +989,7 @@ ApplicationWindow {
                             spacing: 10
 
                             TextField {
+                                Accessible.name: qsTr("新作品名称")
                                 id: projectNameField
                                 objectName: "projectNameField"
                                 Layout.fillWidth: true
@@ -971,6 +1022,12 @@ ApplicationWindow {
                                         initialIdeaField.text = ""
                                     }
                                 }
+                            }
+                            Button {
+                                objectName: "createProjectFromDocument"
+                                text: qsTr("从文档新建")
+                                enabled: projectController.libraryRoot.length > 0
+                                onClicked: scriptImportFileDialog.open()
                             }
                         }
                     }
@@ -1008,12 +1065,6 @@ ApplicationWindow {
                                 onClicked: projectController.refreshProjects()
                             }
 
-                            Button {
-                                visible: !projectController.hasOpenProject
-                                objectName: "restoreProjectPackageButton"
-                                text: qsTr("恢复资料包")
-                                onClicked: packageSourceDialog.open()
-                            }
                         }
 
                         Repeater {
@@ -1062,26 +1113,30 @@ ApplicationWindow {
 
                                     Button {
                                         objectName: "openProjectButton"
+                                        Accessible.name: qsTr("打开作品：%1").arg(modelData.name)
                                         text: qsTr("打开")
                                         onClicked: projectController.openProject(modelData.path)
                                     }
                                     Button {
                                         objectName: "duplicateProjectButton"
+                                        Accessible.name: qsTr("复制作品：%1").arg(modelData.name)
                                         text: qsTr("复制")
-                                        onClicked: projectController.duplicateProject(modelData.path)
+                                        enabled: !projectController.projectDuplicateBusy
+                                        onClicked: duplicateProjectDialog.showProject(modelData.path)
                                     }
                                     Button {
                                         objectName: "archiveProjectButton"
+                                        Accessible.name: (modelData.archived ? qsTr("取消归档作品：") : qsTr("归档作品：")) + modelData.name
                                         text: modelData.archived ? qsTr("取消归档") : qsTr("归档")
                                         onClicked: projectController.setProjectArchived(modelData.path,
                                                                                        !modelData.archived)
                                     }
                                     Button {
                                         objectName: "removeProjectButton"
+                                        Accessible.name: qsTr("移到回收站：%1").arg(modelData.name)
                                         text: qsTr("移到回收站…")
                                         onClicked: {
-                                            if (projectController.previewProjectRemoval(modelData.path))
-                                                removeProjectDialog.open()
+                                            removeProjectDialog.showProject(modelData.path)
                                         }
                                     }
                                 }
@@ -1158,6 +1213,7 @@ ApplicationWindow {
                         RowLayout {
                             Layout.fillWidth: true
                             TextField {
+                                Accessible.name: qsTr("当前作品名称")
                                 id: currentProjectNameEditor
                                 objectName: "currentProjectNameEditor"
                                 Layout.fillWidth: true
@@ -1300,6 +1356,7 @@ ApplicationWindow {
                                     }
 
                                     TextField {
+                                        Accessible.name: qsTr("剧集名称：%1").arg(modelData.title)
                                         Layout.fillWidth: true
                                         text: modelData.title
                                         placeholderText: qsTr("剧集名称")
@@ -1319,16 +1376,27 @@ ApplicationWindow {
                                     }
 
                                     Button {
+                                        Accessible.name: qsTr("上移当前项")
                                         text: "↑"
                                         onClicked: projectController.moveEpisode(modelData.id, -1)
                                     }
                                     Button {
+                                        Accessible.name: qsTr("下移当前项")
                                         text: "↓"
                                         onClicked: projectController.moveEpisode(modelData.id, 1)
                                     }
                                     Button {
                                         text: qsTr("复制")
                                         onClicked: projectController.duplicateEpisode(modelData.id)
+                                    }
+                                    Button {
+                                        text: qsTr("拆合…")
+                                        onClicked: { projectController.selectEpisode(modelData.id); episodeStructureMenu.popup() }
+                                        Menu {
+                                            id: episodeStructureMenu
+                                            MenuItem { text: qsTr("按场次拆成两集…"); onTriggered: storyStructureDialog.showOperation("split_episode", modelData.id) }
+                                            MenuItem { text: qsTr("合并下一集…"); onTriggered: storyStructureDialog.showOperation("merge_episode", modelData.id) }
+                                        }
                                     }
                                     Button {
                                         text: qsTr("移除")
@@ -1377,6 +1445,7 @@ ApplicationWindow {
                             spacing: 8
 
                             ComboBox {
+                                Accessible.name: qsTr("新增设定类型")
                                 id: bibleTypeCombo
                                 objectName: "bibleTypeCombo"
                                 model: window.bibleTypes
@@ -1387,6 +1456,7 @@ ApplicationWindow {
                             }
 
                             TextField {
+                                Accessible.name: qsTr("新增设定名称")
                                 id: bibleItemNameField
                                 objectName: "bibleItemNameField"
                                 Layout.fillWidth: true
@@ -1395,6 +1465,7 @@ ApplicationWindow {
                             }
 
                             TextField {
+                                Accessible.name: qsTr("新增设定简介")
                                 id: bibleItemDescriptionField
                                 Layout.fillWidth: true
                                 placeholderText: qsTr("简要描述（可留空）")
@@ -1443,6 +1514,7 @@ ApplicationWindow {
                                             font.pixelSize: 12
                                         }
                                         TextField {
+                                            Accessible.name: qsTr("设定名称：%1").arg(bibleItem.name)
                                             Layout.fillWidth: true
                                             text: bibleItem.name
                                             placeholderText: qsTr("名称")
@@ -1453,6 +1525,7 @@ ApplicationWindow {
                                                                    bibleItem.description)
                                         }
                                         ComboBox {
+                                            Accessible.name: qsTr("%1的确定性状态").arg(bibleItem.name)
                                             objectName: "bibleCertaintyStatusCombo"
                                             model: window.bibleCertaintyStatuses
                                             textRole: "label"
@@ -1485,6 +1558,7 @@ ApplicationWindow {
                                     RowLayout {
                                         Layout.fillWidth: true
                                         TextField {
+                                            Accessible.name: qsTr("%1的简介").arg(bibleItem.name)
                                             Layout.fillWidth: true
                                             text: bibleItem.description
                                             placeholderText: qsTr("简介")
@@ -1515,6 +1589,7 @@ ApplicationWindow {
                                                 font.pixelSize: 12
                                             }
                                             TextField {
+                                                Accessible.name: bibleItem.name + " · " + modelData.label
                                                 objectName: "bibleDetail_" + modelData.key
                                                 Layout.fillWidth: true
                                                 text: bibleItem.details[modelData.key] || ""
@@ -1553,6 +1628,7 @@ ApplicationWindow {
                                     RowLayout {
                                         Layout.fillWidth: true
                                         TextField {
+                                            Accessible.name: qsTr("%1的参考来源").arg(bibleItem.name)
                                             id: referenceSourceField
                                             objectName: "bibleReferenceSourceField"
                                             Layout.fillWidth: true
@@ -1561,6 +1637,7 @@ ApplicationWindow {
                                             enabled: bibleItem.certaintyStatus !== "immutable"
                                         }
                                         TextField {
+                                            Accessible.name: qsTr("%1的参考用途").arg(bibleItem.name)
                                             id: referencePurposeField
                                             objectName: "bibleReferencePurposeField"
                                             Layout.fillWidth: true
@@ -1643,6 +1720,10 @@ ApplicationWindow {
                         }
 
                         TextArea {
+                            Accessible.name: qsTr("本集创意简报")
+                            Keys.priority: Keys.BeforeItem
+                            Keys.onTabPressed: event => { FocusNavigation.advance(this, true); event.accepted = true }
+                            Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true }
                             Layout.fillWidth: true
                             Layout.preferredHeight: 80
                             text: projectController.currentEpisodeBrief.description || ""
@@ -1663,6 +1744,10 @@ ApplicationWindow {
                                     font.pixelSize: 12
                                 }
                                 TextArea {
+                                    Accessible.name: qsTr("本集故事：") + modelData.label
+                                    Keys.priority: Keys.BeforeItem
+                                    Keys.onTabPressed: event => { FocusNavigation.advance(this, true); event.accepted = true }
+                                    Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true }
                                     objectName: "episodeStoryField_" + modelData.key
                                     Layout.fillWidth: true
                                     Layout.preferredHeight: 72
@@ -1702,6 +1787,7 @@ ApplicationWindow {
                                         font.pixelSize: 12
                                     }
                                     TextField {
+                                        Accessible.name: qsTr("本集：") + modelData.label
                                         Layout.fillWidth: true
                                         text: projectController.currentEpisodeBrief[modelData.key] || ""
                                         placeholderText: qsTr("待决定")
@@ -1714,6 +1800,10 @@ ApplicationWindow {
                         }
 
                         TextArea {
+                            Accessible.name: qsTr("本集必须包含的元素")
+                            Keys.priority: Keys.BeforeItem
+                            Keys.onTabPressed: event => { FocusNavigation.advance(this, true); event.accepted = true }
+                            Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true }
                             Layout.fillWidth: true
                             Layout.preferredHeight: 60
                             text: projectController.currentEpisodeBrief.requiredElements || ""
@@ -1724,6 +1814,10 @@ ApplicationWindow {
                         }
 
                         TextArea {
+                            Accessible.name: qsTr("本集禁止包含的元素")
+                            Keys.priority: Keys.BeforeItem
+                            Keys.onTabPressed: event => { FocusNavigation.advance(this, true); event.accepted = true }
+                            Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true }
                             Layout.fillWidth: true
                             Layout.preferredHeight: 60
                             text: projectController.currentEpisodeBrief.forbiddenElements || ""
@@ -1766,6 +1860,66 @@ ApplicationWindow {
                             wrapMode: Text.WordWrap
                         }
 
+                        Rectangle {
+                            objectName: "briefQuestionsPanel"
+                            visible: projectController.hasOpenProject
+                                     && window.briefClarificationQuestions().length > 0
+                            Layout.fillWidth: true
+                            implicitHeight: briefQuestionsContent.implicitHeight + 20
+                            radius: 6
+                            color: raisedColor
+                            border.color: borderColor
+
+                            ColumnLayout {
+                                id: briefQuestionsContent
+                                anchors.fill: parent
+                                anchors.margins: 10
+                                spacing: 6
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: qsTr("可选的创作问题")
+                                        color: primaryText
+                                        font.pixelSize: 13
+                                        font.weight: Font.DemiBold
+                                    }
+                                    Button {
+                                        objectName: "briefQuestionsToggle"
+                                        text: window.briefQuestionsExpanded ? qsTr("暂时跳过") : qsTr("查看问题")
+                                        Accessible.name: text
+                                        onClicked: window.briefQuestionsExpanded = !window.briefQuestionsExpanded
+                                    }
+                                }
+                                Text {
+                                    visible: window.briefQuestionsExpanded
+                                    Layout.fillWidth: true
+                                    text: qsTr("根据尚未填写的故事要点提供，点击问题可跳到对应字段作答；也可以跳过，随时再补充。")
+                                    color: secondaryText
+                                    font.pixelSize: 12
+                                    wrapMode: Text.WordWrap
+                                }
+                                ColumnLayout {
+                                    objectName: "briefQuestionsContent"
+                                    visible: window.briefQuestionsExpanded
+                                    Layout.fillWidth: true
+                                    spacing: 4
+                                    Repeater {
+                                        id: briefQuestionRepeater
+                                        model: window.briefClarificationQuestions()
+                                        delegate: Button {
+                                            required property var modelData
+                                            objectName: "briefQuestion_" + modelData.key
+                                            Layout.fillWidth: true
+                                            text: modelData.prompt
+                                            Accessible.name: qsTr("跳转到对应创作字段并回答：") + modelData.prompt
+                                            onClicked: window.focusProjectStoryField(modelData.key)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         Text {
                             text: qsTr("故事想法")
                             color: primaryText
@@ -1773,6 +1927,10 @@ ApplicationWindow {
                         }
 
                         TextArea {
+                            Accessible.name: qsTr("全剧创意简报")
+                            Keys.priority: Keys.BeforeItem
+                            Keys.onTabPressed: event => { FocusNavigation.advance(this, true); event.accepted = true }
+                            Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true }
                             id: briefDescriptionField
                             objectName: "briefDescriptionField"
                             Layout.fillWidth: true
@@ -1794,6 +1952,7 @@ ApplicationWindow {
                             model: window.storyDevelopmentFields
                             delegate: ColumnLayout {
                                 required property var modelData
+                                property alias editor: projectStoryFieldEditor
                                 Layout.fillWidth: true
                                 Text {
                                     text: modelData.label
@@ -1801,6 +1960,11 @@ ApplicationWindow {
                                     font.pixelSize: 12
                                 }
                                 TextArea {
+                                    id: projectStoryFieldEditor
+                                    Accessible.name: qsTr("全剧故事：") + modelData.label
+                                    Keys.priority: Keys.BeforeItem
+                                    Keys.onTabPressed: event => { FocusNavigation.advance(this, true); event.accepted = true }
+                                    Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true }
                                     objectName: "projectStoryField_" + modelData.key
                                     Layout.fillWidth: true
                                     Layout.preferredHeight: modelData.key === "episodeOutline"
@@ -1827,6 +1991,7 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 Text { text: qsTr("题材"); color: secondaryText; font.pixelSize: 12 }
                                 TextField {
+                                    Accessible.name: qsTr("全剧题材")
                                     objectName: "briefGenreField"
                                     Layout.fillWidth: true
                                     text: projectController.briefGenre
@@ -1840,6 +2005,7 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 Text { text: qsTr("主题"); color: secondaryText; font.pixelSize: 12 }
                                 TextField {
+                                    Accessible.name: qsTr("全剧主题")
                                     Layout.fillWidth: true
                                     text: projectController.briefTheme
                                     placeholderText: qsTr("待决定")
@@ -1852,6 +2018,7 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 Text { text: qsTr("目标受众"); color: secondaryText; font.pixelSize: 12 }
                                 TextField {
+                                    Accessible.name: qsTr("全剧目标受众")
                                     Layout.fillWidth: true
                                     text: projectController.briefTargetAudience
                                     placeholderText: qsTr("待决定")
@@ -1864,6 +2031,7 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 Text { text: qsTr("情绪基调"); color: secondaryText; font.pixelSize: 12 }
                                 TextField {
+                                    Accessible.name: qsTr("全剧情绪基调")
                                     Layout.fillWidth: true
                                     text: projectController.briefTone
                                     placeholderText: qsTr("待决定")
@@ -1876,6 +2044,7 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 Text { text: qsTr("目标时长"); color: secondaryText; font.pixelSize: 12 }
                                 TextField {
+                                    Accessible.name: qsTr("全剧目标时长")
                                     Layout.fillWidth: true
                                     text: projectController.briefTargetDuration
                                     placeholderText: qsTr("如：约 3 分钟；待决定")
@@ -1888,6 +2057,7 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 Text { text: qsTr("创作语言"); color: secondaryText; font.pixelSize: 12 }
                                 TextField {
+                                    Accessible.name: qsTr("全剧语言")
                                     Layout.fillWidth: true
                                     text: projectController.briefLanguage
                                     placeholderText: qsTr("中文")
@@ -1900,6 +2070,7 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 Text { text: qsTr("平台方向"); color: secondaryText; font.pixelSize: 12 }
                                 TextField {
+                                    Accessible.name: qsTr("全剧发布方向")
                                     Layout.fillWidth: true
                                     text: projectController.briefPlatformDirection
                                     placeholderText: qsTr("可留空，待决定")
@@ -1916,6 +2087,10 @@ ApplicationWindow {
                         }
 
                         TextArea {
+                            Accessible.name: qsTr("全剧必须包含的元素")
+                            Keys.priority: Keys.BeforeItem
+                            Keys.onTabPressed: event => { FocusNavigation.advance(this, true); event.accepted = true }
+                            Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true }
                             Layout.fillWidth: true
                             Layout.preferredHeight: 72
                             text: projectController.briefRequiredElements
@@ -1936,6 +2111,10 @@ ApplicationWindow {
                         }
 
                         TextArea {
+                            Accessible.name: qsTr("全剧禁止包含的元素")
+                            Keys.priority: Keys.BeforeItem
+                            Keys.onTabPressed: event => { FocusNavigation.advance(this, true); event.accepted = true }
+                            Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true }
                             Layout.fillWidth: true
                             Layout.preferredHeight: 72
                             text: projectController.briefForbiddenElements
@@ -1968,7 +2147,7 @@ ApplicationWindow {
                         RowLayout {
                             Layout.fillWidth: true
                             Text {
-                                text: qsTr("场次身份 · ") + projectController.currentEpisodeTitle
+                            text: qsTr("场次信息 · ") + projectController.currentEpisodeTitle
                                 color: primaryText
                                 font.pixelSize: 17
                                 font.weight: Font.DemiBold
@@ -1978,6 +2157,11 @@ ApplicationWindow {
                                 objectName: "addSceneButton"
                                 text: qsTr("新增场次")
                                 onClicked: projectController.createScene()
+                            }
+                            Button {
+                                objectName: "extractScenesButton"
+                                text: qsTr("从剧本提取…")
+                                onClicked: sceneExtractionDialog.showPreview()
                             }
                         }
 
@@ -1994,6 +2178,9 @@ ApplicationWindow {
                             model: projectController.scenes
                             delegate: ColumnLayout {
                                 required property var modelData
+                                readonly property var pendingImpacts: projectController.storyImpacts.filter(item =>
+                                    item.targetType === "scene" && item.sceneId === modelData.id
+                                    && item.episodeId === projectController.currentEpisodeId && item.reviewStatus === "open")
                                 Layout.fillWidth: true
                                 spacing: 7
                                 RowLayout {
@@ -2004,6 +2191,7 @@ ApplicationWindow {
                                         font.pixelSize: 12
                                     }
                                     TextField {
+                                        Accessible.name: qsTr("场次标题：%1").arg(modelData.title)
                                         Layout.fillWidth: true
                                         text: modelData.title
                                         placeholderText: qsTr("场次标题（可待决定）")
@@ -2020,6 +2208,7 @@ ApplicationWindow {
                                         font.pixelSize: 11
                                     }
                                     ComboBox {
+                                        Accessible.name: qsTr("%1的确认状态").arg(modelData.title)
                                         objectName: "sceneStatusCombo_" + modelData.id
                                         model: window.contentStatuses
                                         textRole: "label"
@@ -2041,10 +2230,12 @@ ApplicationWindow {
                                         onClicked: projectController.duplicateScene(modelData.id)
                                     }
                                     Button {
+                                        Accessible.name: qsTr("上移当前项")
                                         text: "↑"
                                         onClicked: projectController.moveScene(modelData.id, -1)
                                     }
                                     Button {
+                                        Accessible.name: qsTr("下移当前项")
                                         text: "↓"
                                         onClicked: projectController.moveScene(modelData.id, 1)
                                     }
@@ -2058,7 +2249,42 @@ ApplicationWindow {
                                 }
                                 RowLayout {
                                     Layout.fillWidth: true
+                                    Button {
+                                        objectName: "editSceneDetails_" + modelData.id
+                                        text: qsTr("编辑场次信息…")
+                                        onClicked: sceneDetailsDialog.showScene(modelData.id)
+                                    }
+                                    Button {
+                                        text: qsTr("拆合场次…")
+                                        onClicked: sceneStructureMenu.popup()
+                                        Menu {
+                                            id: sceneStructureMenu
+                                            MenuItem { text: qsTr("按段落拆成两场…"); onTriggered: storyStructureDialog.showOperation("split_scene", modelData.id) }
+                                            MenuItem { text: qsTr("合并下一场…"); onTriggered: storyStructureDialog.showOperation("merge_scene", modelData.id) }
+                                        }
+                                    }
+                                    Button {
+                                        objectName: "reviewSceneChanges_" + modelData.id
+                                        visible: pendingImpacts.length > 0
+                                        text: qsTr("待复核 %1 · 查看变化").arg(pendingImpacts.length)
+                                        onClicked: window.openSceneReview(projectController.currentEpisodeId, pendingImpacts[0].id)
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: qsTr("地点：%1 · 时间：%2")
+                                              .arg(modelData.breakdown.location || qsTr("待决定"))
+                                              .arg(modelData.breakdown.timeOfDay || qsTr("待决定"))
+                                        textFormat: Text.PlainText
+                                        color: secondaryText
+                                        wrapMode: Text.Wrap
+                                        maximumLineCount: 2
+                                        elide: Text.ElideRight
+                                    }
+                                }
+                                RowLayout {
+                                    Layout.fillWidth: true
                                     TextField {
+                                        Accessible.name: qsTr("%1的场次目标").arg(modelData.title)
                                         id: sceneGoalInput
                                         objectName: "sceneGoal_" + modelData.id
                                         Layout.fillWidth: true
@@ -2071,6 +2297,7 @@ ApplicationWindow {
                                                                sceneDurationInput.text)
                                     }
                                     TextField {
+                                        Accessible.name: qsTr("%1的冲突或转折").arg(modelData.title)
                                         id: sceneConflictInput
                                         objectName: "sceneConflictOrTurn_" + modelData.id
                                         Layout.fillWidth: true
@@ -2082,6 +2309,7 @@ ApplicationWindow {
                                                                text, sceneDurationInput.text)
                                     }
                                     TextField {
+                                        Accessible.name: qsTr("%1的目标秒数").arg(modelData.title)
                                         id: sceneDurationInput
                                         objectName: "sceneTargetDuration_" + modelData.id
                                         Layout.preferredWidth: 150
@@ -2114,6 +2342,65 @@ ApplicationWindow {
                         anchors.margins: 20
                         spacing: 12
 
+                        RowLayout {
+                            Button {
+                                objectName: "importScriptButton"
+                                text: qsTr("导入剧本文档")
+                                onClicked: scriptImportFileDialog.open()
+                            }
+                            Button {
+                                objectName: "exportScriptButton"
+                                text: qsTr("导出剧本")
+                                onClicked: scriptExportDialog.open()
+                            }
+                            Label {
+                                text: qsTr("先校正，再追加到选定剧集；保留原文件和导入前原稿。")
+                                color: secondaryText
+                                wrapMode: Text.Wrap
+                                Layout.fillWidth: true
+                            }
+                        }
+                        Repeater {
+                            model: projectController.documentImports
+                            delegate: RowLayout {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Label {
+                                    text: qsTr("已导入：") + modelData.sourceName
+                                    color: secondaryText
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideMiddle
+                                }
+                                Button {
+                                    text: qsTr("打开保留原件")
+                                    onClicked: {
+                                        const url = projectController.importedSourceUrl(modelData.id)
+                                        if (url.toString().length > 0) Qt.openUrlExternally(url)
+                                    }
+                                }
+                                Button {
+                                    text: qsTr("查看校正记录")
+                                    onClicked: {
+                                        let lines = [qsTr("导入文件：") + modelData.sourceName,
+                                                     qsTr("追加到：") + modelData.report.targetTitle]
+                                        for (const row of modelData.report.blocks) {
+                                            lines.push("\n" + row.location + " · " + window.scriptBlockTypeLabel(row.type)
+                                                       + (row.included ? qsTr(" · 已采用") : qsTr(" · 未采用")),
+                                                       qsTr("原文：\n") + row.original,
+                                                       qsTr("校正稿：\n") + row.text)
+                                        }
+                                        historyDialog.snapshotText = lines.join("\n")
+                                        historyDialog.open()
+                                    }
+                                }
+                                Button {
+                                    objectName: "recoverImportSource_" + modelData.id
+                                    text: qsTr("重新提供原件")
+                                    onClicked: importSourceRecoveryDialog.openFor(modelData, this)
+                                }
+                            }
+                        }
+
                         Text {
                             text: qsTr("故事 / 剧本正文")
                                   + (projectController.currentProjectType === "series"
@@ -2137,6 +2424,7 @@ ApplicationWindow {
                         RowLayout {
                             Layout.fillWidth: true
                             ComboBox {
+                                Accessible.name: qsTr("新段落类型")
                                 id: newScriptBlockTypeCombo
                                 objectName: "newScriptBlockTypeCombo"
                                 Layout.preferredWidth: 160
@@ -2147,6 +2435,7 @@ ApplicationWindow {
                                                  window.scriptBlockTypes[currentIndex].key
                             }
                             ComboBox {
+                                Accessible.name: qsTr("新段落所属场次")
                                 id: newScriptSceneCombo
                                 objectName: "newScriptSceneCombo"
                                 Layout.fillWidth: true
@@ -2168,6 +2457,10 @@ ApplicationWindow {
                         }
 
                         TextArea {
+                            Accessible.name: qsTr("本集剧本正文")
+                            Keys.priority: Keys.BeforeItem
+                            Keys.onTabPressed: event => { FocusNavigation.advance(this, true); event.accepted = true }
+                            Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true }
                             id: scriptTextField
                             objectName: "scriptTextField"
                             visible: projectController.scriptTextEditable
@@ -2216,6 +2509,7 @@ ApplicationWindow {
                                             font.weight: Font.DemiBold
                                         }
                                         ComboBox {
+                                            Accessible.name: qsTr("第%1段类型").arg(modelData.sortOrder + 1)
                                             objectName: "scriptBlockType_" + modelData.id
                                             model: window.scriptBlockTypes
                                             textRole: "label"
@@ -2227,6 +2521,7 @@ ApplicationWindow {
                                                              blockEditor.text)
                                         }
                                         ComboBox {
+                                            Accessible.name: qsTr("第%1段确认状态").arg(modelData.sortOrder + 1)
                                             objectName: "scriptBlockStatus_" + modelData.id
                                             model: window.contentStatuses
                                             textRole: "label"
@@ -2256,6 +2551,7 @@ ApplicationWindow {
                                             font.pixelSize: 12
                                         }
                                         ComboBox {
+                                            Accessible.name: qsTr("第%1段所属场次").arg(modelData.sortOrder + 1)
                                             objectName: "scriptBlockScene_" + modelData.id
                                             Layout.fillWidth: true
                                             model: window.scriptSceneOptions
@@ -2266,12 +2562,14 @@ ApplicationWindow {
                                                              window.scriptSceneOptions[currentIndex].id)
                                         }
                                         Button {
+                                            Accessible.name: qsTr("上移当前项")
                                             text: "↑"
                                             enabled: modelData.sortOrder > 0
                                             onClicked: projectController.moveScriptBlock(
                                                            modelData.id, -1)
                                         }
                                         Button {
+                                            Accessible.name: qsTr("下移当前项")
                                             text: "↓"
                                             enabled: modelData.sortOrder
                                                      < projectController.scriptBlocks.length - 1
@@ -2291,6 +2589,10 @@ ApplicationWindow {
                                     }
 
                                     TextArea {
+                                        Accessible.name: qsTr("第%1段正文").arg(modelData.sortOrder + 1)
+                                        Keys.priority: Keys.BeforeItem
+                                        Keys.onTabPressed: event => { FocusNavigation.advance(this, true); event.accepted = true }
+                                        Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true }
                                         id: blockEditor
                                         objectName: "scriptBlockEditor_" + modelData.id
                                         Layout.fillWidth: true
@@ -2369,7 +2671,7 @@ ApplicationWindow {
                         }
                         Text {
                             Layout.fillWidth: true
-                            text: qsTr("当前支持手工记录镜头描述、剧本段落/设定关联，以及可复用的文字参考说明。这里不导入图片文件，也不调用图片生成服务。")
+                            text: qsTr("手工设计镜头画面、时长和专业字段，关联剧本段落、设定与可复用的文字参考。镜头顺序可调整，关联仍跟随原镜头。")
                             color: secondaryText
                             font.pixelSize: 12
                             wrapMode: Text.WordWrap
@@ -2378,6 +2680,7 @@ ApplicationWindow {
                         RowLayout {
                             Layout.fillWidth: true
                             ComboBox {
+                                Accessible.name: qsTr("新镜头所属场次")
                                 id: newShotSceneCombo
                                 objectName: "newShotSceneCombo"
                                 Layout.fillWidth: true
@@ -2396,6 +2699,7 @@ ApplicationWindow {
                                                window.storyboardSceneOptions[newShotSceneCombo.currentIndex].id)
                             }
                             ComboBox {
+                                Accessible.name: qsTr("新视觉参考所属场次")
                                 id: newReferenceSceneCombo
                                 objectName: "newReferenceSceneCombo"
                                 Layout.fillWidth: true
@@ -2424,6 +2728,7 @@ ApplicationWindow {
                                 id: shotCard
                                 required property var modelData
                                 property var shotInfo: modelData
+                                property alias sceneSelector: shotSceneCombo
                                 Layout.fillWidth: true
                                 implicitHeight: shotContent.implicitHeight + 18
                                 radius: 7
@@ -2438,6 +2743,7 @@ ApplicationWindow {
                                     RowLayout {
                                         Layout.fillWidth: true
                                         TextField {
+                                            Accessible.name: qsTr("镜头标题：%1").arg(shotCard.shotInfo.title)
                                             id: shotTitleField
                                             objectName: "shotTitle_" + shotCard.shotInfo.id
                                             Layout.fillWidth: true
@@ -2448,12 +2754,20 @@ ApplicationWindow {
                                                     shotCard.shotInfo.id, text,
                                                     shotDescriptionField.text)
                                         }
-                                        Text {
-                                            text: window.sceneLabel(shotCard.shotInfo.sceneId)
-                                            color: secondaryText
-                                            font.pixelSize: 12
+                                        ComboBox {
+                                            Accessible.name: qsTr("%1的所属场次").arg(shotCard.shotInfo.title)
+                                            id: shotSceneCombo
+                                            objectName: "shotScene_" + shotCard.shotInfo.id
+                                            Layout.preferredWidth: 160
+                                            model: projectController.scenes
+                                            textRole: "title"
+                                            currentIndex: projectController.scenes.findIndex(
+                                                scene => scene.id === shotCard.shotInfo.sceneId)
+                                            onActivated: projectController.setShotScene(
+                                                shotCard.shotInfo.id, projectController.scenes[currentIndex].id)
                                         }
                                         ComboBox {
+                                            Accessible.name: qsTr("%1的确认状态").arg(shotCard.shotInfo.title)
                                             objectName: "shotStatus_" + shotCard.shotInfo.id
                                             model: window.contentStatuses
                                             textRole: "label"
@@ -2470,6 +2784,10 @@ ApplicationWindow {
                                         }
                                     }
                                     TextArea {
+                                        Accessible.name: qsTr("%1的画面描述").arg(shotCard.shotInfo.title)
+                                        Keys.priority: Keys.BeforeItem
+                                        Keys.onTabPressed: event => { FocusNavigation.advance(this, true); event.accepted = true }
+                                        Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true }
                                         id: shotDescriptionField
                                         objectName: "shotDescription_" + shotCard.shotInfo.id
                                         Layout.fillWidth: true
@@ -2480,6 +2798,45 @@ ApplicationWindow {
                                         onTextChanged: if (activeFocus)
                                             projectController.updateShot(
                                                 shotCard.shotInfo.id, shotTitleField.text, text)
+                                    }
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: qsTr("镜头 %1 · %2").arg(shotCard.shotInfo.sortOrder + 1)
+                                                .arg(shotCard.shotInfo.design.durationSeconds > 0
+                                                    ? qsTr("预计 %1 秒").arg(shotCard.shotInfo.design.durationSeconds)
+                                                    : qsTr("时长待决定"))
+                                            color: secondaryText
+                                            wrapMode: Text.Wrap
+                                        }
+                                        Button {
+                                            objectName: "editShotDesign_" + shotCard.shotInfo.id
+                                            text: qsTr("镜头设计…")
+                                            onClicked: shotDesignDialog.showShot(shotCard.shotInfo)
+                                        }
+                                        Button {
+                                            text: qsTr("复制/拆合…")
+                                            onClicked: shotStructureMenu.popup()
+                                            Menu {
+                                                id: shotStructureMenu
+                                                MenuItem { text: qsTr("复制镜头…"); onTriggered: storyStructureDialog.showOperation("copy_shot", shotCard.shotInfo.id) }
+                                                MenuItem { text: qsTr("按时长拆分…"); onTriggered: storyStructureDialog.showOperation("split_shot", shotCard.shotInfo.id) }
+                                                MenuItem { text: qsTr("合并下一镜头…"); onTriggered: storyStructureDialog.showOperation("merge_shot", shotCard.shotInfo.id) }
+                                            }
+                                        }
+                                        Button {
+                                            objectName: "moveShotUp_" + shotCard.shotInfo.id
+                                            text: qsTr("上移")
+                                            enabled: shotCard.shotInfo.sortOrder > 0
+                                            onClicked: projectController.moveShot(shotCard.shotInfo.id, -1)
+                                        }
+                                        Button {
+                                            objectName: "moveShotDown_" + shotCard.shotInfo.id
+                                            text: qsTr("下移")
+                                            enabled: shotCard.shotInfo.sortOrder < projectController.shots.length - 1
+                                            onClicked: projectController.moveShot(shotCard.shotInfo.id, 1)
+                                        }
                                     }
                                     Text {
                                         text: qsTr("关联剧本段落")
@@ -2553,6 +2910,7 @@ ApplicationWindow {
                                     RowLayout {
                                         Layout.fillWidth: true
                                         TextField {
+                                            Accessible.name: qsTr("视觉参考标题：%1").arg(visualReferenceCard.referenceInfo.title)
                                             id: referenceTitleField
                                             objectName: "visualReferenceTitle_"
                                                             + visualReferenceCard.referenceInfo.id
@@ -2572,6 +2930,7 @@ ApplicationWindow {
                                             font.pixelSize: 12
                                         }
                                         ComboBox {
+                                            Accessible.name: qsTr("%1的参考用途").arg(visualReferenceCard.referenceInfo.title)
                                             id: referenceUsageCombo
                                             objectName: "visualReferenceUsage_"
                                                             + visualReferenceCard.referenceInfo.id
@@ -2590,8 +2949,16 @@ ApplicationWindow {
                                             onClicked: projectController.removeVisualReference(
                                                 visualReferenceCard.referenceInfo.id)
                                         }
+                                        Button {
+                                            text: qsTr("图片与来源…")
+                                            onClicked: visualAssetsDialog.showReference(visualReferenceCard.referenceInfo.id)
+                                        }
                                     }
                                     TextArea {
+                                        Accessible.name: qsTr("%1的参考描述").arg(visualReferenceCard.referenceInfo.title)
+                                        Keys.priority: Keys.BeforeItem
+                                        Keys.onTabPressed: event => { FocusNavigation.advance(this, true); event.accepted = true }
+                                        Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true }
                                         id: referenceDescriptionField
                                         objectName: "visualReferenceDescription_"
                                                         + visualReferenceCard.referenceInfo.id
@@ -2697,6 +3064,7 @@ ApplicationWindow {
                         RowLayout {
                             Layout.fillWidth: true
                             TextField {
+                                Accessible.name: qsTr("新版本语言")
                                 id: scriptVersionLanguageField
                                 objectName: "scriptVersionLanguageField"
                                 Layout.preferredWidth: 150
@@ -2706,6 +3074,7 @@ ApplicationWindow {
                                 onTextEdited: window.scriptVersionLanguage = text
                             }
                             ComboBox {
+                                Accessible.name: qsTr("新版本类型")
                                 id: scriptVersionTypeCombo
                                 objectName: "scriptVersionTypeCombo"
                                 model: window.scriptVersionTypes
@@ -2716,6 +3085,7 @@ ApplicationWindow {
                                                  window.scriptVersionTypes[currentIndex].key
                             }
                             ComboBox {
+                                Accessible.name: qsTr("新版本原稿来源")
                                 id: scriptVersionSourceCombo
                                 objectName: "scriptVersionSourceCombo"
                                 Layout.fillWidth: true
@@ -2772,6 +3142,7 @@ ApplicationWindow {
                                             font.weight: Font.DemiBold
                                         }
                                         ComboBox {
+                                            Accessible.name: qsTr("%1版本的确认状态").arg(modelData.language)
                                             objectName: "scriptVersionStatus_" + modelData.id
                                             model: window.scriptVersionStatuses
                                             textRole: "label"
@@ -2811,6 +3182,10 @@ ApplicationWindow {
                                                     font.pixelSize: 11
                                                 }
                                                 TextArea {
+                                                    Accessible.name: qsTr("%1版本第%2段的来源原文").arg(scriptVersionCard.versionInfo.language).arg(modelData.sortOrder + 1)
+                                                    Keys.priority: Keys.BeforeItem
+                                                    Keys.onTabPressed: event => { FocusNavigation.advance(this, true); event.accepted = true }
+                                                    Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true }
                                                     objectName: "scriptVersionSourceBlock_"
                                                                  + modelData.id
                                                     Layout.fillWidth: true
@@ -2833,6 +3208,10 @@ ApplicationWindow {
                                                     font.pixelSize: 11
                                                 }
                                                 TextArea {
+                                                    Accessible.name: qsTr("%1版本第%2段正文").arg(scriptVersionCard.versionInfo.language).arg(modelData.sortOrder + 1)
+                                                    Keys.priority: Keys.BeforeItem
+                                                    Keys.onTabPressed: event => { FocusNavigation.advance(this, true); event.accepted = true }
+                                                    Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true }
                                                     objectName: "scriptVersionBlock_" + modelData.id
                                                     Layout.fillWidth: true
                                                     Layout.preferredHeight: Math.max(64,
@@ -2858,6 +3237,7 @@ ApplicationWindow {
                                     RowLayout {
                                         Layout.fillWidth: true
                                         ComboBox {
+                                            Accessible.name: qsTr("%1版本的比较对象").arg(modelData.language)
                                             objectName: "scriptVersionCompareSource_" + modelData.id
                                             Layout.fillWidth: true
                                             model: window.scriptVersionSourceOptions
@@ -2922,15 +3302,14 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Text {
                                 Layout.fillWidth: true
-                                text: qsTr("时长估算与剧本检查")
+                                text: qsTr("时长规划与剧本 / 分镜检查")
                                 color: primaryText
                                 font.pixelSize: 17
                                 font.weight: Font.DemiBold
                             }
                             Button {
                                 objectName: "runQualityCheckButton"
-                                text: projectController.qualityReport.findings === undefined
-                                      ? qsTr("运行检查") : qsTr("重新检查")
+                                text: qsTr("全作品综合检查")
                                 highlighted: true
                                 onClicked: projectController.runQualityCheck()
                             }
@@ -2942,6 +3321,12 @@ ApplicationWindow {
                             color: secondaryText
                             font.pixelSize: 12
                             wrapMode: Text.WordWrap
+                        }
+
+                        StoryboardCheckControls {
+                            objectName: "storyboardCheckControls"
+                            Layout.fillWidth: true
+                            projects: projectController
                         }
 
                         Text {
@@ -2979,6 +3364,12 @@ ApplicationWindow {
                             }
                         }
 
+                        StoryboardDurationReport {
+                            objectName: "storyboardDurationReport"
+                            Layout.fillWidth: true
+                            reportData: projectController.qualityReport.storyboard || ({})
+                        }
+
                         Repeater {
                             model: projectController.qualityReport.findings || []
                             delegate: Rectangle {
@@ -3011,7 +3402,8 @@ ApplicationWindow {
                                             text: modelData.status === "addressed"
                                                   ? qsTr("已处理")
                                                   : modelData.status === "ignored"
-                                                    ? qsTr("已忽略") : qsTr("待复核")
+                                                    ? qsTr("已忽略") : modelData.status === "intentional"
+                                                      ? qsTr("有意变化") : qsTr("待复核")
                                             color: secondaryText
                                             font.pixelSize: 11
                                         }
@@ -3030,9 +3422,21 @@ ApplicationWindow {
                                         font.pixelSize: 11
                                         wrapMode: Text.WordWrap
                                     }
-                                    RowLayout {
+                                    Flow {
                                         Layout.fillWidth: true
-                                        Item { Layout.fillWidth: true }
+                                        spacing: 6
+                                        Button {
+                                            objectName: "openQualityShot_" + modelData.id
+                                            visible: !!modelData.shotId
+                                            text: modelData.code === "shot_scene_missing" ? qsTr("定位镜头") : qsTr("编辑镜头")
+                                            onClicked: window.openQualityShot(modelData)
+                                        }
+                                        Button {
+                                            objectName: "intentionalQuality_" + modelData.id
+                                            visible: modelData.category === "storyboard"
+                                            text: modelData.status === "intentional" ? qsTr("编辑理由…") : qsTr("有意变化…")
+                                            onClicked: qualityIntentionalDialog.showFinding(modelData)
+                                        }
                                         Button {
                                             text: qsTr("标记已处理")
                                             enabled: modelData.status !== "addressed"
@@ -3040,17 +3444,29 @@ ApplicationWindow {
                                                            modelData.id, "addressed")
                                         }
                                         Button {
+                                            objectName: "ignoreQuality_" + modelData.id
                                             text: qsTr("忽略")
                                             enabled: modelData.status !== "ignored"
                                             onClicked: projectController.setQualityFindingStatus(
                                                            modelData.id, "ignored")
                                         }
                                         Button {
+                                            objectName: "reopenQuality_" + modelData.id
                                             visible: modelData.status !== ""
                                             text: qsTr("恢复待复核")
                                             onClicked: projectController.setQualityFindingStatus(
                                                            modelData.id, "open")
                                         }
+                                    }
+                                    Text {
+                                        objectName: "qualityReviewReason_" + modelData.id
+                                        Layout.fillWidth: true
+                                        visible: modelData.status === "intentional"
+                                        text: qsTr("保留理由：%1").arg(modelData.reviewReason || "")
+                                        textFormat: Text.PlainText
+                                        wrapMode: Text.Wrap
+                                        color: secondaryText
+                                        font.pixelSize: 12
                                     }
                                 }
                             }
@@ -3059,7 +3475,7 @@ ApplicationWindow {
                         Text {
                             visible: projectController.qualityReport.findings !== undefined
                                      && projectController.qualityReport.findings.length === 0
-                            text: qsTr("当前检查规则没有发现提示。结果不代表剧本已经通过质量评审。")
+                            text: qsTr("本次范围内的检查规则没有发现提示。结果只覆盖报告所示范围，不代表作品已通过质量评审。")
                             color: secondaryText
                             font.pixelSize: 12
                             wrapMode: Text.WordWrap
@@ -3082,7 +3498,7 @@ ApplicationWindow {
                         spacing: 8
 
                         Text {
-                            text: qsTr("设定变化影响")
+                            text: qsTr("内容变化影响")
                             color: primaryText
                             font.pixelSize: 16
                             font.weight: Font.DemiBold
@@ -3090,7 +3506,7 @@ ApplicationWindow {
 
                         Text {
                             Layout.fillWidth: true
-                            text: qsTr("剧本段落通过文字匹配定位；手工建立的镜头和文字参考通过稳定关联定位。命中只代表待复核线索；没有命中不代表没有影响。这里不包含图片文件导入、图片生成或完整连续性分析。")
+                            text: qsTr("设定变化通过文字匹配和已有关系定位；关联剧本变化会提示场次、镜头和参考图片待复核。查看前后证据后，可修改或保留当前内容。没有命中不代表没有影响；当前不分析图片中的实际画面，也不提供完整语义连续性判断。")
                             color: secondaryText
                             font.pixelSize: 12
                             wrapMode: Text.WordWrap
@@ -3117,6 +3533,7 @@ ApplicationWindow {
                                     Text {
                                         Layout.fillWidth: true
                                         text: modelData.sourceItemName + " · " + modelData.changeSummary
+                                        textFormat: Text.PlainText
                                         color: primaryText
                                         font.pixelSize: 13
                                         font.weight: Font.DemiBold
@@ -3132,6 +3549,8 @@ ApplicationWindow {
                                               : modelData.targetType === "shot"
                                                 ? qsTr("待复核镜头：%1 · %2").arg(modelData.sceneTitle)
                                                       .arg(modelData.shotTitle)
+                                                : modelData.targetType === "scene"
+                                                  ? qsTr("待复核场次：%1 · %2").arg(modelData.episodeTitle).arg(modelData.sceneTitle)
                                                 : modelData.targetType === "visual_reference"
                                                   ? qsTr("待复核视觉参考：%1 · %2")
                                                         .arg(modelData.sceneTitle)
@@ -3149,10 +3568,20 @@ ApplicationWindow {
                                     Text {
                                         visible: modelData.evidence.length > 0
                                         Layout.fillWidth: true
-                                        text: qsTr("匹配文本：%1").arg(modelData.evidence)
+                                        objectName: "storyImpactEvidence_" + modelData.id
+                                        text: qsTr("复核依据：%1").arg(modelData.evidence)
+                                        textFormat: Text.PlainText
                                         color: secondaryText
                                         font.pixelSize: 12
                                         wrapMode: Text.WordWrap
+                                    }
+
+                                    Button {
+                                        objectName: "openImpactScene_" + modelData.id
+                                        visible: modelData.targetType === "scene"
+                                        enabled: projectController.allScenes.some(item => item.id === modelData.sceneId && item.episodeId === modelData.episodeId)
+                                        text: enabled ? qsTr("打开场次信息") : qsTr("原场次已移除")
+                                        onClicked: window.openImpactScene(modelData.episodeId, modelData.sceneId)
                                     }
 
                                     Text {
@@ -3175,6 +3604,7 @@ ApplicationWindow {
                                     RowLayout {
                                         Layout.fillWidth: true
                                         TextField {
+                                            Accessible.name: qsTr("有意保留此处情节的理由")
                                             id: impactReasonField
                                             objectName: "storyImpactReason_" + modelData.id
                                             visible: modelData.assessmentStatus === "located"
@@ -3202,11 +3632,16 @@ ApplicationWindow {
                                             objectName: "storyImpactReviewedButton_" + modelData.id
                                             visible: modelData.assessmentStatus === "located"
                                                      && modelData.reviewStatus !== "intentional"
+                                            enabled: modelData.reviewStatus === "reviewed" || modelData.targetType !== "scene"
+                                                || (projectController.saveStatus === "saved" && projectController.allScenes.some(
+                                                    item => item.id === modelData.sceneId && item.episodeId === modelData.episodeId))
                                             text: modelData.reviewStatus === "reviewed"
                                                   ? qsTr("撤销复核") : qsTr("标记已复核")
-                                            onClicked: projectController.setStoryImpactReviewed(
-                                                           modelData.id,
-                                                           modelData.reviewStatus !== "reviewed")
+                                            onClicked: {
+                                                if (modelData.targetType === "scene" && modelData.reviewStatus !== "reviewed")
+                                                    window.openSceneReview(modelData.episodeId, modelData.id)
+                                                else projectController.setStoryImpactReviewed(modelData.id, modelData.reviewStatus !== "reviewed")
+                                            }
                                         }
                                     }
                                 }
@@ -3215,7 +3650,7 @@ ApplicationWindow {
 
                         Text {
                             visible: projectController.storyImpacts.length === 0
-                            text: qsTr("暂无已记录的设定变化影响。设定修改并保存后，结果会显示在这里。")
+                            text: qsTr("暂无已记录的内容变化影响。修改并保存后，相关线索会显示在这里。")
                             color: secondaryText
                             font.pixelSize: 12
                         }
@@ -3334,6 +3769,34 @@ ApplicationWindow {
     AiServiceSettingsDialog {
         id: aiServiceSettingsDialog
         settingsController: aiSettingsController
+    }
+
+    FileDialog {
+        id: scriptImportFileDialog
+        objectName: "scriptImportFileDialog"
+        title: qsTr("选择要导入的剧本文档")
+        nameFilters: [qsTr("剧本文档 (*.docx *.pdf *.fountain *.fdx)")]
+        onAccepted: {
+            documentImportController.begin(selectedFile)
+            scriptImportDialog.open()
+        }
+    }
+
+    DocumentImportDialog {
+        id: scriptImportDialog
+        importer: documentImportController
+        projects: window.projectControllerReference
+        blockTypes: window.scriptBlockTypes
+    }
+    ImportDraftsDialog {
+        id: importDraftsDialog
+        importer: documentImportController
+        onResumed: scriptImportDialog.open()
+    }
+    DocumentExportDialog {
+        id: scriptExportDialog
+        exporter: documentExportController
+        projects: window.projectControllerReference
     }
 
     AiGenerationDialog {

@@ -5,7 +5,6 @@
 #include "aibibleupdatecandidateapplier.h"
 #include "aibatchscriptcandidateapplier.h"
 #include "aiprojectscriptcandidateapplier.h"
-#include "qualityanalyzer.h"
 #include "projectpackageservice.h"
 #include "projectlifecycleservice.h"
 #include "scriptcatalog.h"
@@ -38,7 +37,9 @@ QString composeScriptText(const QList<ScriptBlockDraft>& blocks)
     for (const ScriptBlockDraft& block : blocks) {
         textParts.append(block.text);
     }
-    return textParts.join(QLatin1Char('\n'));
+    const auto text = textParts.join(QLatin1Char('\n'));
+    // 空白场次也可复制；合并结果不能作为 SQL NULL 写入正文。
+    return text.isNull() ? QStringLiteral("") : text;
 }
 
 QString scriptVersionText(const QList<ScriptBlockDraft>& blocks)
@@ -137,7 +138,7 @@ QString createLineDiff(const QString& before, const QString& after)
 
 void normalizeScriptBlockOrder(QList<ScriptBlockDraft>* blocks)
 {
-    std::sort(blocks->begin(), blocks->end(),
+    std::stable_sort(blocks->begin(), blocks->end(),
               [](const ScriptBlockDraft& left, const ScriptBlockDraft& right) {
                   return left.sortOrder < right.sortOrder;
               });
@@ -147,13 +148,30 @@ void normalizeScriptBlockOrder(QList<ScriptBlockDraft>* blocks)
 }
 
 } // namespace
-ProjectController::ProjectController(QObject* parent)
+ProjectController::ProjectController(QObject* parent, platform::TrashOperation trashOperation)
     : QObject(parent)
 {
+    initializePackageRestoreJob();
+    initializePackageRestorePreviewJob();
+    initializePackageCreateJob();
+    initializePackagePreviewJob();
+    initializeRemovalBackupJob();
+    initializeRemovalPreviewJob();
+    initializeProjectRemovalJob(std::move(trashOperation));
+    initializeProjectDuplicateJob();
+    connect(this, &ProjectController::projectChanged, this, [this] { ++m_structureRevision; });
     m_autosaveTimer.setSingleShot(true);
     m_autosaveTimer.setInterval(700);
     connect(&m_autosaveTimer, &QTimer::timeout,
             this, &ProjectController::saveDraftNow);
+    connect(this, &ProjectController::projectChanged,
+            this, &ProjectController::cancelPackageRestorePreview);
+    connect(this, &ProjectController::libraryChanged,
+            this, &ProjectController::cancelPackageRestorePreview);
+    connect(this, &ProjectController::draftChanged,
+            this, &ProjectController::cancelProjectPackagePreview);
+    connect(this, &ProjectController::projectChanged,
+            this, &ProjectController::cancelProjectPackagePreview);
 
     QSettings settings;
     const QString savedRoot = settings.value(QStringLiteral("library/root")).toString();
@@ -179,7 +197,9 @@ QVariantList ProjectController::projects() const
 
 QVariantMap ProjectController::projectRemovalPreview() const
 {
-    return m_projectRemovalPreview;
+    auto preview = m_projectRemovalPreview;
+    if (!preview.isEmpty()) preview.insert(QStringLiteral("backupNeedsReview"), m_removalBackupNeedsReview);
+    return preview;
 }
 
 QStringList ProjectController::libraryIssues() const
@@ -304,6 +324,8 @@ QVariantList ProjectController::scenes() const
         item.insert(QStringLiteral("goal"), scene.goal);
         item.insert(QStringLiteral("conflictOrTurn"), scene.conflictOrTurn);
         item.insert(QStringLiteral("targetDurationSeconds"), scene.targetDurationSeconds);
+        item.insert(QStringLiteral("breakdown"), sceneBreakdownToJson(scene.breakdown).toVariantMap());
+        item.insert(QStringLiteral("bibleItemIds"), scene.bibleItemIds);
         item.insert(QStringLiteral("sortOrder"), scene.sortOrder);
         item.insert(QStringLiteral("contentStatus"), scene.contentStatus);
         result.append(item);
@@ -362,6 +384,7 @@ QVariantList ProjectController::shots() const
             {QStringLiteral("sortOrder"), shot.sortOrder},
             {QStringLiteral("title"), shot.title},
             {QStringLiteral("description"), shot.description},
+            {QStringLiteral("design"), shotDesignToJson(shot.design).toVariantMap()},
             {QStringLiteral("contentStatus"), shot.contentStatus},
             {QStringLiteral("scriptBlockIds"), shot.scriptBlockIds},
             {QStringLiteral("bibleItemIds"), shot.bibleItemIds}
@@ -385,7 +408,8 @@ QVariantList ProjectController::visualReferences() const
             {QStringLiteral("usage"), reference.usage},
             {QStringLiteral("sceneId"), reference.sceneId},
             {QStringLiteral("shotIds"), reference.shotIds},
-            {QStringLiteral("bibleItemIds"), reference.bibleItemIds}
+            {QStringLiteral("bibleItemIds"), reference.bibleItemIds},
+            {QStringLiteral("assets"), reference.assets}
         });
     }
     return result;
@@ -662,6 +686,7 @@ QString ProjectController::errorMessage() const
 
 bool ProjectController::setLibraryRoot(const QString& path)
 {
+    if (!ensureNoPackageTask()) return false;
     clearError();
     if (hasOpenProject()) {
         setError(QStringLiteral("请先关闭当前作品，再更改资料库目录。"));
@@ -707,6 +732,7 @@ bool ProjectController::createProject(const QString& name,
                                       const QString& projectType,
                                       const QString& templateId)
 {
+    if (!ensureNoPackageTask()) return false;
     clearError();
     QString idea = initialDescription.trimmed();
     if (idea.isNull()) {
@@ -789,6 +815,7 @@ bool ProjectController::createProject(const QString& name,
 
 bool ProjectController::openProject(const QString& projectPath)
 {
+    if (!ensureNoPackageTask()) return false;
     clearError();
     setOperationMessage({});
     m_qualityReport.clear();
@@ -837,7 +864,7 @@ bool ProjectController::openProject(const QString& projectPath)
     if (packageNotice.open(QIODevice::ReadOnly) && packageNotice.size() <= 16000) {
         const QString notice = QString::fromUtf8(packageNotice.readAll()).trimmed();
         if (!notice.isEmpty()) {
-            setOperationMessage(QStringLiteral("该作品包含资料包范围提示：") + notice);
+            setOperationMessage(QStringLiteral("资料包范围提示（恢复时记录；当前原件可在导入记录中核验）：") + notice);
         }
     }
     return true;
@@ -845,6 +872,7 @@ bool ProjectController::openProject(const QString& projectPath)
 
 bool ProjectController::renameProject(const QString& name)
 {
+    if (!ensureNoPackageTask()) return false;
     QString error;
     if (!m_repository.renameProject(name, &error)) {
         setError(error);
@@ -858,6 +886,7 @@ bool ProjectController::renameProject(const QString& name)
 
 bool ProjectController::closeProject()
 {
+    if (!ensureNoPackageTask()) return false;
     clearError();
     if (m_saveState == SaveState::Unsaved || m_saveState == SaveState::Saving
         || m_saveState == SaveState::Failed) {
@@ -898,6 +927,7 @@ bool ProjectController::createProjectPackage(const QString& parentDirectory,
 bool ProjectController::createProjectPackageWithOptions(const QString& parentDirectory,
                                                         const QVariantMap& options)
 {
+    if (!ensureNoPackageTask()) return false;
     if (!hasOpenProject()) {
         setError(QStringLiteral("请先打开要打包的作品。"));
         return false;
@@ -941,6 +971,7 @@ bool ProjectController::createProjectPackageWithOptions(const QString& parentDir
 
 bool ProjectController::restoreProjectPackage(const QString& packagePath)
 {
+    if (!ensureNoPackageTask()) return false;
     if (hasOpenProject()) {
         setError(QStringLiteral("请先关闭当前作品，再恢复资料包。"));
         return false;
@@ -963,24 +994,27 @@ bool ProjectController::restoreProjectPackage(const QString& packagePath)
 
 bool ProjectController::duplicateProject(const QString& projectPath)
 {
+    if (!ensureNoPackageTask()) return false;
     if (hasOpenProject()) {
         setError(QStringLiteral("请先保存并关闭当前作品，再复制作品。"));
         return false;
     }
     ProjectInfo copy;
     QString error;
-    if (!ProjectLifecycleService::duplicateProject(libraryRoot(), projectPath, &copy, &error)) {
+    QString cleanupWarning;
+    if (!ProjectLifecycleService::duplicateProject(libraryRoot(), projectPath, &copy, &error, nullptr, &cleanupWarning)) {
         setError(error);
         return false;
     }
     clearError();
     refreshProjects();
-    setOperationMessage(QStringLiteral("已创建独立作品副本：") + copy.name);
+    setOperationMessage(QStringLiteral("已创建独立作品副本：%1。%2").arg(copy.name, cleanupWarning));
     return true;
 }
 
 bool ProjectController::setProjectArchived(const QString& projectPath, bool archived)
 {
+    if (!ensureNoPackageTask()) return false;
     if (hasOpenProject()) {
         setError(QStringLiteral("请先关闭当前作品，再修改归档状态。"));
         return false;
@@ -994,70 +1028,6 @@ bool ProjectController::setProjectArchived(const QString& projectPath, bool arch
     refreshProjects();
     setOperationMessage(archived ? QStringLiteral("作品已归档，仍可打开查看和编辑。")
                                 : QStringLiteral("作品已取消归档。"));
-    return true;
-}
-
-bool ProjectController::previewProjectRemoval(const QString& projectPath)
-{
-    cancelProjectRemoval();
-    if (hasOpenProject()) {
-        setError(QStringLiteral("请先保存并关闭当前作品，再查看移除范围。"));
-        return false;
-    }
-    QString error;
-    m_projectRemovalPreview = ProjectLifecycleService::removalPreview(libraryRoot(), projectPath, &error);
-    emit projectRemovalPreviewChanged();
-    if (m_projectRemovalPreview.isEmpty()) {
-        setError(error);
-        return false;
-    }
-    clearError();
-    return true;
-}
-
-void ProjectController::cancelProjectRemoval()
-{
-    m_projectRemovalPreview.clear();
-    emit projectRemovalPreviewChanged();
-}
-
-bool ProjectController::backupProjectBeforeRemoval(const QString& parentDirectory)
-{
-    if (hasOpenProject() || m_projectRemovalPreview.isEmpty()) {
-        setError(QStringLiteral("请先关闭作品并查看移除范围。"));
-        return false;
-    }
-    QString packagePath;
-    QString error;
-    if (!ProjectLifecycleService::backupBeforeRemoval(libraryRoot(), m_projectRemovalPreview,
-                                                       parentDirectory, &packagePath, &error)) {
-        setError(error.isEmpty() ? QStringLiteral("移除前资料包未能创建；原作品保持不变。")
-                                 : error);
-        return false;
-    }
-    clearError();
-    m_projectRemovalPreview.insert(QStringLiteral("backupPath"), packagePath);
-    emit projectRemovalPreviewChanged();
-    setOperationMessage(QStringLiteral("移除前资料包已创建：") + packagePath);
-    return true;
-}
-
-bool ProjectController::confirmProjectRemoval()
-{
-    if (hasOpenProject() || m_projectRemovalPreview.isEmpty()) {
-        setError(QStringLiteral("请先关闭作品并查看移除范围。"));
-        return false;
-    }
-    QString error;
-    if (!ProjectLifecycleService::removeProject(libraryRoot(), m_projectRemovalPreview, &error)) {
-        setError(error.isEmpty() ? QStringLiteral("作品未能移到系统回收站；原作品保持不变。")
-                                 : error);
-        return false;
-    }
-    clearError();
-    cancelProjectRemoval();
-    refreshProjects();
-    setOperationMessage(QStringLiteral("作品及其目录已移到系统回收站。"));
     return true;
 }
 
@@ -1938,6 +1908,7 @@ bool ProjectController::createScriptBlock(const QString& blockType, const QStrin
     block.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     block.sceneId = sceneId;
     block.blockType = blockType;
+    block.text = QStringLiteral("");
     block.sortOrder = episode->scriptBlocks.size();
     episode->scriptBlocks.append(block);
     episode->scriptText = composeScriptText(episode->scriptBlocks);
@@ -2148,6 +2119,11 @@ bool ProjectController::splitScriptBlock(const QString& blockId, int cursorPosit
         setError(QStringLiteral("请将光标放在段落文字中间再拆分。"));
         return false;
     }
+    if (found->text.at(cursorPosition - 1).isHighSurrogate()
+        && found->text.at(cursorPosition).isLowSurrogate()) {
+        setError(QStringLiteral("不能在一个完整字符内部拆分，请调整光标位置。"));
+        return false;
+    }
     ScriptBlockDraft second = *found;
     second.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     found->contentStatus = QStringLiteral("draft");
@@ -2156,6 +2132,14 @@ bool ProjectController::splitScriptBlock(const QString& blockId, int cursorPosit
     second.text = found->text.mid(cursorPosition);
     found->text = found->text.left(cursorPosition);
     episode->scriptBlocks.insert(second.sortOrder, second);
+    // 一个已被镜头引用的段落拆分后，两部分都继续作为该镜头的依据。
+    for (auto& shot : episode->shots) {
+        const auto index = shot.scriptBlockIds.indexOf(blockId);
+        if (index >= 0) {
+            shot.scriptBlockIds.insert(index + 1, second.id);
+            shot.contentStatus = QStringLiteral("draft");
+        }
+    }
     normalizeScriptBlockOrder(&episode->scriptBlocks);
     episode->scriptText = composeScriptText(episode->scriptBlocks);
     invalidateConfirmation(episode);
@@ -2189,6 +2173,13 @@ bool ProjectController::mergeScriptBlocks(const QString& firstBlockId,
     first->text += second->text;
     first->contentStatus = QStringLiteral("draft");
     episode->scriptBlocks.erase(second);
+    // 迁移被合并段落的稳定引用，避免保存失败或镜头丢失来源。
+    for (auto& shot : episode->shots) {
+        if (!shot.scriptBlockIds.contains(secondBlockId)) continue;
+        for (auto& id : shot.scriptBlockIds) if (id == secondBlockId) id = firstBlockId;
+        shot.scriptBlockIds.removeDuplicates();
+        shot.contentStatus = QStringLiteral("draft");
+    }
     normalizeScriptBlockOrder(&episode->scriptBlocks);
     episode->scriptText = composeScriptText(episode->scriptBlocks);
     invalidateConfirmation(episode);
@@ -2479,40 +2470,11 @@ QVariantList ProjectController::scriptVersionHistory(const QString& versionId)
     return history;
 }
 
-void ProjectController::runQualityCheck()
-{
-    if (!hasOpenProject()) {
-        setError(QStringLiteral("请先打开作品，再检查剧本。"));
-        return;
-    }
-    QString error;
-    const QVariantMap statuses = m_repository.loadQualityFindingStatuses(&error);
-    if (!error.isEmpty()) {
-        setError(error);
-        return;
-    }
-    m_qualityReport = QualityAnalyzer::analyze(m_draft, statuses);
-    clearError();
-    emit qualityReportChanged();
-}
-
-bool ProjectController::setQualityFindingStatus(const QString& findingId,
-                                                const QString& status)
-{
-    const QString storedStatus = status == QStringLiteral("open") ? QString() : status;
-    QString error;
-    if (!m_repository.setQualityFindingStatus(findingId, storedStatus, &error)) {
-        setError(error);
-        return false;
-    }
-    runQualityCheck();
-    return true;
-}
-
 bool ProjectController::setStoryImpactIntentional(const QString& impactId,
                                                   bool intentional,
                                                   const QString& reason)
 {
+    if (intentional && !canReviewSceneImpact(impactId)) return false;
     QString error;
     if (!m_repository.setStoryImpactReview(impactId,
                                           intentional ? QStringLiteral("intentional")
@@ -2529,6 +2491,7 @@ bool ProjectController::setStoryImpactIntentional(const QString& impactId,
 
 bool ProjectController::setStoryImpactReviewed(const QString& impactId, bool reviewed)
 {
+    if (reviewed && !canReviewSceneImpact(impactId)) return false;
     QString error;
     if (!m_repository.setStoryImpactReview(impactId,
                                            reviewed ? QStringLiteral("reviewed")
@@ -4096,6 +4059,9 @@ bool ProjectController::removeBibleItem(const QString& itemId)
     invalidateBibleReferences(itemId);
     for (EpisodeDraft& episode : m_draft.episodes) {
         episode.bibleItemIds.removeAll(itemId);
+        for (SceneDraft& scene : episode.scenes) {
+            if (scene.bibleItemIds.removeAll(itemId) > 0) scene.contentStatus = QStringLiteral("draft");
+        }
         for (ShotDraft& shot : episode.shots) {
             shot.bibleItemIds.removeAll(itemId);
         }
@@ -4519,6 +4485,7 @@ const EpisodeDraft* ProjectController::selectedEpisode() const
 
 void ProjectController::markDraftChanged()
 {
+    ++m_structureRevision;
     if (!m_qualityReport.isEmpty()) {
         m_qualityReport.clear();
         emit qualityReportChanged();
@@ -4602,7 +4569,13 @@ void ProjectController::invalidateBibleReferences(const QString& itemId)
 {
     invalidateConfirmation();
     for (EpisodeDraft& episode : m_draft.episodes) {
-        if (episode.bibleItemIds.contains(itemId)) {
+        bool sceneReferenced = false;
+        for (SceneDraft& scene : episode.scenes) {
+            if (!scene.bibleItemIds.contains(itemId)) continue;
+            scene.contentStatus = QStringLiteral("draft");
+            sceneReferenced = true;
+        }
+        if (episode.bibleItemIds.contains(itemId) || sceneReferenced) {
             invalidateConfirmation(&episode);
         }
     }

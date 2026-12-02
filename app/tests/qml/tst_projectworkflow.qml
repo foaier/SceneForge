@@ -29,6 +29,30 @@ TestCase {
     }
 
     function cleanup() {
+        projectController.cancelProjectDuplicate()
+        tryCompare(projectController, "projectDuplicateBusy", false, 10000)
+        projectController.cancelProjectRemovalTask()
+        tryCompare(projectController, "projectRemovalBusy", false, 10000)
+        projectController.cancelPackageRestorePreview()
+        tryCompare(projectController, "packageRestorePreviewBusy", false, 10000)
+        if (projectController.removalPreviewBusy) {
+            projectController.cancelProjectRemoval()
+            tryCompare(projectController, "removalPreviewBusy", false, 10000)
+        }
+        if (projectController.removalBackupBusy) {
+            projectController.cancelRemovalBackup()
+            tryCompare(projectController, "removalBackupBusy", false, 10000)
+        }
+        if (projectController.packagePreviewBusy) {
+            projectController.cancelProjectPackagePreview()
+            tryCompare(projectController, "packagePreviewBusy", false, 10000)
+        }
+        if (projectController.packageCreateBusy) {
+            projectController.cancelProjectPackage()
+            tryCompare(projectController, "packageCreateBusy", false, 10000)
+        }
+        documentExportController.cancel()
+        documentImportController.cancel()
         if (projectController.hasOpenProject) {
             projectController.markSaved()
             verify(projectController.closeProject())
@@ -37,6 +61,371 @@ TestCase {
             appWindow.destroy()
             appWindow = null
         }
+    }
+
+    function test_restoreEntryAvailableInEmptyLibrary() {
+        compare(projectController.projects.length, 0)
+        var restoreButton = findChild(appWindow, "restoreProjectPackageButton")
+        verify(restoreButton.visible && restoreButton.enabled)
+        restoreButton.clicked()
+        var dialog = findChild(appWindow, "packageRestoreDialog")
+        tryCompare(dialog, "opened", true)
+        compare(dialog.destination.toString(), "file:///" + projectController.libraryRoot.replace(/\\/g, "/"))
+        verify(!dialog.hasPreview)
+        keyClick(Qt.Key_Escape)
+        tryCompare(dialog, "visible", false)
+        compare(projectController.projects.length, 0)
+    }
+
+    function test_closeWindowRequestsRestoreCancellation() {
+        verify(projectController.createProject("退出恢复验证", ""))
+        verify(projectController.previewProjectPackage("file:///" + documentExportDirectory.replace(/\\/g, "/"), {}))
+        var packagePath = projectController.projectPackagePreview.targetPath
+        verify(projectController.confirmProjectPackage())
+        verify(projectController.closeProject())
+        findChild(appWindow, "restoreProjectPackageButton").clicked()
+        var dialog = findChild(appWindow, "packageRestoreDialog")
+        tryCompare(dialog, "opened", true)
+        dialog.sourceDirectory = "file:///" + packagePath.replace(/\\/g, "/")
+        dialog.prepare()
+        tryCompare(dialog, "hasPreview", true)
+        findChild(dialog, "restoreAcknowledgement").checked = true
+        findChild(dialog, "confirmPackageRestore").clicked()
+        verify(projectController.packageRestoreBusy)
+        appWindow.close()
+        verify(appWindow.visible)
+        tryCompare(projectController, "packageRestoreBusy", false, 10000)
+        compare(projectController.packageRestoreStatus.state, "cancelled")
+        compare(projectController.projects.length, 1)
+        verify(appWindow.visible && dialog.visible)
+        dialog.close()
+    }
+    function test_closeWindowRequestsRestorePreviewCancellation() {
+        verify(projectController.createProject("退出恢复预览验证", ""))
+        verify(projectController.previewProjectPackage("file:///" + documentExportDirectory.replace(/\\/g, "/"), {}))
+        var packagePath = projectController.projectPackagePreview.targetPath
+        verify(projectController.confirmProjectPackage() && projectController.closeProject())
+        var dialog = findChild(appWindow, "packageRestoreDialog")
+        dialog.open()
+        tryCompare(dialog, "opened", true)
+        dialog.sourceDirectory = "file:///" + packagePath.replace(/\\/g, "/")
+        dialog.prepare()
+        verify(projectController.packageRestorePreviewBusy)
+        appWindow.close()
+        verify(appWindow.visible)
+        tryCompare(projectController, "packageRestorePreviewBusy", false, 10000)
+        compare(projectController.packageRestorePreviewStatus.state, "cancelled")
+        verify(appWindow.visible && dialog.visible && !dialog.hasPreview)
+        compare(projectController.projects.length, 1)
+        dialog.close()
+    }
+
+    function test_closeWindowRequestsRemovalBackupCancellation() {
+        verify(projectController.createProject("退出备份验证", ""))
+        var path = projectController.currentProjectPath
+        verify(projectController.closeProject() && projectController.previewProjectRemoval(path))
+        var dialog = findChild(appWindow, "removeProjectDialog")
+        dialog.open()
+        tryCompare(dialog, "opened", true)
+        dialog.startBackup("file:///" + documentExportDirectory.replace(/\\/g, "/"))
+        verify(projectController.removalBackupBusy)
+        appWindow.close()
+        verify(appWindow.visible)
+        tryCompare(projectController, "removalBackupBusy", false, 10000)
+        compare(projectController.removalBackupStatus.state, "cancelled")
+        verify(appWindow.visible && dialog.visible)
+        compare(projectController.projects.length, 1)
+        dialog.close()
+    }
+    function test_closeWindowRequestsProjectRemovalCancellation() {
+        verify(projectController.createProject("退出移除验证", ""))
+        var path = projectController.currentProjectPath
+        verify(projectController.closeProject() && projectController.previewProjectRemoval(path))
+        var dialog = findChild(appWindow, "removeProjectDialog")
+        dialog.open()
+        tryCompare(dialog, "opened", true)
+        findChild(dialog, "removalAcknowledgement").checked = true
+        findChild(dialog, "confirmProjectRemoval").clicked()
+        verify(projectController.projectRemovalBusy)
+        appWindow.close()
+        verify(appWindow.visible)
+        tryCompare(projectController, "projectRemovalBusy", false, 10000)
+        compare(projectController.projectRemovalStatus.state, "cancelled")
+        verify(appWindow.visible && dialog.visible)
+        compare(projectController.projects.length, 1)
+        dialog.close()
+    }
+    function test_closeWindowRequestsRemovalPreviewCancellation() {
+        verify(projectController.createProject("退出范围检查验证", ""))
+        var path = projectController.currentProjectPath
+        verify(projectController.closeProject())
+        var dialog = findChild(appWindow, "removeProjectDialog")
+        dialog.showProject(path)
+        verify(projectController.removalPreviewBusy)
+        appWindow.close()
+        verify(appWindow.visible)
+        tryCompare(projectController, "removalPreviewBusy", false, 10000)
+        compare(projectController.removalPreviewStatus.state, "cancelled")
+        verify(appWindow.visible && dialog.visible)
+        compare(Object.keys(projectController.projectRemovalPreview).length, 0)
+        compare(projectController.projects.length, 1)
+        dialog.close()
+    }
+    function test_closeWindowRequestsPackagePreviewCancellation() {
+        verify(projectController.createProject("退出预览验证", ""))
+        var dialog = findChild(appWindow, "packageContentsDialog")
+        dialog.open()
+        tryCompare(dialog, "opened", true)
+        dialog.destination = "file:///" + documentExportDirectory.replace(/\\/g, "/")
+        dialog.prepare()
+        verify(projectController.packagePreviewBusy)
+        appWindow.close()
+        verify(appWindow.visible)
+        tryCompare(projectController, "packagePreviewBusy", false, 10000)
+        compare(projectController.packagePreviewStatus.state, "cancelled")
+        verify(appWindow.visible && dialog.visible && !dialog.hasPreview)
+        dialog.close()
+    }
+    function test_closeWindowRequestsPackageCreationCancellation() {
+        verify(projectController.createProject("退出打包验证", ""))
+        var dialog = findChild(appWindow, "packageContentsDialog")
+        dialog.open()
+        tryCompare(dialog, "opened", true)
+        dialog.destination = "file:///" + documentExportDirectory.replace(/\\/g, "/")
+        dialog.prepare()
+        tryCompare(dialog, "hasPreview", true)
+        findChild(dialog, "packageAcknowledgement").checked = true
+        findChild(dialog, "confirmPackageExport").clicked()
+        verify(projectController.packageCreateBusy)
+        appWindow.close()
+        verify(appWindow.visible)
+        tryCompare(projectController, "packageCreateBusy", false, 10000)
+        compare(projectController.packageCreateStatus.state, "cancelled")
+        verify(appWindow.visible && dialog.visible && projectController.hasOpenProject)
+        dialog.close()
+    }
+
+    function test_documentExportSelectionAndPreview() {
+        appWindow.width = 900
+        appWindow.height = 620
+        verify(projectController.createProject("交付界面验证", ""))
+        verify(projectController.updateDraftField("scriptText", "本次交付的剧本文字"))
+        findChild(appWindow, "exportScriptButton").clicked()
+        var dialog = findChild(appWindow, "documentExportDialog")
+        tryCompare(dialog, "visible", true)
+        var format = findChild(dialog, "exportFormat")
+        format.currentIndex = 1
+        format.activated(1)
+        var notes = findChild(dialog, "exportNotes")
+        notes.text = "PRIVATE_UI_NOTE"
+        findChild(dialog, "exportAuthor").text = "界面测试作者"
+        wait(80)
+        grabImage(appWindow.contentItem).save(documentImportScreenshotPath + ".export-settings.png")
+        findChild(dialog, "prepareDocumentExport").clicked()
+        compare(documentExportController.state, "preview")
+        verify(documentExportController.previewText.indexOf("本次交付的剧本文字") >= 0)
+        verify(documentExportController.previewText.indexOf("PRIVATE_UI_NOTE") < 0)
+        var saveButton = findChild(dialog, "saveDocumentExport")
+        compare(saveButton.enabled, false)
+        var ack = findChild(dialog, "exportAcknowledgement")
+        ack.checked = true
+        ack.clicked()
+        tryCompare(saveButton, "enabled", true)
+        notes.text = "CHANGED_PRIVATE_UI_NOTE"
+        tryCompare(saveButton, "enabled", false)
+        findChild(dialog, "prepareDocumentExport").clicked()
+        ack.checked = true
+        ack.clicked()
+        tryCompare(saveButton, "enabled", true)
+        var preview = findChild(dialog, "exportContentPreview")
+        wait(100)
+        verify(preview.height >= 40)
+        verify(saveButton.mapToItem(appWindow.contentItem, 0, saveButton.height).y <= appWindow.height,
+               "最小窗口中的导出按钮须可见")
+        grabImage(appWindow.contentItem).save(documentImportScreenshotPath + ".export.png")
+        var output = "file:///" + documentExportDirectory.replace(/\\/g, "/") + "/ui-export-" + Date.now() + ".docx"
+        verify(documentExportController.exportTo(output))
+        tryCompare(documentExportController, "state", "completed", 15000)
+        verify(documentExportController.outputUrl.toString().length > 0)
+        compare(projectController.scriptText, "本次交付的剧本文字")
+        findChild(dialog, "closeDocumentExport").clicked()
+        tryCompare(dialog, "visible", false)
+    }
+
+    function test_fountainImportAndExport() {
+        appWindow.width = 900
+        appWindow.height = 620
+        verify(documentImportController.begin(fountainImportFixture))
+        var importer = findChild(appWindow, "documentImportDialog")
+        importer.open()
+        tryCompare(documentImportController, "state", "review", 15000)
+        importer.loadEditor()
+        compare(documentImportController.reviewModel.block(0).included, false)
+        var notice = findChild(importer, "importConversionNotice")
+        verify(notice.text.indexOf("默认不加入") >= 0)
+        verify(notice.visible)
+        verify(findChild(importer, "importCandidateText").height >= 40)
+        grabImage(appWindow.contentItem).save(documentImportScreenshotPath + ".fountain-import.png")
+        findChild(importer, "reviewAllImportBlocks").clicked()
+        var acknowledged = findChild(importer, "importAcknowledgement")
+        acknowledged.checked = true
+        acknowledged.clicked()
+        findChild(importer, "confirmDocumentImport").clicked()
+        tryCompare(documentImportController, "state", "accepted")
+        verify(projectController.scriptText.indexOf("The last reel is still here.") >= 0)
+        verify(projectController.scriptText.indexOf("local note") < 0)
+        findChild(appWindow, "exportScriptButton").clicked()
+        var exporter = findChild(appWindow, "documentExportDialog")
+        var format = findChild(exporter, "exportFormat")
+        format.currentIndex = 2
+        format.activated(2)
+        compare(findChild(exporter, "exportTemplate").enabled, false)
+        findChild(exporter, "prepareDocumentExport").clicked()
+        compare(documentExportController.state, "preview")
+        verify(documentExportController.previewText.indexOf(".INT. OLD THEATRE - NIGHT") >= 0)
+        verify(documentExportController.previewText.indexOf("@MAYA") >= 0)
+        verify(documentExportController.warnings.join("\n").indexOf("大纲节点") >= 0)
+        acknowledged = findChild(exporter, "exportAcknowledgement")
+        acknowledged.checked = true
+        acknowledged.clicked()
+        wait(100)
+        grabImage(appWindow.contentItem).save(documentImportScreenshotPath + ".fountain-export.png")
+        var output = "file:///" + documentExportDirectory.replace(/\\/g, "/") + "/ui-fountain-" + Date.now() + ".fountain"
+        verify(documentExportController.exportTo(output))
+        tryCompare(documentExportController, "state", "completed", 15000)
+        findChild(exporter, "closeDocumentExport").clicked()
+    }
+
+    function test_documentImportReviewAndConfirm() {
+        appWindow.height = 820
+        verify(projectController.createProject("导入界面验证", ""))
+        var before = projectController.scriptText
+        verify(documentImportController.begin(documentImportFixture))
+        var dialog = findChild(appWindow, "documentImportDialog")
+        verify(dialog !== null)
+        dialog.open()
+        tryCompare(documentImportController, "state", "review", 15000)
+        tryCompare(dialog, "visible", true)
+        var candidate = findChild(dialog, "importCandidateText")
+        var type = findChild(dialog, "importBlockType")
+        var confirm = findChild(dialog, "confirmDocumentImport")
+        verify(candidate !== null && type !== null && confirm !== null)
+        compare(confirm.enabled, false)
+        compare(projectController.scriptText, before)
+        type.currentIndex = 5
+        type.activated(5)
+        candidate.forceActiveFocus()
+        verify(candidate.activeFocus)
+        keyClick("x")
+        candidate.text = "导入校正后的对白"
+        wait(100)
+        grabImage(appWindow.contentItem).save(documentImportScreenshotPath)
+        compare(documentImportController.reviewModel.block(0).text, "导入校正后的对白")
+        compare(documentImportController.reviewModel.block(0).type, "dialogue")
+        findChild(dialog, "reviewAllImportBlocks").clicked()
+        var ack = findChild(dialog, "importAcknowledgement")
+        ack.checked = true
+        ack.clicked()
+        tryCompare(confirm, "enabled", true)
+        candidate.text = "再次修改后的对白"
+        tryCompare(confirm, "enabled", false)
+        findChild(dialog, "reviewAllImportBlocks").clicked()
+        compare(documentImportController.acknowledged, false)
+        ack.checked = true
+        ack.clicked()
+        tryCompare(confirm, "enabled", true)
+        appWindow.width = 900
+        appWindow.height = 620
+        wait(100)
+        verify(candidate.height >= 40, "最小窗口应保留可编辑文字区域")
+        verify(confirm.mapToItem(appWindow.contentItem, 0, confirm.height).y <= appWindow.height,
+               "最小窗口中的确认按钮不能超出可见范围")
+        grabImage(appWindow.contentItem).save(documentImportScreenshotPath + ".compact.png")
+        confirm.clicked()
+        tryCompare(dialog, "visible", false)
+        compare(documentImportController.state, "accepted")
+        verify(projectController.scriptText.indexOf("再次修改后的对白") >= 0)
+        compare(projectController.documentImports.length, 1)
+        compare(projectController.saveStatus, "saved")
+        var accepted = projectController.scriptText
+        verify(documentImportController.begin(documentImportFixture))
+        dialog.open()
+        findChild(dialog, "cancelDocumentImport").clicked()
+        compare(documentImportController.state, "cancelled")
+        compare(projectController.scriptText, accepted)
+        compare(projectController.documentImports.length, 1)
+    }
+
+    function test_documentImportNewProjectAndResume() {
+        appWindow.width = 900
+        appWindow.height = 620
+        verify(findChild(appWindow, "createProjectFromDocument") !== null)
+        verify(documentImportController.begin(documentImportFixture))
+        var dialog = findChild(appWindow, "documentImportDialog")
+        dialog.open()
+        tryCompare(documentImportController, "state", "review", 15000)
+        compare(projectController.hasOpenProject, false)
+        documentImportController.reviewModel.edit(0, "action", "第一集 雨夜", true)
+        documentImportController.reviewModel.edit(3, "action", "第二集 清晨", true)
+        findChild(dialog, "editImportPlan").clicked()
+        var plan = findChild(dialog, "documentImportPlanDialog")
+        tryCompare(plan, "visible", true)
+        var name = findChild(plan, "importProjectTitle")
+        name.text = "界面导入新作品"
+        name.textEdited()
+        findChild(plan, "suggestImportEpisodes").clicked()
+        compare(documentImportController.episodePlan.length, 2)
+        plan.close()
+        dialog.loadEditor()
+        var assignment = findChild(dialog, "importEpisodeAssignment")
+        verify(assignment.visible)
+        compare(assignment.currentIndex, 0)
+        var candidate = findChild(dialog, "importCandidateText")
+        candidate.text = "第一集 校正后的标题"
+        findChild(dialog, "suspendDocumentImport").clicked()
+        tryCompare(dialog, "visible", false)
+        compare(projectController.hasOpenProject, false)
+        var savedId = documentImportController.savedDrafts[0].id
+        var draftsButton = findChild(appWindow, "openImportDraftsButton")
+        verify(draftsButton.visible)
+        draftsButton.clicked()
+        var draftsDialog = findChild(appWindow, "importDraftsDialog")
+        tryCompare(draftsDialog, "visible", true)
+        tryVerify(function() { return findVisualChild(draftsDialog.contentItem, "resumeImportDraft_" + savedId) !== null })
+        findVisualChild(draftsDialog.contentItem, "resumeImportDraft_" + savedId).clicked()
+        tryCompare(dialog, "visible", true)
+        compare(candidate.text, "第一集 校正后的标题")
+        compare(documentImportController.acknowledged, false)
+        var confirm = findChild(dialog, "confirmDocumentImport")
+        wait(100)
+        verify(candidate.height >= 40, "多集导入最小窗口须保留编辑区")
+        verify(confirm.mapToItem(appWindow.contentItem, 0, confirm.height).y <= appWindow.height,
+               "多集导入确认按钮须可见")
+        grabImage(appWindow.contentItem).save(documentImportScreenshotPath + ".new-project.png")
+        findChild(dialog, "reviewAllImportBlocks").clicked()
+        var ack = findChild(dialog, "importAcknowledgement")
+        ack.checked = true
+        ack.clicked()
+        tryCompare(confirm, "enabled", true)
+        confirm.clicked()
+        tryCompare(dialog, "visible", false)
+        compare(projectController.currentProjectName, "界面导入新作品")
+        compare(projectController.episodes.length, 2)
+        compare(documentImportController.savedDrafts.length, 0)
+        verify(documentImportController.begin(documentImportFixture))
+        tryCompare(documentImportController, "state", "review", 15000)
+        verify(documentImportController.suspend())
+        savedId = documentImportController.savedDrafts[0].id
+        draftsDialog.open()
+        tryVerify(function() { return findVisualChild(draftsDialog.contentItem, "discardImportDraft_" + savedId) !== null })
+        findVisualChild(draftsDialog.contentItem, "discardImportDraft_" + savedId).clicked()
+        var discardDialog = findChild(draftsDialog, "discardImportDraftConfirmation")
+        tryCompare(discardDialog, "visible", true)
+        verify(discardDialog.height <= appWindow.height)
+        discardDialog.discarded()
+        discardDialog.close()
+        compare(documentImportController.savedDrafts.length, 0)
+        compare(projectController.documentImports.length, 1)
     }
 
     function findVisualChild(parentItem, targetName) {
@@ -150,7 +539,7 @@ TestCase {
         verify(removeButton !== null)
         removeButton.clicked()
         tryVerify(function() {
-            return projectController.projectRemovalPreview.id.length > 0
+            return !!projectController.projectRemovalPreview.id
         })
         projectController.cancelProjectRemoval()
         compare(projectController.projects.length, 2)
@@ -221,6 +610,62 @@ TestCase {
         compare(findChild(appWindow, "briefGenreField").placeholderText, "待决定")
         verify(findChild(appWindow, "undecidedFieldsHint").text
                .indexOf("空白字段表示“待决定”") >= 0)
+    }
+
+    function test_optionalBriefQuestionsNavigateToFieldsAndCanBeSkipped() {
+        findChild(appWindow, "blankEntryButton").clicked()
+        findChild(appWindow, "createProjectButton").clicked()
+        tryCompare(projectController, "hasOpenProject", true)
+
+        var panel = findChild(appWindow, "briefQuestionsPanel")
+        var content = findChild(appWindow, "briefQuestionsContent")
+        verify(panel !== null && panel.visible)
+        verify(content !== null && content.visible)
+        var conflictQuestion = null
+        for (var index = 0; index < appWindow.briefQuestionsView.count; ++index) {
+            var question = appWindow.briefQuestionsView.itemAt(index)
+            if (question.modelData.key === "centralConflict") conflictQuestion = question
+        }
+        verify(appWindow.briefClarificationQuestions().length > 0,
+               JSON.stringify(projectController.currentProjectStory))
+        verify(appWindow.briefClarificationQuestions().length <= 3)
+        verify(conflictQuestion !== null,
+               JSON.stringify(appWindow.briefClarificationQuestions()))
+
+        conflictQuestion.clicked()
+        var conflictField = null
+        for (var fieldIndex = 0; fieldIndex < appWindow.projectStoryFieldsView.count;
+             ++fieldIndex) {
+            var storyRow = appWindow.projectStoryFieldsView.itemAt(fieldIndex)
+            if (storyRow.modelData.key === "centralConflict") conflictField = storyRow.editor
+        }
+        tryCompare(conflictField, "activeFocus", true)
+        conflictField.text = "主角想找回妹妹，却被暴雨和封锁的山路阻挡。"
+        tryVerify(function() {
+            return projectController.currentProjectStory.centralConflict
+                   === "主角想找回妹妹，却被暴雨和封锁的山路阻挡。"
+        })
+        tryVerify(function() {
+            for (var index = 0; index < appWindow.briefQuestionsView.count; ++index) {
+                if (appWindow.briefQuestionsView.itemAt(index).modelData.key
+                        === "centralConflict") return false
+            }
+            return true
+        })
+
+        findChild(appWindow, "briefQuestionsToggle").clicked()
+        verify(!content.visible)
+        verify(projectController.currentProjectStory.theme === "")
+        findChild(appWindow, "briefQuestionsToggle").clicked()
+        verify(content.visible)
+
+        projectController.markSaved()
+        tryCompare(projectController, "saveStatus", "saved", 4000)
+        verify(projectController.closeProject())
+        verify(projectController.createProject("另一个作品", "", "single_short"))
+        tryCompare(projectController, "hasOpenProject", true)
+        tryVerify(function() { return appWindow.briefQuestionsExpanded })
+        verify(findChild(appWindow, "briefQuestionsContent").visible)
     }
 
     function test_bibleFieldsStatesReferencesAndHistory() {
@@ -914,7 +1359,7 @@ TestCase {
         selector.activated(1)
         compare(editor.text, candidates[1])
         editor.text = "第二版（已编辑）：修表匠从停摆的钟里找到线索。"
-        editor.textEdited(editor.text)
+        editor.textEdited()
         findChild(dialog, "saveAiCandidateAsVersionButton").clicked()
         compare(projectController.scriptText, "")
         compare(projectController.scriptVersions.length, 1)

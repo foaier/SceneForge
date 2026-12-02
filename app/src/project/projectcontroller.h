@@ -12,11 +12,31 @@
 
 namespace sceneforge::project {
 
+class ProjectPackageJob;
+
 class ProjectController final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString libraryRoot READ libraryRoot NOTIFY libraryChanged)
     Q_PROPERTY(QVariantList projects READ projects NOTIFY libraryChanged)
+    Q_PROPERTY(bool projectDuplicateBusy READ projectDuplicateBusy NOTIFY projectDuplicateChanged)
+    Q_PROPERTY(QVariantMap projectDuplicateStatus READ projectDuplicateStatus NOTIFY projectDuplicateChanged)
     Q_PROPERTY(QVariantMap projectRemovalPreview READ projectRemovalPreview NOTIFY projectRemovalPreviewChanged)
+    Q_PROPERTY(bool projectRemovalBusy READ projectRemovalBusy NOTIFY projectRemovalChanged)
+    Q_PROPERTY(QVariantMap projectRemovalStatus READ projectRemovalStatus NOTIFY projectRemovalChanged)
+    Q_PROPERTY(bool removalPreviewBusy READ removalPreviewBusy NOTIFY removalPreviewChanged)
+    Q_PROPERTY(QVariantMap removalPreviewStatus READ removalPreviewStatus NOTIFY removalPreviewChanged)
+    Q_PROPERTY(bool removalBackupBusy READ removalBackupBusy NOTIFY removalBackupChanged)
+    Q_PROPERTY(QVariantMap removalBackupStatus READ removalBackupStatus NOTIFY removalBackupChanged)
+    Q_PROPERTY(QVariantMap projectPackagePreview READ projectPackagePreview NOTIFY projectPackagePreviewChanged)
+    Q_PROPERTY(bool packagePreviewBusy READ packagePreviewBusy NOTIFY packagePreviewChanged)
+    Q_PROPERTY(QVariantMap packagePreviewStatus READ packagePreviewStatus NOTIFY packagePreviewChanged)
+    Q_PROPERTY(QVariantMap packageRestorePreview READ packageRestorePreview NOTIFY packageRestorePreviewChanged)
+    Q_PROPERTY(bool packageRestorePreviewBusy READ packageRestorePreviewBusy NOTIFY packageRestorePreviewTaskChanged)
+    Q_PROPERTY(QVariantMap packageRestorePreviewStatus READ packageRestorePreviewStatus NOTIFY packageRestorePreviewTaskChanged)
+    Q_PROPERTY(bool packageCreateBusy READ packageCreateBusy NOTIFY packageCreateChanged)
+    Q_PROPERTY(QVariantMap packageCreateStatus READ packageCreateStatus NOTIFY packageCreateChanged)
+    Q_PROPERTY(bool packageRestoreBusy READ packageRestoreBusy NOTIFY packageRestoreChanged)
+    Q_PROPERTY(QVariantMap packageRestoreStatus READ packageRestoreStatus NOTIFY packageRestoreChanged)
     Q_PROPERTY(QStringList libraryIssues READ libraryIssues NOTIFY libraryChanged)
     Q_PROPERTY(bool hasOpenProject READ hasOpenProject NOTIFY projectChanged)
     Q_PROPERTY(QString currentProjectId READ currentProjectId NOTIFY projectChanged)
@@ -39,6 +59,7 @@ class ProjectController final : public QObject {
     Q_PROPERTY(QVariantMap qualityReport READ qualityReport NOTIFY qualityReportChanged)
     Q_PROPERTY(QVariantList storyImpacts READ storyImpacts NOTIFY storyImpactsChanged)
     Q_PROPERTY(QVariantList aiGenerationTasks READ aiGenerationTasks NOTIFY aiGenerationTasksChanged)
+    Q_PROPERTY(QVariantList documentImports READ documentImports NOTIFY draftChanged)
     Q_PROPERTY(bool scriptTextEditable READ scriptTextEditable NOTIFY draftChanged)
     Q_PROPERTY(QVariantList bibleItems READ bibleItems NOTIFY draftChanged)
     Q_PROPERTY(QVariantList projectHistory READ projectHistory NOTIFY historyChanged)
@@ -61,11 +82,29 @@ class ProjectController final : public QObject {
     Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY errorMessageChanged)
 
 public:
-    explicit ProjectController(QObject* parent = nullptr);
+    explicit ProjectController(QObject* parent = nullptr, platform::TrashOperation trashOperation = {});
 
     QString libraryRoot() const;
     QVariantList projects() const;
     QVariantMap projectRemovalPreview() const;
+    bool projectRemovalBusy() const;
+    bool projectDuplicateBusy() const;
+    QVariantMap projectDuplicateStatus() const;
+    QVariantMap projectRemovalStatus() const;
+    bool removalPreviewBusy() const;
+    QVariantMap removalPreviewStatus() const;
+    bool removalBackupBusy() const;
+    QVariantMap removalBackupStatus() const;
+    QVariantMap projectPackagePreview() const;
+    bool packagePreviewBusy() const;
+    QVariantMap packagePreviewStatus() const;
+    QVariantMap packageRestorePreview() const;
+    bool packageRestorePreviewBusy() const;
+    QVariantMap packageRestorePreviewStatus() const;
+    bool packageRestoreBusy() const;
+    bool packageCreateBusy() const;
+    QVariantMap packageCreateStatus() const;
+    QVariantMap packageRestoreStatus() const;
     QStringList libraryIssues() const;
     bool hasOpenProject() const;
     QString currentProjectId() const;
@@ -88,6 +127,15 @@ public:
     QVariantMap qualityReport() const;
     QVariantList storyImpacts() const;
     QVariantList aiGenerationTasks() const;
+    QVariantList documentImports() const;
+    QVariantMap scriptImportTarget() const;
+    QVariantList scriptImportTargets() const;
+    bool commitScriptImport(const documents::ScriptImport& input, QString* error);
+    Q_INVOKABLE QVariantList scriptExportChoices() const;
+    QVariantMap scriptExportSnapshot(const QVariantMap& options, QString* error) const;
+    Q_INVOKABLE QUrl importedSourceUrl(const QString& importId);
+    Q_INVOKABLE bool restoreImportedSource(const QString& projectId, const QString& importId,
+                                           const QUrl& source);
     bool scriptTextEditable() const;
     QVariantList bibleItems() const;
     QVariantList projectHistory() const;
@@ -124,19 +172,54 @@ public:
     Q_INVOKABLE bool createProjectPackageWithOptions(const QString& parentDirectory,
                                                      const QVariantMap& options);
     Q_INVOKABLE bool restoreProjectPackage(const QString& packagePath);
+    Q_INVOKABLE bool previewPackageRestore(const QUrl& packageDirectory, const QUrl& destination,
+                                           const QString& name);
+    Q_INVOKABLE bool startPackageRestorePreview(const QUrl& packageDirectory, const QUrl& destination,
+                                                const QString& name);
+    Q_INVOKABLE bool confirmPackageRestore();
+    Q_INVOKABLE bool startPackageRestore();
+    Q_INVOKABLE bool cancelPackageRestore();
+    Q_INVOKABLE void cancelPackageRestorePreview();
+    Q_INVOKABLE bool previewProjectPackage(const QUrl& parentDirectory, const QVariantMap& options);
+    Q_INVOKABLE bool startProjectPackagePreview(const QUrl& parentDirectory, const QVariantMap& options);
+    Q_INVOKABLE bool confirmProjectPackage();
+    Q_INVOKABLE bool startProjectPackage();
+    Q_INVOKABLE bool cancelProjectPackage();
+    Q_INVOKABLE void cancelProjectPackagePreview();
     Q_INVOKABLE bool duplicateProject(const QString& projectPath);
+    Q_INVOKABLE bool startProjectDuplicate(const QString& projectPath);
+    Q_INVOKABLE bool cancelProjectDuplicate();
     Q_INVOKABLE bool setProjectArchived(const QString& projectPath, bool archived);
     Q_INVOKABLE bool previewProjectRemoval(const QString& projectPath);
+    Q_INVOKABLE bool startRemovalPreview(const QString& projectPath);
+    Q_INVOKABLE bool cancelRemovalPreview();
     Q_INVOKABLE void cancelProjectRemoval();
     Q_INVOKABLE bool backupProjectBeforeRemoval(const QString& parentDirectory);
+    Q_INVOKABLE bool startRemovalBackup(const QUrl& parentDirectory);
+    Q_INVOKABLE bool cancelRemovalBackup();
     Q_INVOKABLE bool confirmProjectRemoval();
+    Q_INVOKABLE bool startProjectRemoval();
+    Q_INVOKABLE bool cancelProjectRemovalTask();
     Q_INVOKABLE bool selectEpisode(const QString& episodeId);
     Q_INVOKABLE bool createEpisode(const QString& title);
     Q_INVOKABLE bool renameEpisode(const QString& episodeId, const QString& title);
     Q_INVOKABLE bool duplicateEpisode(const QString& episodeId);
+    Q_INVOKABLE QVariantMap storyStructureSnapshot() const;
+    Q_INVOKABLE QVariantMap previewStoryStructure(const QVariantMap& baseline,
+        const QString& operation, const QString& targetId, const QString& boundaryId);
+    Q_INVOKABLE bool applyStoryStructure(const QVariantMap& baseline,
+        const QString& operation, const QString& targetId, const QString& boundaryId);
     Q_INVOKABLE bool removeEpisode(const QString& episodeId);
     Q_INVOKABLE bool moveEpisode(const QString& episodeId, int direction);
     Q_INVOKABLE bool createScene();
+    Q_INVOKABLE QVariantMap sceneDetailsSnapshot(const QString& sceneId) const;
+    Q_INVOKABLE QVariantMap sceneExtractionSuggestions(const QVariantMap& baseline);
+    Q_INVOKABLE QVariantMap unassignedSceneExtractionPreview() const;
+    Q_INVOKABLE bool applyUnassignedSceneExtraction(const QVariantMap& preview, const QVariantList& titles);
+    Q_INVOKABLE QVariantMap sceneImpactSnapshot(const QString& impactId) const;
+    Q_INVOKABLE bool keepSceneImpactValues(const QVariantMap& baseline);
+    Q_INVOKABLE bool updateSceneBreakdown(const QVariantMap& baseline, const QVariantMap& breakdown);
+    Q_INVOKABLE bool updateSceneDetails(const QVariantMap& baseline, const QVariantMap& breakdown, const QVariantList& references);
     Q_INVOKABLE bool removeScene(const QString& sceneId);
     Q_INVOKABLE bool duplicateScene(const QString& sceneId);
     Q_INVOKABLE bool updateSceneTitle(const QString& sceneId, const QString& title);
@@ -148,6 +231,11 @@ public:
     Q_INVOKABLE bool setSceneContentStatus(const QString& sceneId, const QString& status);
     Q_INVOKABLE QVariantList sceneHistory(const QString& sceneId);
     Q_INVOKABLE bool createShot(const QString& sceneId);
+    Q_INVOKABLE bool updateShotDesign(const QString& projectId, const QString& episodeId,
+                                      const QVariantMap& baseline, const QString& description,
+                                      const QVariantMap& design);
+    Q_INVOKABLE bool moveShot(const QString& shotId, int direction);
+    Q_INVOKABLE bool setShotScene(const QString& shotId, const QString& sceneId);
     Q_INVOKABLE bool updateShot(const QString& shotId,
                                 const QString& title,
                                 const QString& description);
@@ -160,6 +248,12 @@ public:
     Q_INVOKABLE bool setShotContentStatus(const QString& shotId, const QString& status);
     Q_INVOKABLE bool removeShot(const QString& shotId);
     Q_INVOKABLE bool createVisualReference(const QString& sceneId);
+    Q_INVOKABLE QVariantMap visualReferenceSnapshot(const QString& referenceId) const;
+    Q_INVOKABLE bool importVisualImage(const QVariantMap& baseline, const QUrl& source, const QVariantMap& metadata);
+    Q_INVOKABLE bool updateVisualImage(const QVariantMap& baseline, const QString& assetId, const QVariantMap& metadata);
+    Q_INVOKABLE bool removeVisualImage(const QVariantMap& baseline, const QString& assetId);
+    Q_INVOKABLE bool recoverVisualImage(const QVariantMap& baseline, const QString& assetId, const QUrl& source);
+    Q_INVOKABLE QUrl visualImageUrl(const QString& referenceId, const QString& assetId) const;
     Q_INVOKABLE bool updateVisualReference(const QString& referenceId,
                                            const QString& title,
                                            const QString& description,
@@ -197,8 +291,13 @@ public:
     Q_INVOKABLE bool restoreScriptVersion(const QString& versionId);
     Q_INVOKABLE QVariantList scriptVersionHistory(const QString& versionId);
     Q_INVOKABLE void runQualityCheck();
+    Q_INVOKABLE bool runStoryboardCheck(const QString& projectId, const QString& scopeType,
+                                        const QString& targetId);
     Q_INVOKABLE bool setQualityFindingStatus(const QString& findingId,
                                              const QString& status);
+    Q_INVOKABLE bool setQualityFindingIntentional(const QString& projectId,
+                                                  const QVariantMap& baseline,
+                                                  const QString& reason);
     Q_INVOKABLE bool setStoryImpactIntentional(const QString& impactId,
                                                bool intentional,
                                                const QString& reason = QString());
@@ -266,7 +365,17 @@ public slots:
 
 signals:
     void libraryChanged();
+    void projectDuplicateChanged();
     void projectRemovalPreviewChanged();
+    void projectRemovalChanged();
+    void removalPreviewChanged();
+    void removalBackupChanged();
+    void projectPackagePreviewChanged();
+    void packageRestorePreviewChanged();
+    void packageRestorePreviewTaskChanged();
+    void packageRestoreChanged();
+    void packageCreateChanged();
+    void packagePreviewChanged();
     void projectChanged();
     void episodeChanged();
     void saveStatusChanged();
@@ -287,6 +396,18 @@ private:
         Failed
     };
 
+    void initializePackageRestoreJob();
+    void initializeProjectDuplicateJob();
+    void initializePackageRestorePreviewJob();
+    bool preparePackageRestorePreview(const QUrl& packageDirectory, const QUrl& destination,
+                                       QString* source, QString* targetRoot);
+    void initializePackageCreateJob();
+    void initializePackagePreviewJob();
+    void initializeRemovalBackupJob();
+    void initializeRemovalPreviewJob();
+    void initializeProjectRemovalJob(platform::TrashOperation trashOperation);
+    bool preparePackagePreview(const QUrl& parentDirectory, QString* canonicalParent);
+    bool ensureNoPackageTask();
     void setError(const QString& message);
     void setOperationMessage(const QString& message);
     void setSaveState(SaveState state);
@@ -294,8 +415,10 @@ private:
     EpisodeDraft* selectedEpisode();
     const EpisodeDraft* selectedEpisode() const;
     void markDraftChanged();
+    bool refreshQualityCheck();
     void refreshHistory();
     void refreshStoryImpacts();
+    bool canReviewSceneImpact(const QString& impactId);
     void invalidateConfirmation(EpisodeDraft* episode = nullptr);
     void invalidateBibleReferences(const QString& itemId);
     bool persistDraftImmediately(QString* errorMessage = nullptr);
@@ -306,12 +429,35 @@ private:
     const AiGenerationTaskDraft* findAiTask(const QString& taskId) const;
 
     ProjectRepository m_repository;
+    ProjectPackageJob* m_projectDuplicateJob = nullptr;
     QVariantList m_projects;
     QVariantMap m_projectRemovalPreview;
+    ProjectPackageJob* m_projectRemovalJob = nullptr;
+    ProjectPackageJob* m_removalPreviewJob = nullptr;
+    QVariantMap m_removalPreviewContext;
+    QString m_removalPreviewError;
+    ProjectPackageJob* m_removalBackupJob = nullptr;
+    QVariantMap m_removalBackupContext;
+    QString m_removalLibraryRoot;
+    bool m_removalBackupNeedsReview = false;
+    QVariantMap m_projectPackagePreview;
+    QVariantMap m_packageRestorePreview;
+    ProjectPackageJob* m_packageRestorePreviewJob = nullptr;
+    QVariantMap m_packageRestorePreviewContext;
+    QString m_packageRestorePreviewError;
+    ProjectPackageJob* m_packageRestoreJob = nullptr;
+    ProjectPackageJob* m_packageCreateJob = nullptr;
+    ProjectPackageJob* m_packagePreviewJob = nullptr;
+    QVariantMap m_packagePreviewContext;
+    QVariantMap m_packagePreviewOptions;
+    QString m_packagePreviewError;
+    bool m_packageCreateInvalidated = false;
+    QVariantMap m_projectPackageOptions;
     QStringList m_libraryIssues;
     QString m_errorMessage;
     QString m_operationMessage;
     ProjectDraft m_draft;
+    quint64 m_structureRevision = 0;
     QString m_selectedEpisodeId;
     QVariantList m_projectHistory;
     QVariantList m_episodeHistory;

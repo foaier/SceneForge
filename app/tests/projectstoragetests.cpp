@@ -31,15 +31,18 @@ void require(bool condition, const QString& message)
 void dropSchemaElevenTables(QSqlQuery& query)
 {
     for (const QString& statement : {
+             QStringLiteral("DROP TABLE scene_bible_items"),
              QStringLiteral("DROP TABLE visual_reference_bible_items"),
              QStringLiteral("DROP TABLE visual_reference_shots"),
              QStringLiteral("DROP TABLE visual_references"),
              QStringLiteral("DROP TABLE shot_bible_items"),
              QStringLiteral("DROP TABLE shot_script_blocks"),
              QStringLiteral("DROP TABLE shots"),
-             QStringLiteral("DROP TABLE ai_generation_tasks")}) {
+             QStringLiteral("DROP TABLE ai_generation_tasks"),
+             QStringLiteral("DROP TABLE document_imports")}) {
         require(query.exec(statement), query.lastError().text());
     }
+    require(query.exec(QStringLiteral("ALTER TABLE scenes DROP COLUMN breakdown_json")), query.lastError().text());
 }
 
 bool bibleItemIsReferenced(const QVariantList& bibleItems, const QString& itemId)
@@ -376,7 +379,7 @@ void verifySchemaMigration()
         QStringLiteral("backups/migrations"));
     const QFileInfoList backups = QDir(migrationBackupDirectory).entryInfoList(
         QStringList{QStringLiteral("*.sqlite")}, QDir::Files);
-    require(backups.size() == 12, QStringLiteral("逐版本迁移前没有分别生成可校验备份。"));
+    require(backups.size() == 18, QStringLiteral("逐版本迁移前没有分别生成可校验备份。"));
     repository.closeProject();
 }
 
@@ -412,7 +415,7 @@ void verifySchemaTwoMigration()
         QStringLiteral("backups/migrations"));
     const QFileInfoList backups = QDir(migrationBackupDirectory).entryInfoList(
         QStringList{QStringLiteral("*.sqlite")}, QDir::Files);
-    require(backups.size() == 11,
+    require(backups.size() == 17,
             QStringLiteral("schema v2 的逐版本迁移没有分别生成备份。"));
 
     const QString connectionName = QStringLiteral("schema-version-check-")
@@ -424,8 +427,8 @@ void verifySchemaTwoMigration()
         require(database.open(), database.lastError().text());
         QSqlQuery query(database);
         require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next()
-                && query.value(0).toInt() == 13,
-                QStringLiteral("schema v2 作品未升级到当前 schema v13。"));
+                && query.value(0).toInt() == 19,
+                QStringLiteral("schema v2 作品未升级到当前 schema v19。"));
         require(query.exec(QStringLiteral(
                     "SELECT count(*) FROM sqlite_master WHERE type='table' "
                     "AND name='script_draft'"))
@@ -509,8 +512,8 @@ void verifySchemaThreeMigration()
         require(database.open(), database.lastError().text());
         QSqlQuery query(database);
         require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next()
-                && query.value(0).toInt() == 13,
-                QStringLiteral("schema v3 作品没有升级到 schema v13。"));
+                && query.value(0).toInt() == 19,
+                QStringLiteral("schema v3 作品没有升级到 schema v19。"));
         database.close();
     }
     QSqlDatabase::removeDatabase(schemaCheckConnection);
@@ -519,7 +522,7 @@ void verifySchemaThreeMigration()
             QStringLiteral("backups/migrations")))
                                       .entryInfoList(QStringList{QStringLiteral("*.sqlite")},
                                                      QDir::Files);
-    require(backups.size() == 10,
+    require(backups.size() == 16,
             QStringLiteral("schema v3 迁移前没有生成可校验备份。"));
 }
 
@@ -653,7 +656,7 @@ void verifySchemaFourBibleMigration()
                 && draft.episodes.first().scenes.first().conflictOrTurn.isEmpty()
                 && draft.episodes.first().scenes.first().targetDurationSeconds == 0,
             QStringLiteral("schema v4 迁移丢失了既有设定、状态或剧集引用。"));
-    require(migrated.loadQualityFindingStatuses(&error).isEmpty() && error.isEmpty(),
+    require(migrated.loadQualityFindingReviews(&error).isEmpty() && error.isEmpty(),
             QStringLiteral("旧作品迁移后没有创建可用的质量提示处理状态表。"));
     require(migrated.loadHistory(QStringLiteral("bible_item"), character.id, &error).size() == 1,
             QStringLiteral("schema v4 迁移没有为既有创作圣经条目建立历史基线。"));
@@ -672,8 +675,8 @@ void verifySchemaFourBibleMigration()
         require(database.open(), database.lastError().text());
         QSqlQuery query(database);
         require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next()
-                    && query.value(0).toInt() == 13,
-                QStringLiteral("schema v4 迁移没有继续完成 v5 到 v13。"));
+                    && query.value(0).toInt() == 19,
+                QStringLiteral("schema v4 迁移没有继续完成 v5 到 v19。"));
         database.close();
     }
     QSqlDatabase::removeDatabase(schemaCheckConnection);
@@ -681,7 +684,7 @@ void verifySchemaFourBibleMigration()
                                            QStringLiteral("backups/migrations")))
                                       .entryInfoList(QStringList{QStringLiteral("*.sqlite")},
                                                      QDir::Files);
-    require(backups.size() == 9, QStringLiteral("schema v4 迁移前没有生成数据库备份。"));
+    require(backups.size() == 15, QStringLiteral("schema v4 迁移前没有生成数据库备份。"));
 }
 
 void verifyStructuredStoryAndScriptWorkflow()
@@ -1659,6 +1662,108 @@ void verifyStoryImpactWorkflow()
     }
     require(restoredIntentionalReview,
             QStringLiteral("有意例外及其理由没有在重开后保留。"));
+
+    const QString descriptionOnlyName = QStringLiteral("许宁");
+    const QString oldDescription = QStringLiteral("拒绝搭乘电梯");
+    require(controller.createBibleItem(QStringLiteral("character"), descriptionOnlyName,
+                                       oldDescription),
+            controller.errorMessage());
+    const QString descriptionOnlyItemId = bibleItemIdByName(controller.bibleItems(),
+                                                             descriptionOnlyName);
+    require(controller.createScriptBlock(QStringLiteral("action"), sceneId),
+            controller.errorMessage());
+    const QString descriptionOnlyBlockId = controller.scriptBlocks().last().toMap()
+                                               .value(QStringLiteral("id")).toString();
+    require(controller.updateScriptBlock(descriptionOnlyBlockId, QStringLiteral("action"),
+                                         QStringLiteral("她始终选择步行登上顶层，拒绝搭乘电梯。")),
+            controller.errorMessage());
+    QEventLoop descriptionBaselineWait;
+    QTimer::singleShot(1100, &descriptionBaselineWait, &QEventLoop::quit);
+    descriptionBaselineWait.exec();
+    require(controller.saveStatus() == QStringLiteral("saved"),
+            QStringLiteral("描述影响测试的基线内容没有保存。"));
+
+    require(controller.updateBibleItem(descriptionOnlyItemId, descriptionOnlyName,
+                                       QStringLiteral("习惯乘坐电梯直达顶层")),
+            controller.errorMessage());
+    QEventLoop descriptionImpactWait;
+    QTimer::singleShot(1100, &descriptionImpactWait, &QEventLoop::quit);
+    descriptionImpactWait.exec();
+    require(controller.saveStatus() == QStringLiteral("saved"),
+            QStringLiteral("描述变更影响记录没有保存：") + controller.errorMessage());
+    bool oldDescriptionLocated = false;
+    for (const QVariant& value : controller.storyImpacts()) {
+        const QVariantMap impact = value.toMap();
+        if (impact.value(QStringLiteral("sourceItemId")).toString()
+                == descriptionOnlyItemId
+            && impact.value(QStringLiteral("targetType")).toString()
+                   == QStringLiteral("script_block")
+            && impact.value(QStringLiteral("scriptBlockId")).toString()
+                   == descriptionOnlyBlockId
+            && impact.value(QStringLiteral("changeSummary")).toString().contains(
+                   QStringLiteral("变更前的设定字段值仍出现在剧本中"))) {
+            oldDescriptionLocated = true;
+        }
+    }
+    require(oldDescriptionLocated,
+            QStringLiteral("剧本只引用旧创作圣经描述时，未明确提示该描述可能与新设定不一致。"));
+
+    const QString deletedCharacterName = QStringLiteral("沈砚");
+    const QString deletedDescription = QStringLiteral("不相信任何陌生人");
+    const QString deletedGoal = QStringLiteral("拒绝透露真实姓名");
+    require(controller.createBibleItem(QStringLiteral("character"), deletedCharacterName,
+                                       deletedDescription),
+            controller.errorMessage());
+    const QString deletedCharacterId = bibleItemIdByName(controller.bibleItems(),
+                                                          deletedCharacterName);
+    require(controller.updateBibleItemDetail(deletedCharacterId, QStringLiteral("goal"),
+                                             deletedGoal),
+            controller.errorMessage());
+    require(controller.createScriptBlock(QStringLiteral("action"), sceneId),
+            controller.errorMessage());
+    const QString deletedDescriptionBlockId = controller.scriptBlocks().last().toMap()
+                                                  .value(QStringLiteral("id")).toString();
+    require(controller.updateScriptBlock(deletedDescriptionBlockId, QStringLiteral("action"),
+                                         QStringLiteral("他不相信任何陌生人。")),
+            controller.errorMessage());
+    require(controller.createScriptBlock(QStringLiteral("action"), sceneId),
+            controller.errorMessage());
+    const QString deletedGoalBlockId = controller.scriptBlocks().last().toMap()
+                                           .value(QStringLiteral("id")).toString();
+    require(controller.updateScriptBlock(deletedGoalBlockId, QStringLiteral("action"),
+                                         QStringLiteral("她拒绝透露真实姓名。")),
+            controller.errorMessage());
+    QEventLoop deletionBaselineWait;
+    QTimer::singleShot(1100, &deletionBaselineWait, &QEventLoop::quit);
+    deletionBaselineWait.exec();
+    require(controller.saveStatus() == QStringLiteral("saved"),
+            QStringLiteral("删除设定影响测试的基线内容没有保存。"));
+
+    require(controller.removeBibleItem(deletedCharacterId), controller.errorMessage());
+    QEventLoop deletionImpactWait;
+    QTimer::singleShot(1100, &deletionImpactWait, &QEventLoop::quit);
+    deletionImpactWait.exec();
+    require(controller.saveStatus() == QStringLiteral("saved"),
+            QStringLiteral("删除设定影响记录没有保存：") + controller.errorMessage());
+    bool deletedDescriptionLocated = false;
+    bool deletedGoalLocated = false;
+    for (const QVariant& value : controller.storyImpacts()) {
+        const QVariantMap impact = value.toMap();
+        if (impact.value(QStringLiteral("sourceItemId")).toString() != deletedCharacterId
+            || impact.value(QStringLiteral("targetType")).toString()
+                   != QStringLiteral("script_block")) {
+            continue;
+        }
+        deletedDescriptionLocated = deletedDescriptionLocated
+            || impact.value(QStringLiteral("scriptBlockId")).toString()
+                   == deletedDescriptionBlockId;
+        deletedGoalLocated = deletedGoalLocated
+            || impact.value(QStringLiteral("scriptBlockId")).toString()
+                   == deletedGoalBlockId;
+    }
+    require(deletedDescriptionLocated && deletedGoalLocated,
+            QStringLiteral("删除设定时未按旧描述和结构化字段值定位仍引用它们的剧本段落。"));
+
     require(controller.closeProject(), controller.errorMessage());
 
     QSettings settings;
@@ -1756,6 +1861,41 @@ void verifyShotAndVisualReferenceWorkflow()
     require(scriptShotImpact && scriptReferenceImpact,
             QStringLiteral("剧本段落变化未定位关联镜头和文字参考。"));
 
+    require(controller.createScriptBlock(QStringLiteral("dialogue"), sceneId),
+            controller.errorMessage());
+    QEventLoop scriptOrderBaselineWait;
+    QTimer::singleShot(1100, &scriptOrderBaselineWait, &QEventLoop::quit);
+    scriptOrderBaselineWait.exec();
+    require(controller.saveStatus() == QStringLiteral("saved"),
+            QStringLiteral("段落顺序影响测试的基线内容没有保存：")
+                + controller.saveStatus() + QStringLiteral("；") + controller.errorMessage());
+    require(controller.moveScriptBlock(blockId, 1), controller.errorMessage());
+    QEventLoop scriptOrderImpactWait;
+    QTimer::singleShot(1100, &scriptOrderImpactWait, &QEventLoop::quit);
+    scriptOrderImpactWait.exec();
+    require(controller.saveStatus() == QStringLiteral("saved"),
+            QStringLiteral("段落顺序变化影响记录没有保存：") + controller.errorMessage());
+    bool scriptOrderShotImpact = false;
+    bool scriptOrderReferenceImpact = false;
+    for (const QVariant& value : controller.storyImpacts()) {
+        const QVariantMap impact = value.toMap();
+        if (impact.value(QStringLiteral("sourceItemId")).toString() != blockId
+            || !impact.value(QStringLiteral("changeSummary")).toString().contains(
+                   QStringLiteral("顺序已变化"))) {
+            continue;
+        }
+        scriptOrderShotImpact = scriptOrderShotImpact
+            || (impact.value(QStringLiteral("targetType")).toString() == QStringLiteral("shot")
+                && impact.value(QStringLiteral("shotId")).toString() == shotId);
+        scriptOrderReferenceImpact = scriptOrderReferenceImpact
+            || (impact.value(QStringLiteral("targetType")).toString()
+                    == QStringLiteral("visual_reference")
+                && impact.value(QStringLiteral("visualReferenceId")).toString()
+                       == referenceId);
+    }
+    require(scriptOrderShotImpact && scriptOrderReferenceImpact,
+            QStringLiteral("剧本段落顺序变化未标记关联镜头和视觉参考待复核。"));
+
     require(controller.updateBibleItemDetail(itemId, QStringLiteral("appearance"),
                                              QStringLiteral("红色风衣")),
             controller.errorMessage());
@@ -1823,8 +1963,8 @@ void verifySchemaEightToNineMigration()
         require(database.open(), QStringLiteral("无法校验迁移后的作品数据库。"));
         QSqlQuery query(database);
         require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next()
-                    && query.value(0).toInt() == 13,
-                QStringLiteral("schema v8 作品没有迁移到 schema v13。"));
+                    && query.value(0).toInt() == 19,
+                QStringLiteral("schema v8 作品没有迁移到 schema v19。"));
         database.close();
     }
     QSqlDatabase::removeDatabase(checkConnection);
@@ -2238,6 +2378,9 @@ void verifySchemaNineToElevenMigration()
                         "'2026-11-27T12:00:00.000Z', "
                         "'2026-11-27T12:00:00.000Z')"))
                     && query.exec(QStringLiteral("DROP TABLE ai_generation_tasks"))
+                    && query.exec(QStringLiteral("DROP TABLE document_imports"))
+                    && query.exec(QStringLiteral("DROP TABLE scene_bible_items"))
+                    && query.exec(QStringLiteral("ALTER TABLE scenes DROP COLUMN breakdown_json"))
                     && query.exec(QStringLiteral("ALTER TABLE project_info DROP COLUMN archived"))
                     && query.exec(QStringLiteral("PRAGMA user_version=9")),
                 QStringLiteral("无法准备 schema v9 作品样例：") + query.lastError().text());
@@ -2272,8 +2415,8 @@ void verifySchemaNineToElevenMigration()
         require(database.open(), database.lastError().text());
         QSqlQuery query(database);
         require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next()
-                    && query.value(0).toInt() == 13,
-                QStringLiteral("schema v9 作品没有迁移到 schema v13。"));
+                    && query.value(0).toInt() == 19,
+                QStringLiteral("schema v9 作品没有迁移到 schema v19。"));
         require(query.exec(QStringLiteral(
                     "SELECT count(*) FROM sqlite_master WHERE type='table' "
                     "AND name IN ('shots', 'visual_references', 'shot_script_blocks', "
@@ -2296,10 +2439,16 @@ void verifySchemaNineToElevenMigration()
                                       .entryInfoList({QStringLiteral("before-schema-10-*.sqlite"),
                                                       QStringLiteral("before-schema-11-*.sqlite"),
                                                       QStringLiteral("before-schema-12-*.sqlite"),
-                                                      QStringLiteral("before-schema-13-*.sqlite")},
+                                                      QStringLiteral("before-schema-13-*.sqlite"),
+                                                      QStringLiteral("before-schema-14-*.sqlite"),
+                                                      QStringLiteral("before-schema-15-*.sqlite"),
+                                                      QStringLiteral("before-schema-16-*.sqlite"),
+                                                      QStringLiteral("before-schema-17-*.sqlite"),
+                                                      QStringLiteral("before-schema-18-*.sqlite"),
+                                                      QStringLiteral("before-schema-19-*.sqlite")},
                                                      QDir::Files);
-    require(backups.size() == 4,
-            QStringLiteral("schema v9→v13 逐版本迁移没有分别生成迁移前备份。"));
+    require(backups.size() == 10,
+            QStringLiteral("schema v9→v19 逐版本迁移没有分别生成迁移前备份。"));
 }
 
 void verifyTemplateWorkflow()

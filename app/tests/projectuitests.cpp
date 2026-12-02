@@ -1,9 +1,19 @@
 #include "../src/project/projectcontroller.h"
+#include "../src/documents/documentimportcontroller.h"
+#include "../src/documents/documentexportcontroller.h"
 #include "../src/ai/aisettingscontroller.h"
 #include "../src/ai/aigenerationcontroller.h"
 #include "../src/platform/windowscredentialstore.h"
+#include "projectremovaltestbackend.h"
+#include "nativefiledialogdriver.h"
+#include "nativeaccessibilityprobe.h"
 
 #include <QCoreApplication>
+#include <QAccessible>
+#include <QDir>
+#include <QFileInfo>
+#include <QFontDatabase>
+#include <QImage>
 #include <QNetworkProxy>
 #include <QQmlEngine>
 #include <QQmlContext>
@@ -17,6 +27,19 @@ class ProjectUiTestSetup final : public QObject {
     Q_OBJECT
 
 public:
+    Q_INVOKABLE QVariantMap accessibleState(QObject* object) const
+    {
+        // 查询 Qt 向辅助技术暴露的真实接口，不能以 QML 属性存在替代接口可读取。
+        const auto* accessible = QAccessible::queryAccessibleInterface(object);
+        if (accessible == nullptr || !accessible->isValid()) return {};
+        const auto state = accessible->state();
+        return {{"name", accessible->text(QAccessible::Name)},
+            {"description", accessible->text(QAccessible::Description)},
+            {"role", static_cast<int>(accessible->role())}, {"disabled", bool(state.disabled)},
+            {"focusable", bool(state.focusable)}, {"focused", bool(state.focused)},
+            {"checkable", bool(state.checkable)}, {"checked", bool(state.checked)}, {"readOnly", bool(state.readOnly)}};
+    }
+
     Q_INVOKABLE void applicationAvailable()
     {
         QNetworkProxy::setApplicationProxy(QNetworkProxy(
@@ -26,13 +49,33 @@ public:
         QCoreApplication::setOrganizationName(QStringLiteral("SceneForgeTests"));
         QCoreApplication::setApplicationName(QStringLiteral("ProjectUiTests"));
         QQuickStyle::setStyle(QStringLiteral("Basic"));
+#ifdef Q_OS_WIN
+        // offscreen 平台不会自动扫描 Windows 字体，使用本机字体验证中文界面。
+        const auto chineseFont = QDir(qEnvironmentVariable("WINDIR")).filePath(QStringLiteral("Fonts/msyh.ttc"));
+        if (QFileInfo::exists(chineseFont)) QFontDatabase::addApplicationFont(chineseFont);
+#endif
 
         m_libraryDirectory = std::make_unique<QTemporaryDir>();
         if (!m_libraryDirectory->isValid()) {
             qFatal("无法创建界面测试资料库目录。");
         }
+        QImage visualFixture(120, 70, QImage::Format_RGB32);
+        visualFixture.fill(QColor("#C49A57"));
+        if (!visualFixture.save(m_libraryDirectory->filePath("visual-fixture.png"))) qFatal("无法创建图片测试样例。");
 
         m_controller = std::make_unique<sceneforge::project::ProjectController>();
+        m_removalBackend = std::make_unique<ProjectRemovalTestBackend>(m_libraryDirectory->filePath(QStringLiteral("simulated-trash")));
+        m_removalController = std::make_unique<sceneforge::project::ProjectController>(nullptr,
+            [this](const QString& path, QString* error) { return m_removalBackend->move(path, error); });
+        m_documentImportController = std::make_unique<sceneforge::documents::DocumentImportController>(m_controller.get());
+        m_documentExportController = std::make_unique<sceneforge::documents::DocumentExportController>(m_controller.get());
+        auto slowExportWorker = QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("DocumentExportTests"));
+#ifdef Q_OS_WIN
+        slowExportWorker += QStringLiteral(".exe");
+#endif
+        // 复用导出测试的受控慢进程，验证界面取消真实执行中的任务。
+        m_slowDocumentExportController = std::make_unique<sceneforge::documents::DocumentExportController>(
+            m_controller.get(), nullptr, slowExportWorker);
         m_credentialStore = std::make_unique<sceneforge::platform::WindowsCredentialStore>();
         m_aiSettingsController = std::make_unique<sceneforge::ai::AiSettingsController>(
             m_credentialStore.get());
@@ -47,7 +90,23 @@ public:
 
     Q_INVOKABLE void qmlEngineAvailable(QQmlEngine* engine)
     {
+        engine->rootContext()->setContextProperty("accessibilityTestProbe", this);
+        engine->rootContext()->setContextProperty("nativeFileDialogDriver", &m_nativeFileDialogDriver);
+        engine->rootContext()->setContextProperty("nativeAccessibilityProbe", &m_nativeAccessibilityProbe);
         engine->rootContext()->setContextProperty("projectController", m_controller.get());
+        engine->rootContext()->setContextProperty("removalTestController", m_removalController.get());
+        engine->rootContext()->setContextProperty("removalTestBackend", m_removalBackend.get());
+        engine->rootContext()->setContextProperty("documentImportController", m_documentImportController.get());
+        engine->rootContext()->setContextProperty("documentExportController", m_documentExportController.get());
+        engine->rootContext()->setContextProperty("slowDocumentExportController", m_slowDocumentExportController.get());
+        engine->rootContext()->setContextProperty("documentExportDirectory", m_libraryDirectory->path());
+        engine->rootContext()->setContextProperty("visualImageFixture", QUrl::fromLocalFile(m_libraryDirectory->filePath("visual-fixture.png")));
+        engine->rootContext()->setContextProperty("documentImportFixture", QUrl::fromLocalFile(
+            QString::fromUtf8(QUICK_TEST_SOURCE_DIR) + QStringLiteral("/../../prototypes/document-format-probe/fixtures/docx/representative.docx")));
+        engine->rootContext()->setContextProperty("fountainImportFixture", QUrl::fromLocalFile(
+            QString::fromUtf8(QUICK_TEST_SOURCE_DIR) + QStringLiteral("/../../prototypes/document-format-probe/fixtures/fountain/representative.fountain")));
+        engine->rootContext()->setContextProperty("documentImportScreenshotPath",
+            QCoreApplication::applicationDirPath() + QStringLiteral("/import-review.png"));
         engine->rootContext()->setContextProperty("aiSettingsController",
                                                   m_aiSettingsController.get());
         engine->rootContext()->setContextProperty("aiGenerationController",
@@ -55,8 +114,15 @@ public:
     }
 
 private:
+    NativeFileDialogDriver m_nativeFileDialogDriver;
+    NativeAccessibilityProbe m_nativeAccessibilityProbe;
     std::unique_ptr<QTemporaryDir> m_libraryDirectory;
     std::unique_ptr<sceneforge::project::ProjectController> m_controller;
+    std::unique_ptr<ProjectRemovalTestBackend> m_removalBackend;
+    std::unique_ptr<sceneforge::project::ProjectController> m_removalController;
+    std::unique_ptr<sceneforge::documents::DocumentImportController> m_documentImportController;
+    std::unique_ptr<sceneforge::documents::DocumentExportController> m_documentExportController;
+    std::unique_ptr<sceneforge::documents::DocumentExportController> m_slowDocumentExportController;
     std::unique_ptr<sceneforge::platform::WindowsCredentialStore> m_credentialStore;
     std::unique_ptr<sceneforge::ai::AiSettingsController> m_aiSettingsController;
     std::unique_ptr<sceneforge::ai::AiGenerationController> m_aiGenerationController;

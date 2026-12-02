@@ -1,5 +1,9 @@
 #pragma once
 
+#include "../documents/documentimport.h"
+#include "shotdesign.h"
+#include "scenebreakdown.h"
+
 #include <QString>
 #include <QList>
 #include <QStringList>
@@ -33,6 +37,8 @@ struct SceneDraft {
     QString goal = QStringLiteral("");
     QString conflictOrTurn = QStringLiteral("");
     int targetDurationSeconds = 0;
+    SceneBreakdown breakdown;
+    QStringList bibleItemIds;
     QString contentStatus = QStringLiteral("draft");
 };
 
@@ -40,7 +46,7 @@ struct ScriptBlockDraft {
     QString id;
     QString sceneId;
     QString blockType = QStringLiteral("unstructured_text");
-    QString text;
+    QString text = QStringLiteral("");
     QString contentStatus = QStringLiteral("draft");
     int sortOrder = 0;
 };
@@ -51,21 +57,23 @@ struct ShotDraft {
     QString sceneId;
     int sortOrder = 0;
     QString title = QStringLiteral("新建镜头");
-    QString description;
+    QString description = QStringLiteral("");
+    ShotDesign design;
     QString contentStatus = QStringLiteral("draft");
     QStringList scriptBlockIds;
     QStringList bibleItemIds;
 };
 
-// 文字视觉参考条目；当前不表示已导入或生成图片文件。
+// 视觉参考及实际图片候选；来源、授权和选择状态与关联关系一起保存。
 struct VisualReferenceDraft {
     QString id;
     QString title = QStringLiteral("新建视觉参考");
-    QString description;
+    QString description = QStringLiteral("");
     QString usage = QStringLiteral("composition");
     QString sceneId;
     QStringList shotIds;
     QStringList bibleItemIds;
+    QVariantList assets;
 };
 
 struct ScriptVersionDraft {
@@ -159,6 +167,7 @@ struct ProjectDraft {
     QList<BibleItemDraft> bibleItems;
     QList<EpisodeDraft> episodes;
     QList<AiGenerationTaskDraft> aiGenerationTasks;
+    QList<documents::ImportRecord> documentImports;
 };
 
 } // 命名空间 sceneforge::project

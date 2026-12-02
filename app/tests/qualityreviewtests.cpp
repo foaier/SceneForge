@@ -1,0 +1,249 @@
+#include "../src/project/projectcontroller.h"
+#include "../src/project/projectlifecycleservice.h"
+#include "../src/project/projectpackageservice.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QEventLoop>
+#include <QFile>
+#include <QSqlError>
+#include <QSqlQuery>
+#include <QTemporaryDir>
+#include <QTimer>
+#include <QUuid>
+#include <functional>
+#include <iostream>
+#include <source_location>
+#include <stdexcept>
+
+using namespace sceneforge::project;
+namespace {
+void require(bool value, const QString& message,
+             const std::source_location location = std::source_location::current())
+{
+    if (!value) throw std::runtime_error(QStringLiteral("测试行 %1：%2").arg(location.line()).arg(message).toStdString());
+}
+void save(ProjectController& controller)
+{
+    controller.retrySave();
+    QElapsedTimer timer;
+    timer.start();
+    while (controller.saveStatus() != QStringLiteral("saved") && timer.elapsed() < 5000) {
+        QEventLoop loop;
+        QTimer::singleShot(5, &loop, &QEventLoop::quit);
+        loop.exec();
+    }
+    require(controller.saveStatus() == QStringLiteral("saved"), controller.errorMessage());
+}
+QVariantMap finding(const ProjectController& controller, const QString& code = QStringLiteral("shot_action_missing"))
+{
+    for (const auto& value : controller.qualityReport().value("findings").toList()) {
+        if (value.toMap().value("code") == code) return value.toMap();
+    }
+    return {};
+}
+void withDatabase(const QString& file, const std::function<void(QSqlDatabase&)>& work, bool readOnly = false)
+{
+    const auto name = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    {
+        auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+        db.setDatabaseName(file);
+        if (readOnly) db.setConnectOptions(QStringLiteral("QSQLITE_OPEN_READONLY"));
+        require(db.open(), db.lastError().text());
+        work(db);
+        db.close();
+    }
+    QSqlDatabase::removeDatabase(name);
+}
+void sql(QSqlDatabase& db, const QString& command,
+         const std::source_location location = std::source_location::current())
+{
+    QSqlQuery query(db);
+    const bool success = query.exec(command);
+    require(success, query.lastError().text(), location);
+}
+QByteArray bytes(const QString& file)
+{
+    QFile source(file);
+    require(source.open(QIODevice::ReadOnly), source.errorString());
+    return source.readAll();
+}
+void verifyWorkflowAndPackages()
+{
+    QTemporaryDir directory;
+    ProjectController controller;
+    require(controller.setLibraryRoot(directory.path()) && controller.createProject(QStringLiteral("有意变化"), {})
+        && controller.createScene(), controller.errorMessage());
+    const auto sceneId = controller.scenes().first().toMap().value("id").toString();
+    require(controller.createShot(sceneId), controller.errorMessage());
+    const auto shotId = controller.shots().first().toMap().value("id").toString();
+    const auto projectId = controller.currentProjectId();
+    const auto projectPath = controller.currentProjectPath();
+    const auto dbPath = QDir(projectPath).filePath(QStringLiteral("project.sqlite"));
+    const auto beforeShots = controller.shots();
+    const auto beforeBlocks = controller.scriptBlocks();
+    require(controller.runStoryboardCheck(projectId, "shot", shotId), controller.errorMessage());
+    const auto baseline = finding(controller);
+    const auto id = baseline.value("id").toString();
+    require(!id.isEmpty(), QStringLiteral("缺少可复核提示"));
+    require(!controller.setQualityFindingIntentional(projectId, baseline, QStringLiteral(" \n\t　 "))
+        && !controller.setQualityFindingStatus(id, "intentional") && finding(controller).value("status").toString().isEmpty(),
+        QStringLiteral("没有理由仍记录了有意变化"));
+    const auto reason = QStringLiteral("有意保持静止，等待钟声。\n角色说：It's quiet. <不是标记>");
+    require(controller.setQualityFindingIntentional(projectId, baseline, QStringLiteral("  ") + reason + QStringLiteral(" \n")), controller.errorMessage());
+    require(finding(controller).value("status") == "intentional" && finding(controller).value("reviewReason") == reason
+        && controller.qualityReport().value("scope").toMap().value("targetId") == shotId
+        && controller.shots() == beforeShots && controller.scriptBlocks() == beforeBlocks, QStringLiteral("复核改动内容、范围或丢失理由"));
+    require(!controller.setQualityFindingIntentional(projectId, baseline, QStringLiteral("旧窗口的迟到理由")), QStringLiteral("旧复核快照覆盖新记录"));
+    auto current = finding(controller);
+    require(controller.setQualityFindingIntentional(projectId, current, reason + QStringLiteral("补充说明")), controller.errorMessage());
+    require(controller.setQualityFindingStatus(id, "ignored") && finding(controller).value("reviewReason").toString().isEmpty(), QStringLiteral("切换忽略仍沿用有意理由"));
+    require(controller.setQualityFindingStatus(id, "open") && finding(controller).value("status").toString().isEmpty(), QStringLiteral("无法撤销复核"));
+    require(controller.setQualityFindingIntentional(projectId, finding(controller), reason), controller.errorMessage());
+    save(controller);
+    require(controller.closeProject() && controller.openProject(projectPath), controller.errorMessage());
+    controller.runQualityCheck();
+    require(finding(controller).value("status") == "intentional" && finding(controller).value("reviewReason") == reason,
+        QStringLiteral("重开或切换范围丢失理由"));
+    require(!controller.setQualityFindingIntentional(projectId, finding(controller, "scene_goal_missing"), reason),
+        QStringLiteral("分镜入口接受了不支持的剧本提示"));
+    current = finding(controller);
+    require(!controller.setQualityFindingIntentional(QStringLiteral("other-project"), current, reason), QStringLiteral("接受过期作品"));
+    withDatabase(dbPath, [](QSqlDatabase& db) {
+        sql(db, QStringLiteral("CREATE TRIGGER reject_quality_review BEFORE INSERT ON quality_finding_reviews "
+                               "BEGIN SELECT RAISE(ABORT,'controlled write failure'); END"));
+    });
+    require(!controller.setQualityFindingIntentional(projectId, current, QStringLiteral("写入失败的新理由"))
+        && finding(controller) == current, QStringLiteral("写入失败仍报告成功或改动原复核"));
+    withDatabase(dbPath, [](QSqlDatabase& db) { sql(db, QStringLiteral("DROP TRIGGER reject_quality_review")); });
+    require(controller.updateShot(shotId, QStringLiteral("镜头 1"), QStringLiteral("画面依据已经修改"))
+        && !controller.setQualityFindingIntentional(projectId, current, reason), QStringLiteral("依据变化后仍接受旧确认"));
+    require(controller.runStoryboardCheck(projectId, "shot", shotId), controller.errorMessage());
+    require(finding(controller).value("status").toString().isEmpty()
+        && finding(controller).value("reviewReason").toString().isEmpty(), QStringLiteral("新依据沿用旧有意变化"));
+    require(controller.setQualityFindingIntentional(projectId, finding(controller), reason), controller.errorMessage());
+    const auto currentId = finding(controller).value("id").toString();
+    save(controller);
+    require(controller.closeProject(), controller.errorMessage());
+
+    QString error;
+    ProjectRepository repository;
+    ProjectInfo source;
+    require(repository.setLibraryRoot(directory.path(), &error)
+        && repository.openProject(projectPath, &source, &error), error);
+    const auto sourceReviews = repository.loadQualityFindingReviews(&error);
+    require(error.isEmpty() && sourceReviews.value(currentId).toMap().value("reviewReason") == reason, error);
+    repository.closeProject();
+    for (bool allContents : {true, false}) {
+        ProjectPackageContents contents;
+        contents.storyboard = allContents;
+        const auto package = directory.filePath(allContents ? QStringLiteral("all.sfpackage") : QStringLiteral("partial.sfpackage"));
+        ProjectInfo restored;
+        require(ProjectPackageService::createPackage(source, package, contents, &error)
+            && ProjectPackageService::restorePackage(package, directory.path(), &restored, &error)
+            && repository.openProject(restored.path, nullptr, &error), error);
+        const auto reviews = repository.loadQualityFindingReviews(&error);
+        require(error.isEmpty() && (allContents ? reviews == sourceReviews : reviews.isEmpty()), QStringLiteral("资料包理由保留或排除范围错误"));
+        repository.closeProject();
+    }
+    ProjectInfo copy;
+    require(ProjectLifecycleService::duplicateProject(directory.path(), projectPath, &copy, &error)
+        && repository.openProject(copy.path, nullptr, &error), error);
+    require(repository.loadQualityFindingReviews(&error) == sourceReviews, QStringLiteral("作品复制丢失复核理由"));
+    repository.closeProject();
+    require(controller.openProject(projectPath), controller.errorMessage());
+    require(controller.runStoryboardCheck(projectId, "shot", shotId) && controller.setQualityFindingStatus(currentId, "open"), controller.errorMessage());
+    require(finding(controller).value("reviewReason").toString().isEmpty(), QStringLiteral("撤销后仍显示理由"));
+    save(controller);
+    require(controller.closeProject() && controller.openProject(projectPath), controller.errorMessage());
+    controller.runQualityCheck();
+    require(finding(controller).value("status").toString().isEmpty(), QStringLiteral("撤销没有持久化"));
+    require(controller.closeProject(), controller.errorMessage());
+}
+void verifyMigrationAndFailure()
+{
+    QTemporaryDir directory;
+    ProjectRepository repository;
+    ProjectInfo project;
+    QString error;
+    require(repository.setLibraryRoot(directory.path(), &error)
+        && repository.createProject(QStringLiteral("旧质量复核"), {}, QStringLiteral("single_short"), &project, &error), error);
+    repository.closeProject();
+    const auto file = QDir(project.path).filePath(QStringLiteral("project.sqlite"));
+    const auto ignored = QString(64, QLatin1Char('a'));
+    const auto addressed = QString(64, QLatin1Char('b'));
+    withDatabase(file, [&](QSqlDatabase& db) {
+        sql(db, QStringLiteral("DROP TABLE quality_finding_reviews"));
+        sql(db, QStringLiteral("ALTER TABLE visual_references DROP COLUMN assets_json"));
+        sql(db, QStringLiteral("DROP TABLE scene_bible_items"));
+        sql(db, QStringLiteral("ALTER TABLE scenes DROP COLUMN breakdown_json"));
+        sql(db, QStringLiteral("CREATE TABLE quality_finding_reviews(finding_id TEXT PRIMARY KEY, "
+                               "status TEXT NOT NULL CHECK(status IN ('ignored','addressed')),updated_at TEXT NOT NULL)"));
+        sql(db, QStringLiteral("INSERT INTO quality_finding_reviews VALUES('%1','ignored','old-time-a'),('%2','addressed','old-time-b')").arg(ignored, addressed));
+        sql(db, QStringLiteral("PRAGMA user_version=15"));
+    });
+    require(repository.openProject(project.path, nullptr, &error), error);
+    const auto reviews = repository.loadQualityFindingReviews(&error);
+    require(error.isEmpty() && reviews.size() == 2 && reviews.value(ignored).toMap().value("status") == "ignored"
+        && reviews.value(addressed).toMap().value("status") == "addressed"
+        && reviews.value(ignored).toMap().value("reviewReason").toString().isEmpty(), QStringLiteral("升级丢失旧复核或伪造理由"));
+    repository.closeProject();
+    const auto backupDirectory = QDir(QDir(project.path).filePath(QStringLiteral("backups/migrations")));
+    const auto backups = backupDirectory.entryInfoList({QStringLiteral("before-schema-16-*.sqlite")}, QDir::Files);
+    require(backups.size() == 1, QStringLiteral("v16 升级没有迁移前备份"));
+    withDatabase(backups.first().absoluteFilePath(), [&](QSqlDatabase& db) {
+        QSqlQuery query(db);
+        require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next() && query.value(0).toInt() == 15, QStringLiteral("备份不是原版本"));
+        require(query.exec(QStringLiteral("SELECT updated_at FROM quality_finding_reviews WHERE finding_id='%1'").arg(ignored))
+            && query.next() && query.value(0) == QStringLiteral("old-time-a"), QStringLiteral("备份丢失原复核"));
+    }, true);
+    withDatabase(file, [](QSqlDatabase& db) {
+        QSqlQuery query(db);
+        require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next() && query.value(0).toInt() == 19, QStringLiteral("版本未升级"));
+        require(query.exec(QStringLiteral("SELECT updated_at FROM quality_finding_reviews ORDER BY finding_id"))
+            && query.next() && query.value(0) == QStringLiteral("old-time-a"), QStringLiteral("升级修改原记录时间"));
+        query.finish();
+        sql(db, QStringLiteral("CREATE TABLE quality_finding_reviews_v16(blocked TEXT)"));
+        sql(db, QStringLiteral("ALTER TABLE visual_references DROP COLUMN assets_json"));
+        sql(db, QStringLiteral("DROP TABLE scene_bible_items"));
+        sql(db, QStringLiteral("ALTER TABLE scenes DROP COLUMN breakdown_json"));
+        sql(db, QStringLiteral("PRAGMA user_version=15"));
+    });
+    const auto before = bytes(file);
+    require(!repository.openProject(project.path, nullptr, &error) && !repository.hasOpenProject()
+        && bytes(file) == before, QStringLiteral("迁移失败未回滚或修改原库"));
+    withDatabase(file, [](QSqlDatabase& db) {
+        QSqlQuery query(db);
+        require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next() && query.value(0).toInt() == 15, QStringLiteral("失败仍提升版本"));
+        query.finish();
+        sql(db, QStringLiteral("DROP TABLE quality_finding_reviews_v16"));
+    });
+    require(repository.openProject(project.path, nullptr, &error), error);
+    require(!repository.setQualityFindingStatus(ignored, "intentional", &error, QStringLiteral("\n　\t")), QStringLiteral("存储接受空理由"));
+    repository.closeProject();
+    withDatabase(file, [&](QSqlDatabase& db) {
+        sql(db, QStringLiteral("PRAGMA ignore_check_constraints=ON"));
+        sql(db, QStringLiteral("UPDATE quality_finding_reviews SET status='intentional',review_reason='　' WHERE finding_id='%1'").arg(ignored));
+    });
+    require(repository.openProject(project.path, nullptr, &error), error);
+    require(repository.loadQualityFindingReviews(&error).isEmpty() && !error.isEmpty(), QStringLiteral("损坏记录静默报告为已确认"));
+    repository.closeProject();
+}
+} // 匿名命名空间
+
+int main(int argc, char** argv)
+{
+    QCoreApplication app(argc, argv);
+    QCoreApplication::setOrganizationName(QStringLiteral("SceneForgeTests"));
+    QCoreApplication::setApplicationName(QStringLiteral("QualityReviewTests"));
+    try {
+        verifyWorkflowAndPackages();
+        verifyMigrationAndFailure();
+        std::cout << "Quality review persistence, migration and stale confirmation checks passed.\n";
+        return 0;
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}

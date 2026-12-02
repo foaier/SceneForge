@@ -1,0 +1,70 @@
+param(
+    [Parameter(Mandatory=$true)][int]$TargetProcessId,
+    [Parameter(Mandatory=$true)][string]$NamesPath
+)
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+$requestedNames = Get-Content -LiteralPath $NamesPath -Raw -Encoding UTF8 | ConvertFrom-Json
+if ($TargetProcessId -le 0 -or $requestedNames.Count -eq 0) { throw 'Invalid accessibility query.' }
+
+# 只遍历指定测试进程的窗口；不发送按键，不修改用户应用。
+$processCondition = [System.Windows.Automation.PropertyCondition]::new(
+    [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $TargetProcessId)
+$windows = [System.Windows.Automation.AutomationElement]::RootElement.FindAll(
+    [System.Windows.Automation.TreeScope]::Children, $processCondition)
+$observations = @()
+foreach ($requestedName in $requestedNames) {
+    if ($requestedName -is [string]) {
+        # 兼容仅按名称查询的旧用例。
+        $queryName = [string]$requestedName
+        $requestedRole = ''
+    } else {
+        $queryName = [string]$requestedName.name
+        $requestedRole = [string]$requestedName.role
+    }
+    if ($queryName.Length -gt 0) {
+        $nameCondition = [System.Windows.Automation.PropertyCondition]::new(
+            [System.Windows.Automation.AutomationElement]::NameProperty, $queryName)
+    } else {
+        $nameCondition = [System.Windows.Automation.Condition]::TrueCondition
+    }
+    $element = $null
+    foreach ($window in $windows) {
+        $candidates = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $nameCondition)
+        foreach ($candidate in $candidates) {
+            $roleMatches = $requestedRole.Length -eq 0 -or $candidate.Current.ControlType.ProgrammaticName -eq $requestedRole
+            $passwordMatches = $true
+            if ($requestedName -isnot [string] -and $null -ne $requestedName.PSObject.Properties['password']) {
+                $passwordMatches = $candidate.Current.IsPassword -eq [bool]$requestedName.password
+            }
+            if ($roleMatches -and $passwordMatches) {
+                $element = $candidate
+                break
+            }
+        }
+        if ($null -ne $element) { break }
+    }
+    if ($null -eq $element) {
+        throw "Accessible element not found for role: $requestedRole"
+    }
+    $current = $element.Current
+    $observation = [ordered]@{
+        name = $current.Name
+        role = $current.ControlType.ProgrammaticName
+        enabled = $current.IsEnabled
+        focusable = $current.IsKeyboardFocusable
+        focused = $current.HasKeyboardFocus
+        offscreen = $current.IsOffscreen
+        password = $current.IsPassword
+        labelledBy = if ($null -ne $current.LabeledBy) { $current.LabeledBy.Current.Name } else { '' }
+    }
+    $valuePattern = $null
+    if (-not $current.IsPassword -and $element.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$valuePattern)) {
+        $observation.readOnly = $valuePattern.Current.IsReadOnly
+        $observation.value = $valuePattern.Current.Value
+    }
+    $observations += $observation
+}
+ConvertTo-Json -InputObject $observations -Depth 5 -Compress

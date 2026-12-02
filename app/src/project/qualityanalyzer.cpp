@@ -1,6 +1,8 @@
 #include "qualityanalyzer.h"
 
-#include <QCryptographicHash>
+#include "durationtarget.h"
+#include "qualityfinding.h"
+#include "storyboardanalyzer.h"
 #include <QHash>
 #include <QRegularExpression>
 #include <QSet>
@@ -125,109 +127,13 @@ QVariantMap estimateMap(const DurationEstimate& estimate, const QString& targetT
     return result;
 }
 
-bool parseDuration(const QString& value, int* minimumSeconds, int* maximumSeconds)
+bool parseDuration(const QString& value, double* minimumSeconds, double* maximumSeconds)
 {
-    const QString text = value.trimmed();
-    if (text.isEmpty()) {
-        return false;
-    }
-
-    static const QRegularExpression chineseMinutesAndSeconds(
-        QStringLiteral("^\\s*(\\d+)\\s*(?:分钟|分)\\s*(\\d+)\\s*秒\\s*$"));
-    const auto chineseMatch = chineseMinutesAndSeconds.match(text);
-    if (chineseMatch.hasMatch()) {
-        const int seconds = chineseMatch.captured(1).toInt() * 60
-                            + chineseMatch.captured(2).toInt();
-        if (seconds > 0 && seconds <= 86400) {
-            *minimumSeconds = seconds;
-            *maximumSeconds = seconds;
-            return true;
-        }
-    }
-
-    static const QRegularExpression range(
-        QStringLiteral("^\\s*(\\d+(?:\\.\\d+)?)\\s*(?:-|–|~|至)\\s*"
-                       "(\\d+(?:\\.\\d+)?)\\s*(秒|s|分钟|分|min|m)?\\s*$"),
-        QRegularExpression::CaseInsensitiveOption);
-    const auto rangeMatch = range.match(text);
-    if (rangeMatch.hasMatch()) {
-        const double first = rangeMatch.captured(1).toDouble();
-        const double second = rangeMatch.captured(2).toDouble();
-        const QString unit = rangeMatch.captured(3).toLower();
-        const double multiplier = unit == QStringLiteral("分钟") || unit == QStringLiteral("分")
-                                  || unit == QStringLiteral("min") || unit == QStringLiteral("m")
-                                      ? 60.0 : 1.0;
-        const int a = qRound(first * multiplier);
-        const int b = qRound(second * multiplier);
-        if (a > 0 && b > 0 && a <= 86400 && b <= 86400) {
-            *minimumSeconds = qMin(a, b);
-            *maximumSeconds = qMax(a, b);
-            return true;
-        }
-    }
-
-    static const QRegularExpression minuteSecond(
-        QStringLiteral("^(\\d{1,3}):(\\d{1,2})$"));
-    const auto minuteMatch = minuteSecond.match(text);
-    if (minuteMatch.hasMatch()) {
-        const int minutePart = minuteMatch.captured(1).toInt();
-        const int secondPart = minuteMatch.captured(2).toInt();
-        const int seconds = minutePart * 60 + secondPart;
-        if (secondPart < 60 && seconds > 0 && seconds <= 86400) {
-            *minimumSeconds = seconds;
-            *maximumSeconds = seconds;
-            return true;
-        }
-    }
-
-    static const QRegularExpression numberAndUnit(
-        QStringLiteral("^\\s*(\\d+(?:\\.\\d+)?)\\s*(秒|s|分钟|分|min|m)?\\s*$"),
-        QRegularExpression::CaseInsensitiveOption);
-    const auto match = numberAndUnit.match(text);
-    if (!match.hasMatch()) {
-        return false;
-    }
-    const QString unit = match.captured(2).toLower();
-    const double multiplier = unit == QStringLiteral("分钟") || unit == QStringLiteral("分")
-                              || unit == QStringLiteral("min") || unit == QStringLiteral("m")
-                                  ? 60.0 : 1.0;
-    const int seconds = qRound(match.captured(1).toDouble() * multiplier);
-    if (seconds <= 0 || seconds > 86400) {
-        return false;
-    }
-    *minimumSeconds = seconds;
-    *maximumSeconds = seconds;
+    const auto target = parseDurationTarget(value);
+    if (!target) return false;
+    *minimumSeconds = target->minimumSeconds;
+    *maximumSeconds = target->maximumSeconds;
     return true;
-}
-
-QString findingId(const QString& code, const QString& scopeId, const QString& fingerprint)
-{
-    const QByteArray source = (code + QLatin1Char('|') + scopeId + QLatin1Char('|')
-                               + fingerprint).toUtf8();
-    return QString::fromLatin1(QCryptographicHash::hash(source, QCryptographicHash::Sha256)
-                                   .toHex());
-}
-
-QVariantMap finding(const QString& code,
-                    const QString& scopeId,
-                    const QString& location,
-                    const QString& title,
-                    const QString& reason,
-                    const QString& suggestion,
-                    const QString& fingerprint,
-                    const QVariantMap& reviewedStatuses)
-{
-    const QString id = findingId(code, scopeId, fingerprint);
-    return {
-        {QStringLiteral("id"), id},
-        {QStringLiteral("code"), code},
-        {QStringLiteral("scopeId"), scopeId},
-        {QStringLiteral("location"), location},
-        {QStringLiteral("title"), title},
-        {QStringLiteral("reason"), reason},
-        {QStringLiteral("suggestion"), suggestion},
-        {QStringLiteral("status"), reviewedStatuses.value(id).toString()}
-    };
 }
 
 QString sceneLabel(const EpisodeDraft& episode, const SceneDraft& scene)
@@ -261,12 +167,12 @@ QVariantMap QualityAnalyzer::analyze(const ProjectDraft& project,
         const QVariantMap episodeEstimateValue = estimateMap(episodeEstimate,
                                                               episode.brief.targetDuration);
 
-        int targetMinimum = 0;
-        int targetMaximum = 0;
+        double targetMinimum = 0;
+        double targetMaximum = 0;
         const bool hasEpisodeTarget = parseDuration(episode.brief.targetDuration,
                                                     &targetMinimum, &targetMaximum);
         if (!episode.brief.targetDuration.trimmed().isEmpty() && !hasEpisodeTarget) {
-            findings.append(finding(QStringLiteral("invalid_episode_duration_target"), episode.id,
+            findings.append(qualityFinding(QStringLiteral("invalid_episode_duration_target"), episode.id,
                                     episode.title, QStringLiteral("剧集目标时长格式待确认"),
                                     QStringLiteral("当前目标“%1”无法识别；支持秒、分钟、mm:ss 或数值范围。")
                                         .arg(episode.brief.targetDuration),
@@ -298,14 +204,14 @@ QVariantMap QualityAnalyzer::analyze(const ProjectDraft& project,
                                              + QLatin1Char('|') + scene.conflictOrTurn
                                              + QLatin1Char('|') + sceneText.join(QLatin1Char('\n'));
             if (scene.goal.trimmed().isEmpty()) {
-                findings.append(finding(QStringLiteral("scene_goal_missing"), scene.id,
+                findings.append(qualityFinding(QStringLiteral("scene_goal_missing"), scene.id,
                                         sceneValue.title, QStringLiteral("场次目标待补充"),
                                         QStringLiteral("当前场次没有记录人物在本场想达成什么。"),
                                         QStringLiteral("补充本场目标；如果暂不确定，可保留空白并跳过。"),
                                         sceneFingerprint, reviewedFindingStatuses));
             }
             if (scene.conflictOrTurn.trimmed().isEmpty()) {
-                findings.append(finding(QStringLiteral("scene_conflict_or_turn_missing"), scene.id,
+                findings.append(qualityFinding(QStringLiteral("scene_conflict_or_turn_missing"), scene.id,
                                         sceneValue.title, QStringLiteral("场次冲突或转折待复核"),
                                         QStringLiteral("当前场次没有记录阻碍、对抗或情势变化。"),
                                         QStringLiteral("核对本场是否需要冲突或转折；没有也可以说明原因。"),
@@ -314,7 +220,7 @@ QVariantMap QualityAnalyzer::analyze(const ProjectDraft& project,
             if (scene.targetDurationSeconds > 0 && sceneEstimate.seconds > 0.0
                 && (sceneEstimate.seconds < scene.targetDurationSeconds * 0.65
                     || sceneEstimate.seconds > scene.targetDurationSeconds * 1.35)) {
-                findings.append(finding(
+                findings.append(qualityFinding(
                     QStringLiteral("scene_duration_mismatch"), scene.id, sceneValue.title,
                     QStringLiteral("场次估算时长与目标有差异"),
                     QStringLiteral("文本估算约 %1，目标为 %2 秒；估算仅覆盖文字与粗略动作时间。")
@@ -340,7 +246,7 @@ QVariantMap QualityAnalyzer::analyze(const ProjectDraft& project,
                     likelyScenes.append(sceneEstimates[index].title);
                 }
             }
-            findings.append(finding(
+            findings.append(qualityFinding(
                 QStringLiteral("episode_duration_mismatch"), episode.id, episode.title,
                 QStringLiteral("本集目标时长与估算不一致"),
                 QStringLiteral("本集估算范围为 %1，目标为 %2；影响时长较大的场次：%3。")
@@ -370,7 +276,7 @@ QVariantMap QualityAnalyzer::analyze(const ProjectDraft& project,
             const QString motivation = item.details.value(QStringLiteral("motivation"))
                                            .toString().trimmed();
             if (goal.isEmpty() || motivation.isEmpty()) {
-                findings.append(finding(
+                findings.append(qualityFinding(
                     QStringLiteral("character_motivation_unclear"), item.id,
                     episode.title + QStringLiteral(" · ") + item.name,
                     QStringLiteral("角色目标或动机信息不完整"),
@@ -391,10 +297,10 @@ QVariantMap QualityAnalyzer::analyze(const ProjectDraft& project,
     }
 
     if (!project.brief.targetDuration.trimmed().isEmpty()) {
-        int minimum = 0;
-        int maximum = 0;
+        double minimum = 0;
+        double maximum = 0;
         if (!parseDuration(project.brief.targetDuration, &minimum, &maximum)) {
-            findings.append(finding(
+            findings.append(qualityFinding(
                 QStringLiteral("invalid_project_duration_target"), QStringLiteral("project"),
                 QStringLiteral("全剧"), QStringLiteral("全剧目标时长格式待确认"),
                 QStringLiteral("当前目标“%1”无法识别；支持秒、分钟、mm:ss 或数值范围。")
@@ -414,7 +320,7 @@ QVariantMap QualityAnalyzer::analyze(const ProjectDraft& project,
                     likelyScenes.append(allSceneEstimates[index].title);
                 }
             }
-            findings.append(finding(
+            findings.append(qualityFinding(
                 QStringLiteral("project_duration_mismatch"), QStringLiteral("project"),
                 QStringLiteral("全剧"), QStringLiteral("全剧目标时长与估算不一致"),
                 QStringLiteral("全剧估算范围为 %1，目标为 %2；影响时长较大的场次：%3。")
@@ -447,7 +353,7 @@ QVariantMap QualityAnalyzer::analyze(const ProjectDraft& project,
             const double median = nonzeroDurations[nonzeroDurations.size() / 2];
             for (const SceneEstimate& scene : sceneEstimates) {
                 if (scene.seconds > median * 2.5) {
-                    findings.append(finding(
+                    findings.append(qualityFinding(
                         QStringLiteral("scene_pacing_outlier"), scene.id, scene.title,
                         QStringLiteral("场次时长明显高于本集中位数"),
                         QStringLiteral("本场估算 %1，其他有内容场次的中位数约为 %2。")
@@ -470,7 +376,7 @@ QVariantMap QualityAnalyzer::analyze(const ProjectDraft& project,
                 if (normalized.size() >= 8 && !currentSpeaker.isEmpty()) {
                     if (seenDialogue.contains(normalized)
                         && firstSpeakerByText.value(normalized) != currentSpeaker) {
-                        findings.append(finding(
+                        findings.append(qualityFinding(
                             QStringLiteral("character_voice_duplicate_line"), episode.id,
                             episode.title + QStringLiteral(" · ")
                                 + firstSpeakerByText.value(normalized)
@@ -517,7 +423,7 @@ QVariantMap QualityAnalyzer::analyze(const ProjectDraft& project,
                                     .arg(block.sortOrder + 1)
                               : sceneLabel(episode, *scene);
                       }();
-                findings.append(finding(
+                findings.append(qualityFinding(
                     QStringLiteral("repeated_script_information"), episode.id,
                     repeatedLocations.value(normalized) + QStringLiteral(" / ")
                         + repeatedLocation,
@@ -550,7 +456,7 @@ QVariantMap QualityAnalyzer::analyze(const ProjectDraft& project,
         if (item.certaintyStatus != QStringLiteral("undecided")) {
             continue;
         }
-        findings.append(finding(
+        findings.append(qualityFinding(
             QStringLiteral("unresolved_bible_item"), item.id, item.name,
             QStringLiteral("有待决定的创作设定"),
             QStringLiteral("此设定仍标记为“待决定”，可能影响依赖它的剧情内容。"),
@@ -558,6 +464,8 @@ QVariantMap QualityAnalyzer::analyze(const ProjectDraft& project,
             item.name + QLatin1Char('|') + item.description, reviewedFindingStatuses));
     }
 
+    const auto storyboard = StoryboardAnalyzer::analyze(project, reviewedFindingStatuses);
+    findings.append(storyboard.value(QStringLiteral("findings")).toList());
     QVariantList sortedFindings = findings;
     std::sort(sortedFindings.begin(), sortedFindings.end(), [](const QVariant& left,
                                                                const QVariant& right) {
@@ -572,6 +480,7 @@ QVariantMap QualityAnalyzer::analyze(const ProjectDraft& project,
     });
 
     return {
+        {QStringLiteral("storyboard"), storyboard},
         {QStringLiteral("projectEstimate"), estimateMap(projectEstimate,
                                                          project.brief.targetDuration)},
         {QStringLiteral("episodes"), episodes},

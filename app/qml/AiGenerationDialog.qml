@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "FocusNavigation.js" as FocusNavigation
 
 Dialog {
     id: dialog
@@ -12,9 +13,26 @@ Dialog {
     objectName: "aiGenerationDialog"
     modal: true
     title: qsTr("AI 创作任务")
-    width: 1050
-    height: 760
-    standardButtons: Dialog.Close
+    parent: Overlay.overlay
+    anchors.centerIn: parent
+    width: Math.min(1050, parent.width - 32)
+    height: Math.min(760, parent.height - 32)
+    focus: true
+    palette.window: panelColor
+    palette.windowText: primaryText
+    palette.text: primaryText
+    palette.base: "#1E2023"
+    palette.button: raisedColor
+    palette.buttonText: primaryText
+    palette.highlight: accentColor
+    palette.highlightedText: "#17191B"
+    palette.placeholderText: secondaryText
+    background: Rectangle { color: dialog.panelColor; border.color: dialog.borderColor; radius: 8 }
+    footer: DialogButtonBox {
+        Button { text: qsTr("关闭"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+        onRejected: dialog.close()
+        background: Rectangle { color: dialog.panelColor }
+    }
 
     property string selectedTaskId: ""
     property string selectedOperation: "script_generate"
@@ -1521,9 +1539,37 @@ Dialog {
         selectedTaskId = generationController.preparedTaskId
     }
 
-    onOpened: loadDefaultSelections()
+    onOpened: {
+        loadDefaultSelections()
+        operationBox.forceActiveFocus(Qt.PopupFocusReason)
+    }
 
-    contentItem: RowLayout {
+    Connections {
+        target: dialog.contentItem.Window.window
+        function onActiveFocusItemChanged() {
+            focusRevealTimer.restart()
+        }
+    }
+    Timer {
+        id: focusRevealTimer
+        interval: 16
+        onTriggered: if (dialog.opened)
+            FocusNavigation.reveal(dialog.contentItem.Window.window.activeFocusItem)
+    }
+
+    contentItem: ScrollView {
+        id: dialogScroll
+        objectName: "aiGenerationScroll"
+        clip: true
+        contentWidth: availableWidth
+        contentHeight: taskColumns.height
+        onContentHeightChanged: focusRevealTimer.restart()
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+        RowLayout {
+        id: taskColumns
+        width: dialogScroll.availableWidth
+        height: Math.max(700, implicitHeight, dialogScroll.availableHeight)
         spacing: 16
 
         ColumnLayout {
@@ -1540,6 +1586,7 @@ Dialog {
 
             Label { text: qsTr("创作操作"); color: dialog.secondaryText }
             ComboBox {
+                Accessible.name: qsTr("AI 创作操作")
                 id: operationBox
                 objectName: "aiGenerationOperation"
                 Layout.fillWidth: true
@@ -1589,6 +1636,7 @@ Dialog {
 
             Label { text: qsTr("目标对象"); color: dialog.secondaryText }
             ComboBox {
+                Accessible.name: qsTr("本次创作目标")
                 id: targetBox
                 objectName: "aiGenerationTarget"
                 Layout.fillWidth: true
@@ -1614,6 +1662,7 @@ Dialog {
 
             Label { text: qsTr("本次使用的文本服务"); color: dialog.secondaryText }
             ComboBox {
+                Accessible.name: qsTr("本次文本服务")
                 id: profileBox
                 objectName: "aiGenerationProfile"
                 Layout.fillWidth: true
@@ -1673,6 +1722,10 @@ Dialog {
 
             Label { text: qsTr("补充遗漏的背景资料"); color: dialog.secondaryText }
             TextArea {
+                Accessible.name: qsTr("补充的背景资料，将纳入发送预览")
+                Keys.priority: Keys.BeforeItem
+                Keys.onTabPressed: event => { FocusNavigation.advance(this, true); event.accepted = true }
+                Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true }
                 id: additionalContext
                 objectName: "aiGenerationAdditionalContext"
                 Layout.fillWidth: true
@@ -1688,6 +1741,7 @@ Dialog {
                 visible: dialog.supportsMultipleCandidates(dialog.selectedOperation)
             }
             ComboBox {
+                Accessible.name: qsTr("生成候选数量")
                 id: scriptCandidateCountBox
                 objectName: "aiCandidateCount"
                 Layout.fillWidth: true
@@ -1719,6 +1773,10 @@ Dialog {
 
             Label { text: qsTr("本次创作要求"); color: dialog.secondaryText }
             TextArea {
+                Accessible.name: qsTr("本次生成要求")
+                Keys.priority: Keys.BeforeItem
+                Keys.onTabPressed: event => { FocusNavigation.advance(this, true); event.accepted = true }
+                Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true }
                 id: additionalInstruction
                 objectName: "aiGenerationInstruction"
                 Layout.fillWidth: true
@@ -1860,6 +1918,10 @@ Dialog {
 
                     Label { text: qsTr("系统指令（实际发送）"); color: dialog.secondaryText }
                     TextArea {
+                        Accessible.name: qsTr("实际发送的系统指令，只读")
+                        Keys.priority: Keys.BeforeItem
+                        Keys.onTabPressed: event => { FocusNavigation.advance(this, true); event.accepted = true }
+                        Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true }
                         id: systemPreview
                         objectName: "aiSystemInstructionPreview"
                         Layout.fillWidth: true
@@ -1872,6 +1934,10 @@ Dialog {
 
                     Label { text: qsTr("用户消息（可在发送前删减或修改）"); color: dialog.secondaryText }
                     TextArea {
+                        Accessible.name: qsTr("实际发送的用户消息，可编辑")
+                        Keys.priority: Keys.BeforeItem
+                        Keys.onTabPressed: event => { FocusNavigation.advance(this, true); event.accepted = true }
+                        Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true }
                         id: requestPreview
                         objectName: "aiRequestPreview"
                         Layout.fillWidth: true
@@ -1929,6 +1995,10 @@ Dialog {
                 }
 
                 TextArea {
+                    Accessible.name: qsTr("当前候选正文，确认采用前不改正式剧本")
+                    Keys.priority: Keys.BeforeItem
+                    Keys.onTabPressed: event => { FocusNavigation.advance(this, true); event.accepted = true }
+                    Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true }
                     id: candidateEditor
                     objectName: "aiCandidateEditor"
                     Layout.fillWidth: true
@@ -1960,6 +2030,7 @@ Dialog {
                 }
 
                 ComboBox {
+                    Accessible.name: qsTr("当前剧本候选方案")
                     id: scriptCandidateSelector
                     objectName: "aiScriptCandidateSelector"
                     visible: dialog.supportsScriptCandidates(
@@ -2040,6 +2111,7 @@ Dialog {
                             wrapMode: Text.WordWrap
                         }
                         ComboBox {
+                            Accessible.name: qsTr("第%1段采用的候选来源").arg(index + 1)
                             id: batchRewriteSource
                             objectName: "aiBatchRewriteSource_" + index
                             Layout.fillWidth: true
@@ -2054,6 +2126,10 @@ Dialog {
                                              modelData.choices[currentIndex].candidateIndex)
                         }
                         TextArea {
+                            Accessible.name: qsTr("第%1段改写候选正文").arg(index + 1)
+                            Keys.priority: Keys.BeforeItem
+                            Keys.onTabPressed: event => { FocusNavigation.advance(this, true); event.accepted = true }
+                            Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true }
                             id: rewriteEditor
                             objectName: "aiBatchRewriteBlockEditor_" + index
                             Layout.fillWidth: true
@@ -2088,6 +2164,10 @@ Dialog {
                             color: dialog.primaryText
                         }
                         TextArea {
+                            Accessible.name: qsTr("%1的剧本候选正文").arg(modelData.title)
+                            Keys.priority: Keys.BeforeItem
+                            Keys.onTabPressed: event => { FocusNavigation.advance(this, true); event.accepted = true }
+                            Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true }
                             id: episodeEditor
                             objectName: "aiProjectScriptEpisodeEditor_" + index
                             Layout.fillWidth: true
@@ -2150,6 +2230,7 @@ Dialog {
                                 wrapMode: Text.WordWrap
                             }
                             ComboBox {
+                                Accessible.name: modelData.label + qsTr("的核对结果")
                                 objectName: "aiScriptSceneRequirementStatus_"
                                              + modelData.key
                                 Layout.fillWidth: true
@@ -2260,6 +2341,10 @@ Dialog {
                                                            paragraphComparisonCard.index, index)
                                         }
                                         TextArea {
+                                            Accessible.name: qsTr("候选%1的段落原文，只读").arg(index + 1)
+                                            Keys.priority: Keys.BeforeItem
+                                            Keys.onTabPressed: event => { FocusNavigation.advance(this, true); event.accepted = true }
+                                            Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true }
                                             Layout.fillWidth: true
                                             Layout.preferredHeight: 96
                                             text: modelData.text
@@ -2272,6 +2357,7 @@ Dialog {
                             }
 
                             ComboBox {
+                                Accessible.name: qsTr("第%1段来源方案").arg(paragraphComparisonCard.index + 1)
                                 objectName: "aiScriptParagraphSource_"
                                              + paragraphComparisonCard.index
                                 Layout.fillWidth: true
@@ -2292,6 +2378,10 @@ Dialog {
                                 color: dialog.secondaryText
                             }
                             TextArea {
+                                Accessible.name: qsTr("第%1段组合稿正文").arg(paragraphComparisonCard.index + 1)
+                                Keys.priority: Keys.BeforeItem
+                                Keys.onTabPressed: event => { FocusNavigation.advance(this, true); event.accepted = true }
+                                Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true }
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 88
                                 text: paragraphComparisonCard.paragraph.text
@@ -2355,6 +2445,7 @@ Dialog {
                     visible: scriptPartialSelectionToggle.checked
                              && dialog.scriptComparisonAvailable
                     ComboBox {
+                        Accessible.name: qsTr("添加段落的来源方案")
                         id: scriptSourceParagraphSelector
                         objectName: "aiScriptSourceParagraphSelector"
                         Layout.fillWidth: true
@@ -2527,6 +2618,10 @@ Dialog {
                                 onToggled: dialog.updateStoryCandidate(index, "selected", checked)
                             }
                             TextArea {
+                                Accessible.name: qsTr("故事建议：") + modelData.label
+                                Keys.priority: Keys.BeforeItem
+                                Keys.onTabPressed: event => { FocusNavigation.advance(this, true); event.accepted = true }
+                                Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true }
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 88
                                 text: modelData.value
@@ -2603,6 +2698,10 @@ Dialog {
                             }
 
                             TextArea {
+                                Accessible.name: qsTr("设定修改候选原文，只读")
+                                Keys.priority: Keys.BeforeItem
+                                Keys.onTabPressed: event => { FocusNavigation.advance(this, true); event.accepted = true }
+                                Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true }
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 100
                                 visible: !bibleUpdateCandidateCard.candidate.valid
@@ -2637,6 +2736,7 @@ Dialog {
                                         wrapMode: Text.WordWrap
                                     }
                                     TextField {
+                                        Accessible.name: qsTr("设定建议值：") + modelData.label
                                         Layout.fillWidth: true
                                         visible: modelData.key !== "description"
                                         placeholderText: qsTr("建议值")
@@ -2647,6 +2747,10 @@ Dialog {
                                                           index, "value", text)
                                     }
                                     TextArea {
+                                        Accessible.name: qsTr("设定建议值：") + modelData.label
+                                        Keys.priority: Keys.BeforeItem
+                                        Keys.onTabPressed: event => { FocusNavigation.advance(this, true); event.accepted = true }
+                                        Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true }
                                         Layout.fillWidth: true
                                         visible: modelData.key === "description"
                                         Layout.preferredHeight: 72
@@ -2705,6 +2809,7 @@ Dialog {
                                 Layout.fillWidth: true
                                 Label { text: qsTr("类型"); color: dialog.secondaryText }
                                 ComboBox {
+                                    Accessible.name: qsTr("第%1项设定候选类型").arg(bibleCandidateCard.index + 1)
                                     id: bibleCandidateType
                                     Layout.fillWidth: true
                                     textRole: "label"
@@ -2717,6 +2822,7 @@ Dialog {
                                 }
                                 Label { text: qsTr("状态"); color: dialog.secondaryText }
                                 ComboBox {
+                                    Accessible.name: qsTr("第%1项设定候选确定性状态").arg(bibleCandidateCard.index + 1)
                                     Layout.fillWidth: true
                                     textRole: "label"
                                     valueRole: "key"
@@ -2732,6 +2838,7 @@ Dialog {
                                 }
                             }
                             TextField {
+                                Accessible.name: qsTr("第%1项设定候选名称").arg(bibleCandidateCard.index + 1)
                                 Layout.fillWidth: true
                                 placeholderText: qsTr("设定名称")
                                 text: bibleCandidateCard.candidate.name
@@ -2740,6 +2847,10 @@ Dialog {
                                                   bibleCandidateCard.index, "name", text)
                             }
                             TextArea {
+                                Accessible.name: qsTr("第%1项设定候选简介").arg(bibleCandidateCard.index + 1)
+                                Keys.priority: Keys.BeforeItem
+                                Keys.onTabPressed: event => { FocusNavigation.advance(this, true); event.accepted = true }
+                                Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true }
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 66
                                 placeholderText: qsTr("简要说明")
@@ -2761,6 +2872,7 @@ Dialog {
                                         wrapMode: Text.WordWrap
                                     }
                                     TextField {
+                                        Accessible.name: qsTr("第%1项设定候选：%2").arg(bibleCandidateCard.index + 1).arg(modelData.label)
                                         Layout.fillWidth: true
                                         placeholderText: modelData.label
                                         text: bibleCandidateCard.candidate.details[modelData.key] || ""
@@ -2903,6 +3015,8 @@ Dialog {
                 wrapMode: Text.WordWrap
             }
         }
+    }
+
     }
 
     readonly property var selectedTask: taskById(selectedTaskId)

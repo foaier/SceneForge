@@ -1,8 +1,12 @@
 #include "storyimpactanalyzer.h"
+#include "sceneimpactanalyzer.h"
+#include "scenebiblereferences.h"
+#include "scenescriptchanges.h"
 
 #include <QHash>
 #include <QSet>
 #include <QUuid>
+#include <algorithm>
 
 namespace sceneforge::project {
 namespace {
@@ -12,6 +16,10 @@ void appendChangedValues(const BibleItemDraft& previous,
                          QStringList* terms)
 {
     if (current == nullptr) {
+        terms->append(previous.description);
+        for (auto field = previous.details.cbegin(); field != previous.details.cend(); ++field) {
+            terms->append(field.value().toString());
+        }
         return;
     }
     if (previous.name != current->name) {
@@ -82,12 +90,18 @@ bool containsChangedValue(const QString& text, const QList<QString>& terms)
     return false;
 }
 
-bool containsPreviousDetailValue(const QString& text,
-                                 const BibleItemDraft& previous,
-                                 const BibleItemDraft* current)
+bool containsPreviousFieldValue(const QString& text,
+                                const BibleItemDraft& previous,
+                                const BibleItemDraft* current)
 {
     if (current == nullptr) {
         return false;
+    }
+    const QString previousDescription = previous.description.trimmed();
+    if (previousDescription.size() >= 2
+        && previousDescription != current->description.trimmed()
+        && text.contains(previousDescription, Qt::CaseInsensitive)) {
+        return true;
     }
     for (auto field = previous.details.cbegin(); field != previous.details.cend(); ++field) {
         const QString oldValue = field.value().toString().trimmed();
@@ -111,6 +125,25 @@ StoryImpactDraft baseImpact(const BibleItemDraft& source,
     impact.changeSummary = summary;
     impact.targetType = targetType;
     return impact;
+}
+
+QString scriptBlockImpactSummary(const ScriptBlockDraft& previous,
+                                 const ScriptBlockDraft* current,
+                                 const QString& targetName)
+{
+    if (current == nullptr) {
+        return QStringLiteral("关联剧本段落已删除；%1待复核").arg(targetName);
+    }
+    if (previous.sortOrder != current->sortOrder) {
+        return QStringLiteral("关联剧本段落顺序已变化；%1待复核").arg(targetName);
+    }
+    if (previous.sceneId != current->sceneId) {
+        return QStringLiteral("关联剧本段落场次关联已变化；%1待复核").arg(targetName);
+    }
+    if (previous.blockType != current->blockType) {
+        return QStringLiteral("关联剧本段落类型已变化；%1待复核").arg(targetName);
+    }
+    return QStringLiteral("关联剧本段落已修改；%1待复核").arg(targetName);
 }
 
 } // namespace
@@ -152,7 +185,7 @@ QList<StoryImpactDraft> StoryImpactAnalyzer::analyzeBibleChanges(
                     continue;
                 }
                 QString blockSummary = summary;
-                if (containsPreviousDetailValue(block.text, oldItem, newItem)) {
+                if (containsPreviousFieldValue(block.text, oldItem, newItem)) {
                     blockSummary += QStringLiteral(
                         "；变更前的设定字段值仍出现在剧本中，可能与新设定不一致");
                 }
@@ -224,6 +257,22 @@ QList<StoryImpactDraft> StoryImpactAnalyzer::analyzeBibleChanges(
             }
         }
 
+        for (const auto& impact : sceneBibleChangeImpacts(previous, current, oldItem, newItem, summary)) {
+            const auto existing = std::find_if(impacts.begin() + impactStart, impacts.end(), [&](const StoryImpactDraft& item) {
+                if (item.targetType != impact.targetType || item.episodeId != impact.episodeId) return false;
+                if (item.targetType == QStringLiteral("scene")) return item.sceneId == impact.sceneId;
+                if (item.targetType == QStringLiteral("shot")) return item.shotId == impact.shotId;
+                return item.visualReferenceId == impact.visualReferenceId;
+            });
+            if (existing == impacts.end()) impacts.append(impact);
+            else {
+                // 同一目标只显示一次，同时保留直接关联原文和场次上游的变更证据。
+                if (!existing->evidence.isEmpty()) existing->evidence += QLatin1Char('\n');
+                existing->evidence += impact.evidence;
+            }
+            locatedEpisodes.insert(impact.episodeId);
+        }
+
         QSet<QString> linkedEpisodes;
         for (const EpisodeDraft& episode : previous.episodes) {
             if (episode.bibleItemIds.contains(oldItem.id)) {
@@ -277,7 +326,8 @@ QList<StoryImpactDraft> StoryImpactAnalyzer::analyzeBibleChanges(
         const ScriptBlockDraft* newBlock = currentBlocks.value(previousBlock.key(), nullptr);
         if (newBlock != nullptr && oldBlock.text == newBlock->text
             && oldBlock.blockType == newBlock->blockType
-            && oldBlock.sceneId == newBlock->sceneId) {
+            && oldBlock.sceneId == newBlock->sceneId
+            && oldBlock.sortOrder == newBlock->sortOrder) {
             continue;
         }
         for (const EpisodeDraft& episode : current.episodes) {
@@ -303,9 +353,8 @@ QList<StoryImpactDraft> StoryImpactAnalyzer::analyzeBibleChanges(
                 impact.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
                 impact.sourceItemId = oldBlock.id;
                 impact.sourceItemName = QStringLiteral("剧本段落");
-                impact.changeSummary = newBlock == nullptr
-                    ? QStringLiteral("关联剧本段落已删除；镜头待复核")
-                    : QStringLiteral("关联剧本段落已修改；镜头待复核");
+                impact.changeSummary = scriptBlockImpactSummary(
+                    oldBlock, newBlock, QStringLiteral("镜头"));
                 impact.targetType = QStringLiteral("shot");
                 impact.episodeId = episode.id;
                 impact.episodeTitle = episode.title;
@@ -367,9 +416,8 @@ QList<StoryImpactDraft> StoryImpactAnalyzer::analyzeBibleChanges(
                 impact.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
                 impact.sourceItemId = oldBlock.id;
                 impact.sourceItemName = QStringLiteral("剧本段落");
-                impact.changeSummary = newBlock == nullptr
-                    ? QStringLiteral("关联剧本段落已删除；视觉参考待复核")
-                    : QStringLiteral("关联剧本段落已修改；视觉参考待复核");
+                impact.changeSummary = scriptBlockImpactSummary(
+                    oldBlock, newBlock, QStringLiteral("视觉参考"));
                 impact.targetType = QStringLiteral("visual_reference");
                 impact.episodeId = episode.id;
                 impact.episodeTitle = episode.title;
@@ -389,6 +437,52 @@ QList<StoryImpactDraft> StoryImpactAnalyzer::analyzeBibleChanges(
         }
     }
 
+    // 镜头设计与顺序变动只产生关联复核提示，不重写现有参考内容。
+    for (const auto& oldEpisode : previous.episodes) {
+        const auto episode = std::find_if(current.episodes.begin(), current.episodes.end(), [&](const EpisodeDraft& item) {
+            return item.id == oldEpisode.id;
+        });
+        if (episode == current.episodes.end()) continue;
+        for (const auto& oldShot : oldEpisode.shots) {
+            const auto shot = std::find_if(episode->shots.begin(), episode->shots.end(), [&](const ShotDraft& item) {
+                return item.id == oldShot.id;
+            });
+            if (shot != episode->shots.end() && shot->description == oldShot.description
+                && shot->design == oldShot.design && shot->sceneId == oldShot.sceneId
+                && shot->sortOrder == oldShot.sortOrder) continue;
+            for (const auto& reference : episode->visualReferences) {
+                const auto oldReference = std::find_if(oldEpisode.visualReferences.begin(), oldEpisode.visualReferences.end(),
+                    [&](const VisualReferenceDraft& item) { return item.id == reference.id; });
+                if (!reference.shotIds.contains(oldShot.id)
+                    && (oldReference == oldEpisode.visualReferences.end() || !oldReference->shotIds.contains(oldShot.id))) continue;
+                StoryImpactDraft impact;
+                impact.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+                impact.sourceItemId = oldShot.id;
+                impact.sourceItemName = oldShot.title;
+                impact.changeSummary = shot == episode->shots.end()
+                    ? QStringLiteral("关联镜头已删除，请复核视觉参考的用途。")
+                    : QStringLiteral("关联镜头的画面、设计字段或显示顺序已变化，请复核视觉参考。");
+                impact.targetType = QStringLiteral("visual_reference");
+                impact.episodeId = episode->id;
+                impact.episodeTitle = episode->title;
+                impact.sceneId = reference.sceneId;
+                impact.shotId = oldShot.id;
+                impact.shotTitle = oldShot.title;
+                impact.visualReferenceId = reference.id;
+                impact.visualReferenceTitle = reference.title;
+                impact.evidence = reference.description;
+                impact.assessmentStatus = QStringLiteral("located");
+                const auto scene = std::find_if(episode->scenes.begin(), episode->scenes.end(), [&](const SceneDraft& item) {
+                    return item.id == reference.sceneId;
+                });
+                if (scene != episode->scenes.end()) impact.sceneTitle = scene->title;
+                impacts.append(impact);
+            }
+        }
+    }
+
+    impacts.append(sceneBreakdownImpacts(previous, current));
+    impacts.append(sceneScriptChangeImpacts(previous, current));
     return impacts;
 }
 

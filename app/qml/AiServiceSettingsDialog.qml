@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "FocusNavigation.js" as FocusNavigation
 
 Dialog {
     id: dialog
@@ -10,9 +11,26 @@ Dialog {
     objectName: "aiServiceSettingsDialog"
     modal: true
     title: qsTr("AI 服务配置")
-    width: 860
-    height: 650
-    standardButtons: Dialog.Close
+    parent: Overlay.overlay
+    anchors.centerIn: parent
+    width: Math.min(860, parent.width - 32)
+    height: Math.min(650, parent.height - 32)
+    focus: true
+    palette.window: "#27292D"
+    palette.windowText: "#ECEDEF"
+    palette.text: "#ECEDEF"
+    palette.base: "#1E2023"
+    palette.button: "#303338"
+    palette.buttonText: "#ECEDEF"
+    palette.highlight: "#C49A57"
+    palette.highlightedText: "#17191B"
+    palette.placeholderText: "#A5A8AE"
+    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
+    footer: DialogButtonBox {
+        Button { text: qsTr("关闭"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+        onRejected: dialog.close()
+        background: Rectangle { color: "#27292D" }
+    }
 
     property string selectedProfileId: ""
     readonly property var selectedProfile: findSelectedProfile()
@@ -46,7 +64,32 @@ Dialog {
         apiKeyField.clear()
     }
 
-    contentItem: RowLayout {
+    onOpened: serviceNameField.forceActiveFocus(Qt.PopupFocusReason)
+
+    Connections {
+        target: dialog.contentItem.Window.window
+        function onActiveFocusItemChanged() { focusRevealTimer.restart() }
+    }
+    Timer {
+        id: focusRevealTimer
+        interval: 16
+        onTriggered: if (dialog.opened)
+            FocusNavigation.reveal(dialog.contentItem.Window.window.activeFocusItem)
+    }
+
+    contentItem: ScrollView {
+        id: settingsScroll
+        objectName: "aiServiceSettingsScroll"
+        clip: true
+        contentWidth: availableWidth
+        contentHeight: settingsColumns.height
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+        onContentHeightChanged: focusRevealTimer.restart()
+
+        RowLayout {
+        id: settingsColumns
+        width: settingsScroll.availableWidth
+        height: Math.max(650, implicitHeight, settingsScroll.availableHeight)
         spacing: 18
 
         ColumnLayout {
@@ -64,6 +107,7 @@ Dialog {
             ListView {
                 id: serviceList
                 objectName: "aiServiceProfileList"
+                Accessible.name: qsTr("已配置的 AI 服务")
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
@@ -74,6 +118,11 @@ Dialog {
                     required property var modelData
                     width: ListView.view.width
                     highlighted: modelData.id === dialog.selectedProfileId
+                    Accessible.name: qsTr("服务：%1；%2；%3%4")
+                        .arg(modelData.name)
+                        .arg(modelData.capability === "image" ? qsTr("图片") : qsTr("文本"))
+                        .arg(modelData.networkScope === "local" ? qsTr("本机") : qsTr("外部"))
+                        .arg(modelData.isDefault ? qsTr("；当前默认服务") : "")
                     text: modelData.name + " · "
                           + (modelData.capability === "image" ? qsTr("图片") : qsTr("文本"))
                           + (modelData.networkScope === "local" ? qsTr(" · 本地") : qsTr(" · 外部"))
@@ -124,6 +173,7 @@ Dialog {
                 TextField {
                     id: serviceNameField
                     objectName: "aiServiceNameField"
+                    Accessible.name: qsTr("服务名称")
                     Layout.fillWidth: true
                     placeholderText: qsTr("例如：本地文本模型")
                     selectByMouse: true
@@ -136,6 +186,7 @@ Dialog {
                 ComboBox {
                     id: capabilityBox
                     objectName: "aiServiceCapabilityBox"
+                    Accessible.name: qsTr("服务能力")
                     Layout.fillWidth: true
                     model: [qsTr("文本生成"), qsTr("图片生成")]
                 }
@@ -145,6 +196,7 @@ Dialog {
                     color: "#A5A8AE"
                 }
                 TextField {
+                    Accessible.name: qsTr("兼容协议，只读")
                     Layout.fillWidth: true
                     text: qsTr("OpenAI 兼容接口")
                     readOnly: true
@@ -157,6 +209,7 @@ Dialog {
                 TextField {
                     id: endpointField
                     objectName: "aiServiceEndpointField"
+                    Accessible.name: qsTr("服务地址")
                     Layout.fillWidth: true
                     placeholderText: qsTr("本地示例：http://127.0.0.1:11434/v1")
                     selectByMouse: true
@@ -169,18 +222,25 @@ Dialog {
                 TextField {
                     id: modelField
                     objectName: "aiServiceModelField"
+                    Accessible.name: qsTr("模型标识")
                     Layout.fillWidth: true
                     placeholderText: qsTr("填写服务要求的模型名称")
                     selectByMouse: true
                 }
 
                 Label {
+                    id: apiKeyLabel
                     text: qsTr("API 密钥（可选）")
                     color: "#A5A8AE"
+                    Accessible.name: qsTr("API 密钥（可选）")
+                    Accessible.labelFor: apiKeyField
                 }
                 TextField {
                     id: apiKeyField
                     objectName: "aiServiceApiKeyField"
+                    Accessible.name: qsTr("API 密钥")
+                    Accessible.description: qsTr("密码输入；内容不会回显或由辅助技术读取")
+                    Accessible.labelledBy: apiKeyLabel
                     Layout.fillWidth: true
                     echoMode: TextInput.Password
                     placeholderText: dialog.settingsController.hasCredential(
@@ -206,6 +266,10 @@ Dialog {
                 TextArea {
                     id: handlingNoteField
                     objectName: "aiServiceHandlingNoteField"
+                    Accessible.name: qsTr("数据处理说明，将在外部服务任务确认前展示")
+                    Keys.priority: Keys.BeforeItem
+                    Keys.onTabPressed: event => { FocusNavigation.advance(this, true); event.accepted = true }
+                    Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true }
                     Layout.fillWidth: true
                     Layout.preferredHeight: 82
                     wrapMode: TextEdit.WordWrap
@@ -215,6 +279,10 @@ Dialog {
 
                 Text {
                     visible: dialog.selectedProfileId.length > 0
+                    Accessible.name: qsTr("服务授权状态")
+                        + (dialog.selectedProfile.requiresAuthorization
+                           ? (dialog.selectedProfile.authorized ? qsTr("：已授权") : qsTr("：尚未授权"))
+                           : qsTr("：本机服务"))
                     Layout.fillWidth: true
                     text: dialog.selectedProfile.requiresAuthorization
                           ? (dialog.selectedProfile.authorized
@@ -228,8 +296,8 @@ Dialog {
 
                 Button {
                     objectName: "revokeAiServiceAuthorizationButton"
-                    visible: dialog.selectedProfile.requiresAuthorization
-                             && dialog.selectedProfile.authorized
+                    visible: !!dialog.selectedProfile.requiresAuthorization
+                             && !!dialog.selectedProfile.authorized
                     text: qsTr("撤销此服务授权")
                     onClicked: dialog.settingsController.revokeServiceAuthorization(
                                    dialog.selectedProfileId)
@@ -245,6 +313,7 @@ Dialog {
 
                 Text {
                     visible: dialog.settingsController.errorMessage.length > 0
+                    Accessible.name: qsTr("服务配置错误：") + dialog.settingsController.errorMessage
                     Layout.fillWidth: true
                     text: dialog.settingsController.errorMessage
                     color: "#F0C4C1"
@@ -297,10 +366,12 @@ Dialog {
                 }
             }
         }
+        }
     }
 
     Dialog {
         id: removeServiceConfirmation
+        width: Math.min(440, dialog.width - 32)
         modal: true
         title: qsTr("删除服务配置？")
         standardButtons: Dialog.Yes | Dialog.Cancel

@@ -8,6 +8,8 @@
 #include "ai/aigenerationcontroller.h"
 #include "platform/windowscredentialstore.h"
 #include "project/projectcontroller.h"
+#include "documents/documentimportcontroller.h"
+#include "documents/documentexportcontroller.h"
 
 int main(int argc, char* argv[])
 {
@@ -16,12 +18,16 @@ int main(int argc, char* argv[])
     QCoreApplication::setApplicationName(QStringLiteral("SceneForge"));
     QQmlApplicationEngine engine;
     sceneforge::project::ProjectController projectController;
+    sceneforge::documents::DocumentImportController documentImportController(&projectController);
+    sceneforge::documents::DocumentExportController documentExportController(&projectController);
     sceneforge::platform::WindowsCredentialStore credentialStore;
     sceneforge::ai::AiSettingsController aiSettingsController(&credentialStore);
     sceneforge::ai::AiGenerationController aiGenerationController(
         &projectController, &aiSettingsController, &credentialStore);
 
     engine.rootContext()->setContextProperty("projectController", &projectController);
+    engine.rootContext()->setContextProperty("documentImportController", &documentImportController);
+    engine.rootContext()->setContextProperty("documentExportController", &documentExportController);
     engine.rootContext()->setContextProperty("aiSettingsController", &aiSettingsController);
     engine.rootContext()->setContextProperty("aiGenerationController",
                                              &aiGenerationController);
