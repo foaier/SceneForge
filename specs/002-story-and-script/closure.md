@@ -18,28 +18,29 @@
 | 进程异常终止及有界较大作品 | 000/001/019 | 真实子进程在未提交写事务内终止；重开恢复已提交正文、回滚未提交值、释放旧锁；60 集/600 场、镜头与参考/4800 段、32 MiB 媒体保存备份恢复 |
 | 文档结构识别候选及逐项应用 | 013/020 / REQ-DOC-002 | 明确场次/转场/文字前缀及角色对白拆分；只处理未核对自由文本，原文/来源/损失保留，过期/篡改/超限整批拒绝；暂存恢复与正式导入重开验证 |
 | 打开后撤销目录权限的保存恢复 | 001/004 / REQ-DOC-011 | 真实 NTFS ACL 测试发现已有数据库句柄仍可写；新增保存前目录写入复核，验证失败可见、草稿保留、禁止丢稿关闭及权限恢复后重试 |
-| 原生 Windows 文件与目录窗口 | 013/014/019 | 使用真实 Windows 平台与原生窗口：打开/取消/选择 DOCX，保存/取消/重试并导出到中文路径；选择资料包及目标目录后获得恢复范围预览；5 项通过，含初始化与清理 |
+| 原生 Windows 文件与目录窗口 | 013/014/019 | 使用真实 Windows 平台与原生窗口：打开/取消/选择 DOCX，保存/取消/重试并导出到中文路径；选择资料包及目标目录后获得恢复范围预览；本轮 9 项通过，含初始化与清理 |
 | 导入结构窗口的辅助技术接口 | TEST-008 / PH1-AC-024 子范围 | 通过 QAccessible 实际接口核对列表名称、可聚焦/当前焦点与候选勾选状态；键盘选择、取消、重新确认和最小窗口截图通过，未冒充完整屏幕阅读器体验 |
 | 主创作页与 AI 候选的名称、键盘和缩放 | 003/007/008/009/010 / TEST-031 | 87 个输入/选择控件补齐名称，重复对象含用途/序号；Tab/Shift+Tab 不写入正文，跳过隐藏/禁用项，布局完成后滚动焦点；版本只读、保存重开及候选确认前正文不变；AI 窗口适配 900×620 并使用暗色面板 |
-| 独立 Windows 辅助技术客户端 | TEST-031 / PH1-AC-024 子范围 | 通过系统 UI Automation 读取中文名称、Edit/ComboBox 类型、焦点、输入值与可编辑/只读状态；只访问测试进程，未发送 AI 请求；150% 缩放原生联合测试通过 |
+| AI 服务密钥的辅助技术标记 | TEST-031 / PH1-AC-024 子范围 | 密码控件通过 `labelledBy/labelFor` 关联可见标签；独立 UI Automation 验证 `IsPassword`、关联标签、输入焦点，且查询不请求密码值 |
+| 独立 Windows 辅助技术客户端 | TEST-031 / PH1-AC-024 子范围 | 通过系统 UI Automation 读取中文名称、Edit/ComboBox 类型、焦点、普通输入值与可编辑/只读状态；密钥按密码状态和标签关系验证，不读取密钥值；只访问测试进程，未发送 AI 请求；150% 缩放原生联合测试通过 |
 
 图片生成、完整镜头制作状态、视频、配音、字幕和剪辑属于其他 RFC 的后续能力，未在本次实现。已交付图片可手工导入并参与 RFC-002 的引用、影响、复制和恢复；不能据此关闭 RFC-003 全部需求。
 
 ## 当前验证证据
 
-本次继续收尾已重新构建并完成完整 CTest **30/30 通过（245.21 秒）**，Qt Quick **152 项通过、0 失败**。此次完整运行覆盖权限复核、结构候选、总确认失效，以及新增主创作/AI 名称、Tab、焦点滚动、最小窗口、只读版本和保存重开检查。
+本轮已重新构建并完成完整 CTest **30/30 通过（291.77 秒）**，Qt Quick **153 项通过、0 失败**。新增的 AI 服务设置密码标签关系及独立 UI Automation 不读取密钥值检查均已纳入验收；完整回归还覆盖权限复核、结构候选、总确认失效，以及主创作/AI 名称、Tab、焦点滚动、最小窗口、只读版本和保存重开。
 
-本轮 Windows 原生文件/目录及独立 UI Automation 联合专项在 **150% 缩放下 8 项通过（13008 ms）**；主创作与 AI 窗口在相同缩放下另获 **5 项通过（2039 ms）**。两者均在最终完整回归前运行，之后产品源码未改动。原生目录测试先通过 `currentFolder` 设置浏览位置，再操作真实原生窗口确认，校验返回路径及恢复预览；未覆盖任意目录树的全部键盘导航。UI Automation 查询实际 Windows 提供者，核对中文名称、Edit/ComboBox 类型、焦点、输入值和可编辑/只读状态，没有调用外部 AI。900×620 下 AI 窗口边界、暗色面板、中文关闭按钮和焦点轮廓已截图核对；不将该证据转写为完整朗读验收。
+本轮 Windows 原生文件/目录及独立 UI Automation 联合专项在 **150% 缩放下 9 项通过（26291 ms）**；主创作与 AI 窗口在相同缩放下另获 **6 项通过（9055 ms）**。专项在完整回归前运行；之后只调整了说明文档。原生目录测试先通过 `currentFolder` 设置浏览位置，再操作真实原生窗口确认，校验返回路径及恢复预览；未覆盖任意目录树的全部键盘导航。UI Automation 查询实际 Windows 提供者，核对中文名称、Edit/ComboBox 类型、焦点、普通输入值、密码标志、密钥标签关联和可编辑/只读状态，没有调用外部 AI，也不读取密钥值。900×620 下 AI 窗口边界、暗色面板、中文关闭按钮和焦点轮廓已截图核对；不将该证据转写为完整朗读验收。
 
 - 前次完整 CTest 28/28 通过（255.26 秒），最后修复专项 13/13 通过（66.84 秒）；本次完整运行已覆盖这些修复。历史与当前结果不混作同一次运行。
-- 上轮完整 CTest 30/30（254.89 秒）、Qt Quick 147 项、原生窗口 5 项及导入结构 150% 缩放 4 项通过；本轮界面增长到 152 项，原生联合增长到 8 项。Qt Quick 数量包含初始化/清理，不等于独立业务场景数。
+- 历史上一轮完整 CTest 30/30（254.89 秒）、Qt Quick 147 项、原生窗口 5 项及导入结构 150% 缩放 4 项通过；随后一轮界面增长到 152 项、原生联合增长到 8 项。当前最新数据见本节首段。Qt Quick 数量包含初始化/清理，不等于独立业务场景数。
 - 上轮新增专项先取得 4/4 通过（49.99 秒），随后执行上轮完整回归；本轮新增创作专项亦已纳入最终完整回归。
 - 前次有界样例实测保存 793 ms、打包 587 ms、恢复 729 ms；仅代表这台机器与该样例，不作性能上限承诺。
-- FDX 原型 CTest 1/1 与独立基础往返通过，来源/许可和复现步骤见 [FDX 记录](../../app/prototypes/fdx-exchange-probe/README.md)。产品 FDX 导入/导出均包含在本次 CTest。
+- 本轮格式原型回归：DOCX/PDFium 联合 4/4、文档输出 1/1、FDX 1/1、Fountain 1/1 通过；FDX 样例再由独立 screenplay-tools Python 库往返，16 段正文一致、49 项扩展排除项可见；Fountain 独立 fountain-js 对照 11 段语义一致。以上为有限格式解析/交换证据，不替代 Word/Final Draft GUI 互操作。复现步骤见 [FDX 记录](../../app/prototypes/fdx-exchange-probe/README.md)、[Fountain 记录](../../app/prototypes/fountain-exchange-probe/README.md)及各格式原型说明。产品 FDX、Fountain、DOCX/PDF 导入与导出均在本轮 CTest 覆盖。
 - 900×620 截图已检查：场次重新抽取与图片来源窗口均可滚动并操作；QML 使用真实键盘验证焦点、确认、取消及重开。新增窗口无 QML 绑定警告；offscreen 的 Qt 字体目录提示仍存在，测试显式加载本机中文字体。
-- 本轮检查 `app`、`docs`、`specs` 中 272 个项目文本文件的 UTF-8，以及仓库 155 个本地 Markdown 链接和差异空白，均通过。第三方许可保留上游原字节和路径说明，不按项目文档编码规则改写；该统计范围与上轮不同，不作为文件增减量。
+- 本轮检查 `app`、`docs`、`specs` 中 278 个项目文本文件的 UTF-8，以及 31 个项目 Markdown 文件的相对链接和差异空白，均通过。第三方许可保留上游原字节和路径说明，不按项目文档编码规则改写。
 
-本机当前完整回归证据位于 `app/build/Testing/Temporary/LastTest.log`、`app/build/project-ui-results.txt`；原生 Windows 联合运行记录在 `app/build/native-dialog-results.txt`，新增创作缩放记录在 `app/build/creation-accessibility-scaled-results.txt`。此前导入结构缩放记录仍在 `app/build/import-structure-scaled-results.txt`。窗口截图包括 `app/build/import-review.png.ai-accessibility.png`、`app/build/import-review.png.structure.png`、`app/build/import-review.png.scene-extraction.png` 和 `app/build/import-review.png.visual-assets.png`，会被后续测试截图更新；构建目录不入库。CTest 的 LastTest.log 随运行更新，当前记录对应 30 个套件。
+本机当前完整回归证据位于 `app/build/Testing/Temporary/LastTest.log`、`app/build/project-ui-results.txt`；本轮原生 Windows 联合运行记录在 `app/build/native-windows-results.txt`，创作缩放记录在 `app/build/creation-accessibility-scaled-results.txt`。此前导入结构缩放记录仍在 `app/build/import-structure-scaled-results.txt`。窗口截图包括 `app/build/import-review.png.ai-accessibility.png`、`app/build/import-review.png.structure.png`、`app/build/import-review.png.scene-extraction.png` 和 `app/build/import-review.png.visual-assets.png`，会被后续测试截图更新；构建目录不入库。CTest 的 LastTest.log 随运行更新，当前记录对应 30 个套件。
 
 ## 尚未关闭的验收条件
 
