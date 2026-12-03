@@ -16,7 +16,7 @@
 |---|---|---|---|
 | `001-product-overview` | [RFC-001 产品总纲](001-product-overview/spec.md) | — | 产品目标、全局范围、通用需求与 RFC 索引 |
 | `002-story-and-script` | [RFC-002 作品、故事与剧本](002-story-and-script/spec.md) | [开发任务](002-story-and-script/tasks.md) | 作品结构、创作简报、创作圣经、故事和剧本 |
-| `003-storyboard-and-visual` | [RFC-003 场次、分镜与视觉资产](003-storyboard-and-visual/spec.md) | — | 场次、镜头、视觉参考与连续性 |
+| `003-storyboard-and-visual` | [RFC-003 场次、分镜与视觉资产](003-storyboard-and-visual/spec.md) | [开发任务](003-storyboard-and-visual/tasks.md) | 场次、镜头、视觉参考与连续性 |
 | `004-ai-video-animation` | [RFC-004 AI 视频与动画](004-ai-video-animation/spec.md) | — | 视频、动画及镜头生成 |
 | `005-voice-sound` | [RFC-005 对白、配音与声音](005-voice-sound/spec.md) | — | 角色声音、配音、音乐、音效与口型同步 |
 | `006-editing-effects` | [RFC-006 剪辑、特效与媒体处理](006-editing-effects/spec.md) | — | 时间线、专业剪辑、效果与媒体工具 |
