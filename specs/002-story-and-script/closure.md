@@ -6,6 +6,8 @@
 
 | 内容 | 对应任务/需求 | 验证 |
 |---|---|---|
+| 一句创意的可选问题与字段引导 | 002 / RFC 用户旅程 2.1、AC-STORY-001 | Qt Quick：只为未填写的核心故事要点展示最多 3 个问题；点击聚焦对应字段，用户输入后已答问题移出列表；可暂时跳过并重新查看；切换作品后跳过状态重置，不阻止创作 |
+| 文档导出格式提示与支持范围 | 014/018 / REQ-DOC-003/008/009/012 | Qt Quick：依次选择 PDF、DOCX、Fountain、FDX，核对用途说明和互操作限制与当前接入范围一致，不再将已接入的 FDX 报为未接入 |
 | 剧集与场次拆合、段落引用迁移、Unicode 拆分保护 | 007 / REQ-SCRIPT-003 | StoryStructureTests：预览、过期、失败回滚、跨集引用拒绝、身份/时长/版本保持、重开；Qt Quick 操作确认 |
 | 历史与复核定位跟随结构变化 | 007/011 | 集/场次历史保留原快照，旧影响按稳定对象更新位置，证据和复核状态保留 |
 | 场次提取与逐项重新提取 | 011 / PH1-AC-006 | SceneExtractionTests 和 Qt Quick：明确标题、未知字段、来源展示、采用一项、取消、旧依据拒绝；已有场次不自动覆盖 |
@@ -28,9 +30,9 @@
 
 ## 当前验证证据
 
-本轮已重新构建并完成完整 CTest **30/30 通过（291.77 秒）**，Qt Quick **153 项通过、0 失败**。新增的 AI 服务设置密码标签关系及独立 UI Automation 不读取密钥值检查均已纳入验收；完整回归还覆盖权限复核、结构候选、总确认失效，以及主创作/AI 名称、Tab、焦点滚动、最小窗口、只读版本和保存重开。
+2026-12-02 最新完整回归：产品构建成功，CTest **30/30 通过（261.23 秒）**；Qt Quick **155 项通过、0 失败（35.08 秒）**。本轮测试包含一句创意问题列表上限、跳转与可见焦点、用户回答、已答问题移除、暂时跳过/重新查看、跨作品重置跳过状态，以及四种导出格式的提示核对。既有全套回归继续覆盖权限复核、结构候选、总确认失效、主创作/AI 控件名称、Tab、焦点滚动、最小窗口、只读版本和保存重开。需求追踪复核确认 53/53 条需求与规则、17/17 条验收标准、21/21 个任务状态与测试映射及 31/31 个测试均有归属；已补正 RULE-STORY-005 的显式映射和 TEST-025 到 TASK-R002-016 的关联。完整 CTest 之后只更新任务与收尾文档。
 
-本轮 Windows 原生文件/目录及独立 UI Automation 联合专项在 **150% 缩放下 9 项通过（26291 ms）**；主创作与 AI 窗口在相同缩放下另获 **6 项通过（9055 ms）**。专项在完整回归前运行；之后只调整了说明文档。原生目录测试先通过 `currentFolder` 设置浏览位置，再操作真实原生窗口确认，校验返回路径及恢复预览；未覆盖任意目录树的全部键盘导航。UI Automation 查询实际 Windows 提供者，核对中文名称、Edit/ComboBox 类型、焦点、普通输入值、密码标志、密钥标签关联和可编辑/只读状态，没有调用外部 AI，也不读取密钥值。900×620 下 AI 窗口边界、暗色面板、中文关闭按钮和焦点轮廓已截图核对；不将该证据转写为完整朗读验收。
+原生 Windows 文件/目录及独立 UI Automation 联合专项的既有证据为 **150% 缩放下 9 项通过（26291 ms）**；主创作与 AI 窗口的 150% 缩放专项在本轮新改动后重跑，**6 项通过（2091 ms）**。后者通过可选问题按钮的辅助技术名称、跳转后的焦点与屏幕可见性检查。原生目录测试先通过 `currentFolder` 设置浏览位置，再操作真实原生窗口确认，校验返回路径及恢复预览；未覆盖任意目录树的全部键盘导航。UI Automation 查询实际 Windows 提供者，核对中文名称、Edit/ComboBox 类型、焦点、普通输入值、密码标志、密钥标签关联和可编辑/只读状态，没有调用外部 AI，也不读取密钥值。900×620 下 AI 窗口边界、暗色面板、中文关闭按钮和焦点轮廓已截图核对；不将这些接口检查转写为完整朗读验收。
 
 - 前次完整 CTest 28/28 通过（255.26 秒），最后修复专项 13/13 通过（66.84 秒）；本次完整运行已覆盖这些修复。历史与当前结果不混作同一次运行。
 - 历史上一轮完整 CTest 30/30（254.89 秒）、Qt Quick 147 项、原生窗口 5 项及导入结构 150% 缩放 4 项通过；随后一轮界面增长到 152 项、原生联合增长到 8 项。当前最新数据见本节首段。Qt Quick 数量包含初始化/清理，不等于独立业务场景数。
@@ -38,9 +40,9 @@
 - 前次有界样例实测保存 793 ms、打包 587 ms、恢复 729 ms；仅代表这台机器与该样例，不作性能上限承诺。
 - 本轮格式原型回归：DOCX/PDFium 联合 4/4、文档输出 1/1、FDX 1/1、Fountain 1/1 通过；FDX 样例再由独立 screenplay-tools Python 库往返，16 段正文一致、49 项扩展排除项可见；Fountain 独立 fountain-js 对照 11 段语义一致。以上为有限格式解析/交换证据，不替代 Word/Final Draft GUI 互操作。复现步骤见 [FDX 记录](../../app/prototypes/fdx-exchange-probe/README.md)、[Fountain 记录](../../app/prototypes/fountain-exchange-probe/README.md)及各格式原型说明。产品 FDX、Fountain、DOCX/PDF 导入与导出均在本轮 CTest 覆盖。
 - 900×620 截图已检查：场次重新抽取与图片来源窗口均可滚动并操作；QML 使用真实键盘验证焦点、确认、取消及重开。新增窗口无 QML 绑定警告；offscreen 的 Qt 字体目录提示仍存在，测试显式加载本机中文字体。
-- 本轮检查 `app`、`docs`、`specs` 中 278 个项目文本文件的 UTF-8，以及 31 个项目 Markdown 文件的相对链接和差异空白，均通过。第三方许可保留上游原字节和路径说明，不按项目文档编码规则改写。
+- 本轮复核 `app`、`docs`、`specs` 中 270 个自有文本文件的 UTF-8、31 份项目 Markdown 的相对链接及 `git diff --check`，均通过。第三方许可保留上游原字节和路径说明，不按项目文档编码规则改写。
 
-本机当前完整回归证据位于 `app/build/Testing/Temporary/LastTest.log`、`app/build/project-ui-results.txt`；本轮原生 Windows 联合运行记录在 `app/build/native-windows-results.txt`，创作缩放记录在 `app/build/creation-accessibility-scaled-results.txt`。此前导入结构缩放记录仍在 `app/build/import-structure-scaled-results.txt`。窗口截图包括 `app/build/import-review.png.ai-accessibility.png`、`app/build/import-review.png.structure.png`、`app/build/import-review.png.scene-extraction.png` 和 `app/build/import-review.png.visual-assets.png`，会被后续测试截图更新；构建目录不入库。CTest 的 LastTest.log 随运行更新，当前记录对应 30 个套件。
+本机当前完整回归证据位于 `app/build/Testing/Temporary/LastTest.log`、`app/build/project-ui-results.txt`；本轮原生 Windows 联合运行记录在 `app/build/native-windows-results.txt`，创作缩放记录在 `app/build/creation-accessibility-scaled-results.txt`。此前导入结构缩放记录仍在 `app/build/import-structure-scaled-results.txt`。窗口截图包括 `app/build/import-review.png.ai-accessibility.png`、`app/build/import-review.png.structure.png`、`app/build/import-review.png.scene-extraction.png` 和 `app/build/import-review.png.visual-assets.png`，会被后续测试截图更新；构建目录不入库。CTest 的 LastTest.log 随运行更新，当前记录对应 30 个套件。最新完整回归在 2026-12-02 21:36（中国标准时间）结束。
 
 ## 尚未关闭的验收条件
 
@@ -49,10 +51,12 @@
 | Word / Final Draft GUI 互操作 | 用户已确认目前没有可用软件，保留为待外部验收；已有公开文件与独立工具证据 | 在可用且已授权的实际编辑器打开、另存并逐项核对复杂剧本；不安装或使用 Fade In |
 | 完整屏幕阅读器体验 | 原生打开/保存、导入结构的 Qt 接口、主创作与 AI 窗口的 Qt/Windows 系统接口已验证；完整朗读路径尚未验证 | 使用辅助技术核对所有主要流程的标签、阅读顺序、候选差异和确认路径；[原生窗口复现](../../app/tests/native/README.md)可重复运行 |
 | 真实卷耗尽、物理断电与系统崩溃 | 已有容量错误模拟、打开前及打开后的真实 NTFS ACL、真实进程终止恢复；当前会话无管理员权限，未创建隔离虚拟磁盘 | 隔离测试机或受控虚拟磁盘的故障注入；不耗尽用户正在使用的磁盘、不故障重启当前系统 |
-| 超大规模与完整跨 RFC 交付 | 已验证有界样例及当前已关联对象 | 在相关模态交付后按对应 RFC 扩大集成验证；本次没有视频/声音/生成图像实际业务数据 |
+| 后续媒体类型的跨 RFC 集成 | 当前已交付的场次、镜头和手工参考图已验证关联、影响提示、复制与恢复；视频、配音、字幕等对应功能尚未交付 | 相关 RFC 的媒体对象交付后，用真实业务对象验证影响提示、原件保留、资料包范围及恢复关联 |
+
+规模边界：TEST-027 明确的 60 集、600 场/镜头/参考、4800 段及 32 MiB 媒体样例已通过保存、打包和恢复检查。RFC-002 未定义更大的容量上限、吞吐或延迟目标，因此不把未定义的“超大规模”性能门槛列为待验收要求。
 
 因此本轮可以交付上述实现和自动化证据，**不能把 RFC-002 整份验收标成无保留完成**。外部条件不以降低原有任务要求或勾选全部任务的方式处理。
 
-剩余条件已拆成可执行的[外部验收步骤](external-acceptance.md)，包含编辑器往返、完整朗读、隔离卷故障和后续跨 RFC 集成。当前会话再次确认无管理员权限、无可用的虚拟磁盘管理命令；Windows 讲述人存在，但本轮没有执行完整人工朗读，不将其“已安装”等同于验收通过。
+剩余条件已拆成可执行的[外部验收步骤](external-acceptance.md)，包含编辑器往返、完整朗读、隔离卷故障和后续跨 RFC 集成。2026-12-02 再次确认当前令牌无管理员权限，且未安装 Hyper-V、VirtualBox 或 QEMU 的虚拟磁盘/虚拟机工具；不在开发卷上模拟耗尽或系统级崩溃。Windows 讲述人存在，但本轮没有执行完整人工朗读，不将其“已安装”等同于验收通过。Word 与 Final Draft 命令行入口也不存在，且用户已确认目前没有可用授权软件。
 
 PDF/UA 属于未承诺支持的输出能力：PH1-AC-005 允许明确标注为视觉打印稿，TEST-006/015 要求按证据声明可访问性范围。因此不把 PDF/UA 认证列作新增的无条件发布要求，也不宣称现有输出已通过 PDF/UA。图片生成、视频、配音与字幕按对应 RFC 实现；本次仅保持它们对完整跨模态影响验收的依赖，没有把这些制作功能改划为 RFC-002 的独立开发任务。
