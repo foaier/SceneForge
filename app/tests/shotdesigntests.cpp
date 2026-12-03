@@ -1,4 +1,5 @@
 #include "../src/project/projectcontroller.h"
+#include "../src/project/storystructureedit.h"
 #include "../src/project/projectpackageservice.h"
 #include "../src/project/projectlifecycleservice.h"
 
@@ -131,17 +132,173 @@ void verifyWorkflow()
         && snapshot().value("bibleItemIds") == beforeMove.value("bibleItemIds")
         && controller.visualReferences() == referenceBefore, QStringLiteral("重排改变镜头身份或关联"));
     require(!controller.updateShotDesign(projectId, episodeId, beforeMove, description, design), QStringLiteral("重排后旧编辑窗口仍覆盖镜头"));
+    const auto workflowBaseline = QJsonObject::fromVariantMap(snapshot()).toVariantMap();
+    const auto preservedDescription = snapshot().value("description");
+    const auto preservedContentStatus = snapshot().value("contentStatus");
+    require(controller.setShotWorkflowStatus(projectId, episodeId, workflowBaseline, QStringLiteral("to_generate")),
+        controller.errorMessage());
+    require(snapshot().value("workflowStatus") == QStringLiteral("to_generate")
+        && snapshot().value("contentStatus") == preservedContentStatus
+        && snapshot().value("description") == preservedDescription, QStringLiteral("制作进度修改了正文确认或镜头内容"));
+    const auto generatedBaseline = QJsonObject::fromVariantMap(snapshot()).toVariantMap();
+    require(!controller.setShotWorkflowStatus(projectId, episodeId, generatedBaseline, QStringLiteral("invented"))
+        && snapshot().value("workflowStatus") == QStringLiteral("to_generate"), QStringLiteral("接受无效制作进度"));
+    require(!controller.setShotWorkflowStatus(projectId, episodeId, workflowBaseline, QStringLiteral("redo")),
+        QStringLiteral("过期制作进度窗口覆盖了最新状态"));
+    for (const auto& status : {QStringLiteral("to_design"), QStringLiteral("to_generate"), QStringLiteral("to_review"),
+                               QStringLiteral("confirmed"), QStringLiteral("redo"), QStringLiteral("archived")}) {
+        const auto current = QJsonObject::fromVariantMap(snapshot()).toVariantMap();
+        require(controller.setShotWorkflowStatus(projectId, episodeId, current, status), controller.errorMessage());
+        require(snapshot().value("workflowStatus") == status, QStringLiteral("未保存制作进度：") + status);
+    }
     save(controller);
     const auto expected = controller.shots();
-    require(controller.closeProject() && controller.openProject(projectPath) && controller.shots() == expected, controller.errorMessage());
+    require(controller.closeProject() && controller.openProject(projectPath) && controller.shots() == expected
+        && find(controller.shots(), shotId).value("workflowStatus") == QStringLiteral("archived"), controller.errorMessage());
+    const auto shotsBeforeCopy = controller.shots();
+    const auto structure = controller.storyStructureSnapshot();
+    const auto copyPreview = controller.previewStoryStructure(structure, QStringLiteral("copy_shot"), shotId, {});
+    require(!copyPreview.isEmpty() && controller.applyStoryStructure(structure, QStringLiteral("copy_shot"), shotId, {}),
+        controller.errorMessage());
+    int copiedShotCount = 0;
+    QString copiedShotId;
+    for (const auto& value : controller.shots()) {
+        const auto shot = value.toMap();
+        const bool existed = std::any_of(shotsBeforeCopy.cbegin(), shotsBeforeCopy.cend(), [&](const auto& old) {
+            return old.toMap().value("id") == shot.value("id");
+        });
+        if (!existed) {
+            ++copiedShotCount;
+            copiedShotId = shot.value("id").toString();
+            require(shot.value("workflowStatus") == QStringLiteral("to_design"), QStringLiteral("复制镜头没有重置为待设计"));
+        }
+    }
+    require(copiedShotCount == 1, QStringLiteral("复制镜头数量错误"));
+    const auto originalShotCount = controller.shots().size();
     require(controller.duplicateScene(sceneId), controller.errorMessage());
     int designedShots = 0;
     for (const auto& value : controller.shots()) if (value.toMap().value("design").toMap() == design) ++designedShots;
-    require(designedShots == 2, QStringLiteral("复制场次丢失镜头设计"));
+    require(designedShots == 4 && controller.shots().size() == originalShotCount + 3,
+        QStringLiteral("复制场次丢失镜头设计"));
+    for (qsizetype i = originalShotCount; i < controller.shots().size(); ++i)
+        require(controller.shots()[i].toMap().value("workflowStatus") == QStringLiteral("to_design"),
+            QStringLiteral("复制场次未重置镜头制作进度"));
+    auto candidateBaseline = find(controller.shots(), copiedShotId);
+    auto alternativeDesign = design;
+    alternativeDesign.insert(QStringLiteral("subject"), QStringLiteral("镜中倒影与旧钟"));
+    const QString alternativeDescription = QStringLiteral("她从镜中发现钟面反射出另一个房间。" );
+    require(!controller.saveShotDesignCandidate(projectId, episodeId, candidateBaseline,
+                QStringLiteral("  "), alternativeDescription, alternativeDesign)
+        && find(controller.shots(), copiedShotId).value("designCandidates").toList().isEmpty(),
+        QStringLiteral("空名称候选被保存"));
+    require(controller.saveShotDesignCandidate(projectId, episodeId, candidateBaseline,
+                QStringLiteral("镜中线索"), alternativeDescription, alternativeDesign),
+        controller.errorMessage());
+    require(!controller.setShotDesignCandidateRejected(projectId, episodeId, candidateBaseline,
+                {}, true), QStringLiteral("接受候选后未拒绝过期编辑快照"));
+    auto candidateShot = find(controller.shots(), copiedShotId);
+    auto candidates = candidateShot.value("designCandidates").toList();
+    require(candidates.size() == 1, QStringLiteral("候选没有写入镜头"));
+    const QString firstCandidateId = candidates.first().toMap().value("id").toString();
+    candidateBaseline = candidateShot;
+    require(controller.setShotDesignCandidateRejected(projectId, episodeId, candidateBaseline,
+                firstCandidateId, true), controller.errorMessage());
+    require(find(controller.shots(), copiedShotId).value("design").toMap() == design,
+        QStringLiteral("拒绝候选改写了正式镜头"));
+    candidateBaseline = find(controller.shots(), copiedShotId);
+    require(!controller.adoptShotDesignCandidate(projectId, episodeId, candidateBaseline, firstCandidateId),
+        QStringLiteral("被拒绝的候选仍可直接采用"));
+    require(controller.setShotDesignCandidateRejected(projectId, episodeId, candidateBaseline,
+                firstCandidateId, false), controller.errorMessage());
+    candidateBaseline = find(controller.shots(), copiedShotId);
+    require(controller.adoptShotDesignCandidate(projectId, episodeId, candidateBaseline, firstCandidateId),
+        controller.errorMessage());
+    candidateShot = find(controller.shots(), copiedShotId);
+    require(candidateShot.value("design").toMap() == alternativeDesign
+        && candidateShot.value("description") == alternativeDescription
+        && candidateShot.value("designCandidates").toList().first().toMap().value("status") == QStringLiteral("accepted"),
+        QStringLiteral("采用候选未更新正式设计或状态"));
+    auto secondAlternative = alternativeDesign;
+    secondAlternative.insert(QStringLiteral("cameraMovement"), QStringLiteral("快速横移"));
+    candidateBaseline = candidateShot;
+    require(controller.saveShotDesignCandidate(projectId, episodeId, candidateBaseline,
+                QStringLiteral("快速横移方案"), QStringLiteral("镜头横向掠过钟面。"), secondAlternative),
+        controller.errorMessage());
+    candidateBaseline = find(controller.shots(), copiedShotId);
+    const auto secondCandidateId = candidateBaseline.value("designCandidates").toList().last().toMap()
+                                      .value("id").toString();
+    require(controller.adoptShotDesignCandidate(projectId, episodeId, candidateBaseline, secondCandidateId),
+        controller.errorMessage());
+    candidateShot = find(controller.shots(), copiedShotId);
+    candidates = candidateShot.value("designCandidates").toList();
+    require(candidateShot.value("design").toMap() == secondAlternative
+        && candidates[0].toMap().value("status") == QStringLiteral("candidate")
+        && candidates[1].toMap().value("status") == QStringLiteral("accepted"),
+        QStringLiteral("替换采用候选后旧采用状态未回退"));
+    const auto persistedCandidates = candidateShot.value("designCandidates");
+    const int copiedShotIndex = candidateShot.value("sortOrder").toInt();
+    save(controller);
+    require(controller.closeProject() && controller.openProject(projectPath)
+        && find(controller.shots(), copiedShotId).value("designCandidates") == persistedCandidates,
+        QStringLiteral("候选保存后重开丢失"));
+    const QVariantMap savedRouteBaseline = controller.storyboardVersionBaseline();
+    require(controller.createStoryboardVersion(savedRouteBaseline, QStringLiteral("悬疑路线 A")),
+        controller.errorMessage());
+    require(controller.storyboardVersions().size() == 1
+        && controller.storyboardVersions().first().toMap().value("summary") == QStringLiteral("悬疑路线 A"),
+        QStringLiteral("分镜路线版本未保存或未显示"));
+    const QString originalRouteDescription = find(controller.shots(), copiedShotId)
+                                                 .value("description").toString();
+    require(controller.updateShot(copiedShotId, QStringLiteral("修改后的镜头"),
+                                  QStringLiteral("切换到另一个房间。"))
+        && controller.createShot(sceneId), controller.errorMessage());
+    const auto changedRouteBaseline = controller.storyboardVersionBaseline();
+    const QString routeVersionId = controller.storyboardVersions().first().toMap().value("id").toString();
+    auto routePreview = controller.previewStoryboardVersion(changedRouteBaseline, routeVersionId);
+    require(routePreview.value("canRestore").toBool()
+        && routePreview.value("changedCount").toInt() >= 1
+        && routePreview.value("removedCount").toInt() == 1,
+        QStringLiteral("分镜路线恢复差异未正确预览"));
+    auto staleRouteBaseline = changedRouteBaseline;
+    require(controller.updateShot(copiedShotId, QStringLiteral("预览后改动"),
+                                  QStringLiteral("预览后的镜头内容。")), controller.errorMessage());
+    routePreview = controller.previewStoryboardVersion(staleRouteBaseline, routeVersionId);
+    require(routePreview.value("stale").toBool() && !routePreview.value("canRestore").toBool()
+        && !controller.restoreStoryboardVersion(staleRouteBaseline, routeVersionId),
+        QStringLiteral("过期分镜恢复预览仍可提交"));
+    const auto latestRouteBaseline = controller.storyboardVersionBaseline();
+    routePreview = controller.previewStoryboardVersion(latestRouteBaseline, routeVersionId);
+    require(routePreview.value("canRestore").toBool()
+        && controller.restoreStoryboardVersion(latestRouteBaseline, routeVersionId),
+        controller.errorMessage());
+    require(controller.shots().size() == savedRouteBaseline.value("shots").toList().size()
+        && find(controller.shots(), copiedShotId).value("description") == originalRouteDescription,
+        QStringLiteral("分镜路线恢复未回到保存内容"));
+    require(controller.storyboardVersions().size() == 2,
+        QStringLiteral("路线恢复前没有自动保留当前路线"));
+    const auto originalCandidateIds = [&] {
+        QStringList ids;
+        for (const auto& value : persistedCandidates.toList()) ids.append(value.toMap().value("id").toString());
+        return ids;
+    }();
+    const auto sourceEpisodeShots = controller.shots();
     require(controller.duplicateEpisode(episodeId), controller.errorMessage());
-    designedShots = 0;
-    for (const auto& value : controller.shots()) if (value.toMap().value("design").toMap() == design) ++designedShots;
-    require(designedShots == 2 && controller.currentEpisodeId() != episodeId, QStringLiteral("复制剧集丢失镜头设计"));
+    const auto duplicatedEpisodeShots = controller.shots();
+    require(duplicatedEpisodeShots.size() == sourceEpisodeShots.size()
+        && controller.currentEpisodeId() != episodeId, QStringLiteral("复制剧集改变镜头数量"));
+    for (qsizetype i = 0; i < sourceEpisodeShots.size(); ++i)
+        require(duplicatedEpisodeShots[i].toMap().value("design")
+                    == sourceEpisodeShots[i].toMap().value("design"),
+            QStringLiteral("复制剧集丢失镜头设计"));
+    const auto duplicatedShot = duplicatedEpisodeShots.at(copiedShotIndex).toMap();
+    require(duplicatedShot.value("id").toString() != copiedShotId,
+        QStringLiteral("复制剧集复用了镜头身份"));
+    const auto duplicatedCandidates = duplicatedShot.value("designCandidates").toList();
+    require(duplicatedCandidates.size() == originalCandidateIds.size(), QStringLiteral("复制剧集丢失候选"));
+    for (qsizetype i = 0; i < duplicatedCandidates.size(); ++i)
+        require(!originalCandidateIds.contains(duplicatedCandidates[i].toMap().value("id").toString())
+            && duplicatedCandidates[i].toMap().value("status") == QStringLiteral("candidate"),
+            QStringLiteral("复制剧集复用了候选身份或保留旧采用状态"));
     save(controller);
     require(controller.closeProject(), controller.errorMessage());
 
@@ -165,8 +322,20 @@ void verifyWorkflow()
             && reader.openProject(restored.path, nullptr, &error), error);
         ProjectDraft draft;
         require(reader.loadDraft(&draft, &error), error);
+        const auto routeHistory = reader.loadHistory(QStringLiteral("storyboard_version"),
+                                                     sourceDraft.episodes[0].id, &error);
+        require(error.isEmpty(), error);
         require(includeShots ? draft.episodes[0].shots[1].design == sourceDraft.episodes[0].shots[1].design
             : draft.episodes[0].shots.isEmpty(), QStringLiteral("打包恢复未遵循分镜范围或丢失设计字段"));
+        if (includeShots) {
+            const auto packagedCandidateShot = std::find_if(draft.episodes[0].shots.cbegin(),
+                draft.episodes[0].shots.cend(), [&](const ShotDraft& shot) { return shot.id == copiedShotId; });
+            require(packagedCandidateShot != draft.episodes[0].shots.cend()
+                && packagedCandidateShot->designCandidates.size() == 2
+                && routeHistory.size() == 2, QStringLiteral("完整资料包丢失镜头候选或路线版本"));
+        } else {
+            require(routeHistory.isEmpty(), QStringLiteral("排除分镜的资料包泄露路线版本"));
+        }
         reader.closeProject();
     }
     ProjectInfo copy;
@@ -194,7 +363,9 @@ void verifyMigration()
     withDatabase(path, [](QSqlDatabase& db) {
         QSqlQuery query(db);
         require(query.exec(QStringLiteral("ALTER TABLE shots DROP COLUMN design_json"))
+            && query.exec(QStringLiteral("ALTER TABLE shots DROP COLUMN design_candidates_json"))
             && query.exec(QStringLiteral("ALTER TABLE visual_references DROP COLUMN assets_json"))
+            && query.exec(QStringLiteral("ALTER TABLE shots DROP COLUMN workflow_status"))
             && query.exec(QStringLiteral("DROP TABLE scene_bible_items"))
             && query.exec(QStringLiteral("ALTER TABLE scenes DROP COLUMN breakdown_json"))
             && query.exec(QStringLiteral("PRAGMA user_version=14")), query.lastError().text());
@@ -214,8 +385,12 @@ void verifyMigration()
     };
     withDatabase(path, [](QSqlDatabase& db) {
         QSqlQuery query(db);
-        require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next() && query.value(0).toInt() == 19,
-            QStringLiteral("未升级到当前 v19"));
+        require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next() && query.value(0).toInt() == 21,
+            QStringLiteral("未升级到当前 v21"));
+        require(query.exec(QStringLiteral("SELECT workflow_status FROM shots")) && query.next()
+            && query.value(0).toString() == QStringLiteral("to_design"), QStringLiteral("旧镜头进度迁移默认值错误"));
+        require(query.exec(QStringLiteral("SELECT design_candidates_json FROM shots")) && query.next()
+            && query.value(0).toString() == QStringLiteral("[]"), QStringLiteral("旧镜头候选迁移默认值错误"));
         require(query.exec(QStringLiteral("UPDATE shots SET design_json='[]'")), query.lastError().text());
     });
     const auto corruptBytes = beforeBadData();

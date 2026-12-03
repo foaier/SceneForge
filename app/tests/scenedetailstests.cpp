@@ -208,7 +208,9 @@ void verifyMigrationAndFailures()
         sql(db, QStringLiteral("DROP TABLE scene_bible_items"));
         sql(db, QStringLiteral("ALTER TABLE scenes DROP COLUMN breakdown_json"));
         sql(db, QStringLiteral("PRAGMA user_version=16"));
+        sql(db, QStringLiteral("ALTER TABLE shots DROP COLUMN design_candidates_json"));
         sql(db, QStringLiteral("ALTER TABLE visual_references DROP COLUMN assets_json"));
+        sql(db, QStringLiteral("ALTER TABLE shots DROP COLUMN workflow_status"));
     });
     require(controller.openProject(path) && controller.sceneDetailsSnapshot(id) == original, controller.errorMessage());
     require(controller.closeProject(), controller.errorMessage());
@@ -229,7 +231,9 @@ void verifyMigrationAndFailures()
         require(query.exec("PRAGMA user_version") && query.next() && query.value(0).toInt() == 16, QStringLiteral("失败仍提升版本"));
         query.finish();
         sql(db, QStringLiteral("DROP TABLE scene_bible_items"));
+        sql(db, QStringLiteral("ALTER TABLE shots DROP COLUMN design_candidates_json"));
         sql(db, QStringLiteral("ALTER TABLE visual_references DROP COLUMN assets_json"));
+        sql(db, QStringLiteral("ALTER TABLE shots DROP COLUMN workflow_status"));
         sql(db, QStringLiteral("ALTER TABLE scenes DROP COLUMN breakdown_json"));
     });
     require(controller.openProject(path), controller.errorMessage());

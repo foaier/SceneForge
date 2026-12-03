@@ -140,11 +140,16 @@ void verify()
     require(c.closeProject(), c.errorMessage());
     auto db = QSqlDatabase::addDatabase("QSQLITE", "asset-migration");
     db.setDatabaseName(QDir(path).filePath("project.sqlite")); require(db.open(), "db");
-    QSqlQuery q(db); require(q.exec("ALTER TABLE visual_references DROP COLUMN assets_json") && q.exec("PRAGMA user_version=18"), "downgrade");
+    QSqlQuery q(db); require(q.exec("ALTER TABLE shots DROP COLUMN design_candidates_json")
+        && q.exec("ALTER TABLE visual_references DROP COLUMN assets_json")
+        && q.exec("ALTER TABLE shots DROP COLUMN workflow_status") && q.exec("PRAGMA user_version=18"), "downgrade");
     db.close();
     require(c.setLibraryRoot(temporary.filePath("library")) && c.openProject(path), c.errorMessage());
     require(c.visualReferences().size() == 2 && assets(c, ref).isEmpty(), QStringLiteral("旧条目迁移错误"));
-    require(QDir(QDir(path).filePath("backups/migrations")).entryList({"before-schema-19-*.sqlite"}, QDir::Files).size() == 1, QStringLiteral("迁移备份缺失"));
+    require(QDir(QDir(path).filePath("backups/migrations")).entryList({"before-schema-19-*.sqlite"}, QDir::Files).size() == 1
+        && QDir(QDir(path).filePath("backups/migrations")).entryList({"before-schema-20-*.sqlite"}, QDir::Files).size() == 1
+        && QDir(QDir(path).filePath("backups/migrations")).entryList({"before-schema-21-*.sqlite"}, QDir::Files).size() == 1,
+        QStringLiteral("迁移备份缺失"));
     require(c.closeProject(), c.errorMessage());
     require(db.open() && q.exec("PRAGMA user_version=18"), "prepare migration conflict");
     db.close();
@@ -152,7 +157,9 @@ void verify()
     require(db.open() && q.exec("PRAGMA user_version") && q.next() && q.value(0).toInt() == 18,
         QStringLiteral("迁移失败仍提升版本"));
     q.finish();
-    require(q.exec("ALTER TABLE visual_references DROP COLUMN assets_json"), "repair migration fixture");
+    require(q.exec("ALTER TABLE shots DROP COLUMN design_candidates_json")
+        && q.exec("ALTER TABLE visual_references DROP COLUMN assets_json")
+        && q.exec("ALTER TABLE shots DROP COLUMN workflow_status"), "repair migration fixture");
     db.close();
     require(c.openProject(path) && c.closeProject(), c.errorMessage());
 }

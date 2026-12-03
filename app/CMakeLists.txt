@@ -51,6 +51,10 @@ add_library(sceneforge_core STATIC
     src/project/qualityreviewstore.h
     src/project/shotdesign.cpp
     src/project/shotdesign.h
+    src/project/shotdesigncandidate.cpp
+    src/project/shotdesigncandidate.h
+    src/project/shotworkflow.cpp
+    src/project/shotworkflow.h
     src/project/projectcontrollerpackagerestore.cpp
     src/project/projectpackagemanifest.cpp
     src/project/projectpackagemanifest.h
@@ -160,6 +164,9 @@ qt_add_qml_module(SceneForge
         qml/ProjectRemovalDialog.qml
         qml/ProjectDuplicateDialog.qml
         qml/ShotDesignDialog.qml
+        qml/ShotboardVersionsPanel.qml
+        qml/ShotWorkflowControl.qml
+        qml/ShotAssociationsPanel.qml
         qml/SceneDetailsDialog.qml
         qml/SceneReviewDialog.qml
         qml/StoryStructureDialog.qml

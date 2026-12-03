@@ -256,7 +256,9 @@ void prepareVersion17(const QString& file)
             "assessment_status,review_status,reason,created_at,updated_at) VALUES('legacy','source','原设定','变化','shot',"
             "'原始证据','located','intentional','原始理由','old-created','old-updated')");
         sql(db, "PRAGMA user_version=17");
+        sql(db, "ALTER TABLE shots DROP COLUMN design_candidates_json");
         sql(db, "ALTER TABLE visual_references DROP COLUMN assets_json");
+        sql(db, "ALTER TABLE shots DROP COLUMN workflow_status");
     });
 }
 void verifyMigrationAndFailure()
@@ -284,7 +286,7 @@ void verifyMigrationAndFailure()
     require(c.openProject(path) && links(c, scene).isEmpty(), c.errorMessage());
     withDatabase(file, [](QSqlDatabase& db) {
         QSqlQuery query(db);
-        require(query.exec("PRAGMA user_version") && query.next() && query.value(0).toInt() == 19, QStringLiteral("迁移版本错误"));
+        require(query.exec("PRAGMA user_version") && query.next() && query.value(0).toInt() == 21, QStringLiteral("迁移版本错误"));
         require(query.exec("SELECT evidence,review_status,reason,created_at,updated_at FROM story_impact_findings WHERE impact_id='legacy'")
             && query.next() && query.value(0) == QStringLiteral("原始证据") && query.value(1) == "intentional"
             && query.value(2) == QStringLiteral("原始理由") && query.value(3) == "old-created" && query.value(4) == "old-updated",

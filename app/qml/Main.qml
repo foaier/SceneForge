@@ -2783,6 +2783,11 @@ ApplicationWindow {
                                                 shotCard.shotInfo.id)
                                         }
                                     }
+                                    ShotWorkflowControl {
+                                        Layout.fillWidth: true
+                                        projects: projectController
+                                        shot: shotCard.shotInfo
+                                    }
                                     TextArea {
                                         Accessible.name: qsTr("%1的画面描述").arg(shotCard.shotInfo.title)
                                         Keys.priority: Keys.BeforeItem
@@ -2838,51 +2843,13 @@ ApplicationWindow {
                                             onClicked: projectController.moveShot(shotCard.shotInfo.id, 1)
                                         }
                                     }
-                                    Text {
-                                        text: qsTr("关联剧本段落")
-                                        color: secondaryText
-                                        font.pixelSize: 12
-                                    }
-                                    Flow {
+                                    ShotAssociationsPanel {
                                         Layout.fillWidth: true
-                                        Repeater {
-                                            model: projectController.scriptBlocks
-                                            delegate: CheckBox {
-                                                required property var modelData
-                                                objectName: "shotScriptBlockLink_"
-                                                             + shotCard.shotInfo.id + "_"
-                                                             + modelData.id
-                                                text: qsTr("%1 · %2").arg(modelData.sortOrder + 1)
-                                                         .arg(window.scriptBlockTypeLabel(
-                                                             modelData.blockType))
-                                                checked: shotCard.shotInfo.scriptBlockIds.includes(
-                                                             modelData.id)
-                                                onToggled: projectController.setShotScriptBlock(
-                                                    shotCard.shotInfo.id, modelData.id, checked)
-                                            }
-                                        }
-                                    }
-                                    Text {
-                                        text: qsTr("关联创作圣经条目")
-                                        color: secondaryText
-                                        font.pixelSize: 12
-                                    }
-                                    Flow {
-                                        Layout.fillWidth: true
-                                        Repeater {
-                                            model: projectController.bibleItems
-                                            delegate: CheckBox {
-                                                required property var modelData
-                                                objectName: "shotBibleItemLink_"
-                                                             + shotCard.shotInfo.id + "_"
-                                                             + modelData.id
-                                                text: modelData.name
-                                                checked: shotCard.shotInfo.bibleItemIds.includes(
-                                                             modelData.id)
-                                                onToggled: projectController.setShotBibleReference(
-                                                    shotCard.shotInfo.id, modelData.id, checked)
-                                            }
-                                        }
+                                        projects: projectController
+                                        shot: shotCard.shotInfo
+                                        scriptBlockTypes: window.scriptBlockTypes
+                                        bibleTypes: window.bibleTypes
+                                        bibleCertaintyStatuses: window.bibleCertaintyStatuses
                                     }
                                 }
                             }

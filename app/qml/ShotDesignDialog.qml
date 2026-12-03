@@ -11,6 +11,8 @@ Dialog {
     property string projectId: ""
     property string episodeId: ""
     property string localError: ""
+    property string candidateTitle: ""
+    property string selectedCandidateId: ""
     property bool professional: false
     readonly property var fields: [
         { key: "shotSize", label: qsTr("景别"), hint: qsTr("例如：远景、近景、特写") },
@@ -28,7 +30,7 @@ Dialog {
     parent: Overlay.overlay
     anchors.centerIn: parent
     width: Math.min(720, parent.width - 32)
-    height: Math.min(660, parent.height - 32)
+    height: Math.min(820, parent.height - 32)
     closePolicy: Popup.NoAutoClose
     palette.window: "#27292D"
     palette.windowText: "#ECEDEF"
@@ -47,6 +49,9 @@ Dialog {
         episodeId = projects.currentEpisodeId
         description.text = baseline.description || ""
         duration.text = design.durationSeconds > 0 ? String(design.durationSeconds) : ""
+        candidateTitle = ""
+        selectedCandidateId = ""
+        storyboardVersionsPanel.reset()
         professional = false
         localError = ""
         open()
@@ -63,6 +68,77 @@ Dialog {
         if (projects.updateShotDesign(projectId, episodeId, baseline, description.text, candidate)) close()
         else localError = projects.errorMessage
     }
+    function currentDesignDraft() {
+        var result = Object.assign({}, design)
+        result.durationSeconds = duration.text.trim() === "" ? 0 : Number(duration.text.trim())
+        return result
+    }
+    function refreshBaseline() {
+        var current = projects.shots.find(function(shot) { return shot.id === baseline.id })
+        if (current) baseline = JSON.parse(JSON.stringify(current))
+    }
+    function saveCandidate() {
+        if (candidateTitle.trim() === "") {
+            localError = qsTr("请为候选填写名称。")
+            return
+        }
+        var value = duration.text.trim()
+        if (value !== "" && (!/^(\d+(\.\d*)?|\.\d+)$/.test(value) || !isFinite(Number(value)))) {
+            localError = qsTr("预计时长请输入非负秒数，例如 3.5；留空表示待决定。")
+            duration.forceActiveFocus(Qt.OtherFocusReason)
+            return
+        }
+        if (projects.saveShotDesignCandidate(projectId, episodeId, baseline, candidateTitle,
+                                              description.text, currentDesignDraft())) {
+            refreshBaseline()
+            var candidates = baseline.designCandidates || []
+            if (candidates.length > 0) selectedCandidateId = candidates[candidates.length - 1].id
+            candidateTitle = ""
+            localError = ""
+        } else localError = projects.errorMessage
+    }
+    function candidateStatusLabel(status) {
+        if (status === "accepted") return qsTr("已采用")
+        if (status === "rejected") return qsTr("已拒绝")
+        return qsTr("待比较")
+    }
+    function designSummary(value) {
+        if (!value) return qsTr("暂无设计内容")
+        var labels = [
+            ["shotSize", qsTr("景别")], ["composition", qsTr("构图")],
+            ["cameraAngle", qsTr("机位")], ["cameraMovement", qsTr("运动")],
+            ["subject", qsTr("主体")], ["action", qsTr("动作")],
+            ["emotion", qsTr("情绪")], ["soundNotes", qsTr("声音提示")]
+        ]
+        var lines = []
+        for (var i = 0; i < labels.length; ++i)
+            if (value[labels[i][0]]) lines.push(labels[i][1] + "：" + value[labels[i][0]])
+        if (Number(value.durationSeconds) > 0)
+            lines.push(qsTr("预计时长：%1 秒").arg(value.durationSeconds))
+        return lines.join("\n") || qsTr("暂无专业字段")
+    }
+    function selectedCandidate() {
+        var candidates = baseline.designCandidates || []
+        for (var i = 0; i < candidates.length; ++i)
+            if (candidates[i].id === selectedCandidateId) return candidates[i]
+        return null
+    }
+    function updateCandidateStatus(candidate, rejected) {
+        if (projects.setShotDesignCandidateRejected(projectId, episodeId, baseline,
+                                                     candidate.id, rejected)) {
+            refreshBaseline()
+            localError = ""
+        } else localError = projects.errorMessage
+    }
+    function adoptCandidate(candidate) {
+        if (projects.adoptShotDesignCandidate(projectId, episodeId, baseline, candidate.id)) {
+            refreshBaseline()
+            description.text = baseline.description || ""
+            design = Object.assign({}, baseline.design)
+            duration.text = Number(design.durationSeconds) > 0 ? String(design.durationSeconds) : ""
+            localError = ""
+        } else localError = projects.errorMessage
+    }
     function reveal(item) {
         var point = item.mapToItem(form, 0, 0)
         var viewport = scroll.contentItem
@@ -72,7 +148,7 @@ Dialog {
                                                     point.y + item.height - viewport.height + 8))
     }
     onOpened: description.forceActiveFocus(Qt.PopupFocusReason)
-    onClosed: { baseline = ({}); design = ({}); localError = "" }
+    onClosed: { baseline = ({}); design = ({}); localError = ""; candidateTitle = ""; selectedCandidateId = "" }
     Shortcut { sequence: "Escape"; enabled: dialog.visible; onActivated: dialog.close() }
     contentItem: ColumnLayout {
         spacing: 10
@@ -145,6 +221,110 @@ Dialog {
                             onActiveFocusChanged: if (activeFocus) dialog.reveal(this)
                         }
                     }
+                }
+                Rectangle { Layout.fillWidth: true; height: 1; color: "#3A3D42" }
+                Label { text: qsTr("设计候选"); font.bold: true }
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("保存当前编辑草稿为候选，不会修改正式镜头；采用候选时才会更新正式设计。")
+                    wrapMode: Text.Wrap
+                    color: "#B8BBC2"
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    TextField {
+                        id: candidateName
+                        objectName: "shotCandidateTitle"
+                        Layout.fillWidth: true
+                        text: dialog.candidateTitle
+                        placeholderText: qsTr("候选名称，例如：低机位缓推")
+                        Accessible.name: qsTr("镜头设计候选名称")
+                        onTextEdited: dialog.candidateTitle = text
+                    }
+                    Button {
+                        objectName: "saveShotDesignCandidate"
+                        text: qsTr("保存为候选")
+                        onClicked: dialog.saveCandidate()
+                    }
+                }
+                Repeater {
+                    id: candidateRepeater
+                    objectName: "shotDesignCandidates"
+                    model: dialog.baseline.designCandidates || []
+                    delegate: Rectangle {
+                        required property var modelData
+                        objectName: "shotDesignCandidate_" + modelData.id
+                        Layout.fillWidth: true
+                        implicitHeight: candidateLayout.implicitHeight + 16
+                        color: dialog.selectedCandidateId === modelData.id ? "#34373D" : "#2C2E33"
+                        border.color: "#484B51"
+                        radius: 5
+                        ColumnLayout {
+                            id: candidateLayout
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Label { text: modelData.title; font.bold: true; Layout.fillWidth: true; elide: Text.ElideRight }
+                                Label { text: dialog.candidateStatusLabel(modelData.status); color: "#C49A57" }
+                                Button {
+                                    objectName: "compareShotCandidate_" + modelData.id
+                                    text: qsTr("比较")
+                                    Accessible.name: qsTr("比较候选：%1").arg(modelData.title)
+                                    onClicked: dialog.selectedCandidateId = modelData.id
+                                }
+                                Button {
+                                    objectName: "adoptShotCandidate_" + modelData.id
+                                    text: qsTr("采用")
+                                    enabled: modelData.status !== "rejected"
+                                    Accessible.name: qsTr("采用候选：%1").arg(modelData.title)
+                                    onClicked: dialog.adoptCandidate(modelData)
+                                }
+                                Button {
+                                    objectName: "rejectShotCandidate_" + modelData.id
+                                    text: modelData.status === "rejected" ? qsTr("恢复") : qsTr("拒绝")
+                                    enabled: modelData.status !== "accepted"
+                                    Accessible.name: modelData.status === "rejected"
+                                        ? qsTr("恢复候选：%1").arg(modelData.title)
+                                        : qsTr("拒绝候选：%1").arg(modelData.title)
+                                    onClicked: dialog.updateCandidateStatus(modelData, modelData.status !== "rejected")
+                                }
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: modelData.description || qsTr("没有额外画面描述")
+                                wrapMode: Text.Wrap
+                                color: "#B8BBC2"
+                            }
+                        }
+                    }
+                }
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: 2
+                    visible: dialog.selectedCandidate() !== null
+                    Label { text: qsTr("当前正式设计"); font.bold: true }
+                    Label { text: qsTr("选中候选：%1").arg(dialog.selectedCandidate() ? dialog.selectedCandidate().title : ""); font.bold: true }
+                    Text {
+                        Layout.fillWidth: true
+                        text: (dialog.baseline.description || qsTr("没有画面描述")) + "\n" + dialog.designSummary(dialog.baseline.design)
+                        wrapMode: Text.Wrap
+                        color: "#D3D5D9"
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: dialog.selectedCandidate()
+                            ? (dialog.selectedCandidate().description || qsTr("没有画面描述")) + "\n" + dialog.designSummary(dialog.selectedCandidate().design)
+                            : ""
+                        wrapMode: Text.Wrap
+                        color: "#D3D5D9"
+                    }
+                }
+                ShotboardVersionsPanel {
+                    id: storyboardVersionsPanel
+                    objectName: "shotboardVersionsPanel"
+                    Layout.fillWidth: true
+                    projects: dialog.projects
                 }
             }
         }

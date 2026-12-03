@@ -175,7 +175,9 @@ void verifyMigrationAndFailure()
     const auto addressed = QString(64, QLatin1Char('b'));
     withDatabase(file, [&](QSqlDatabase& db) {
         sql(db, QStringLiteral("DROP TABLE quality_finding_reviews"));
+        sql(db, QStringLiteral("ALTER TABLE shots DROP COLUMN design_candidates_json"));
         sql(db, QStringLiteral("ALTER TABLE visual_references DROP COLUMN assets_json"));
+        sql(db, QStringLiteral("ALTER TABLE shots DROP COLUMN workflow_status"));
         sql(db, QStringLiteral("DROP TABLE scene_bible_items"));
         sql(db, QStringLiteral("ALTER TABLE scenes DROP COLUMN breakdown_json"));
         sql(db, QStringLiteral("CREATE TABLE quality_finding_reviews(finding_id TEXT PRIMARY KEY, "
@@ -200,12 +202,14 @@ void verifyMigrationAndFailure()
     }, true);
     withDatabase(file, [](QSqlDatabase& db) {
         QSqlQuery query(db);
-        require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next() && query.value(0).toInt() == 19, QStringLiteral("版本未升级"));
+        require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next() && query.value(0).toInt() == 21, QStringLiteral("版本未升级"));
         require(query.exec(QStringLiteral("SELECT updated_at FROM quality_finding_reviews ORDER BY finding_id"))
             && query.next() && query.value(0) == QStringLiteral("old-time-a"), QStringLiteral("升级修改原记录时间"));
         query.finish();
         sql(db, QStringLiteral("CREATE TABLE quality_finding_reviews_v16(blocked TEXT)"));
+        sql(db, QStringLiteral("ALTER TABLE shots DROP COLUMN design_candidates_json"));
         sql(db, QStringLiteral("ALTER TABLE visual_references DROP COLUMN assets_json"));
+        sql(db, QStringLiteral("ALTER TABLE shots DROP COLUMN workflow_status"));
         sql(db, QStringLiteral("DROP TABLE scene_bible_items"));
         sql(db, QStringLiteral("ALTER TABLE scenes DROP COLUMN breakdown_json"));
         sql(db, QStringLiteral("PRAGMA user_version=15"));
