@@ -5,6 +5,7 @@
 #include "../platform/trash.h"
 
 #include <QList>
+#include <QJsonObject>
 #include <QLockFile>
 #include <QSqlDatabase>
 #include <QStringList>
@@ -46,6 +47,10 @@ public:
     QVariantList loadHistory(const QString& scopeType,
                              const QString& scopeId,
                              QString* errorMessage) const;
+    bool createStoryboardVersion(const QString& episodeId,
+                                 const QString& title,
+                                 const QJsonObject& snapshot,
+                                 QString* errorMessage);
     QVariantMap loadQualityFindingReviews(QString* errorMessage) const;
     bool setQualityFindingStatus(const QString& findingId,
                                  const QString& status,

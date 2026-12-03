@@ -2,6 +2,7 @@
 
 #include "../documents/documentimport.h"
 #include "shotdesign.h"
+#include "shotdesigncandidate.h"
 #include "scenebreakdown.h"
 
 #include <QString>
@@ -60,8 +61,10 @@ struct ShotDraft {
     QString description = QStringLiteral("");
     ShotDesign design;
     QString contentStatus = QStringLiteral("draft");
+    QString workflowStatus = QStringLiteral("to_design");
     QStringList scriptBlockIds;
     QStringList bibleItemIds;
+    QList<ShotDesignCandidateDraft> designCandidates;
 };
 
 // 视觉参考及实际图片候选；来源、授权和选择状态与关联关系一起保存。

@@ -44,6 +44,64 @@ QString escapedSqlString(const QString& value)
     return QStringLiteral("'") + escaped + QLatin1Char('\'');
 }
 
+bool sanitizeStoryboardVersionHistory(QSqlDatabase& database,
+                                     const ProjectPackageContents& contents,
+                                     QString* error)
+{
+    QSqlQuery select(database);
+    if (!select.exec(QStringLiteral(
+            "SELECT revision_id, snapshot_json FROM content_history "
+            "WHERE scope_type='storyboard_version'"))) {
+        assignError(error, QStringLiteral("无法读取分镜路线版本：") + select.lastError().text());
+        return false;
+    }
+    QList<QPair<QString, QString>> updates;
+    while (select.next()) {
+        const QString id = select.value(0).toString();
+        const auto document = QJsonDocument::fromJson(select.value(1).toString().toUtf8());
+        if (!document.isObject()) {
+            assignError(error, QStringLiteral("资料包中的分镜路线版本无法解析，已中止导出。"));
+            return false;
+        }
+        QJsonObject snapshot = document.object();
+        if (!contents.storyboard) continue;
+        QJsonArray shots = snapshot.value(QStringLiteral("shots")).toArray();
+        for (qsizetype index = 0; index < shots.size(); ++index) {
+            QJsonObject shot = shots.at(index).toObject();
+            if (!contents.storyAndScript) shot.insert(QStringLiteral("scriptBlockIds"), QJsonArray{});
+            if (!contents.creativeBible) shot.insert(QStringLiteral("bibleItemIds"), QJsonArray{});
+            shots.replace(index, shot);
+        }
+        snapshot.insert(QStringLiteral("shots"), shots);
+        if (!contents.visualReferences)
+            snapshot.insert(QStringLiteral("visualReferenceLinks"), QJsonArray{});
+        updates.append({id, QString::fromUtf8(QJsonDocument(snapshot).toJson(QJsonDocument::Compact))});
+    }
+    select.finish();
+    if (!contents.storyboard) {
+        QSqlQuery remove(database);
+        if (!remove.exec(QStringLiteral("DELETE FROM content_history WHERE scope_type='storyboard_version'"))) {
+            assignError(error, QStringLiteral("无法从资料包中排除分镜路线版本：")
+                               + remove.lastError().text());
+            return false;
+        }
+        return true;
+    }
+    for (const auto& [id, snapshot] : updates) {
+        QSqlQuery update(database);
+        update.prepare(QStringLiteral(
+            "UPDATE content_history SET snapshot_json=? WHERE revision_id=? AND scope_type='storyboard_version'"));
+        update.addBindValue(snapshot);
+        update.addBindValue(id);
+        if (!update.exec()) {
+            assignError(error, QStringLiteral("无法筛选分镜路线版本中的排除内容：")
+                               + update.lastError().text());
+            return false;
+        }
+    }
+    return true;
+}
+
 bool hashFile(const QString& path, QString* digest, qint64* size, QString* errorMessage,
               const std::function<bool(qint64)>& checkpoint = {})
 {
@@ -360,7 +418,7 @@ bool applyPackageContents(const QString& databasePath,
                 }
                 if (failure.isEmpty() && includeVersions && !contents.creativeBible
                     && !execute(QStringLiteral(
-                        "DELETE FROM content_history WHERE scope_type NOT IN ('scene','script_block')"))) {
+                        "DELETE FROM content_history WHERE scope_type NOT IN ('scene','script_block','storyboard_version')"))) {
                     failure = QStringLiteral("无法清除未纳入创作圣经的历史快照：")
                               + sqlError;
                 }
@@ -369,6 +427,10 @@ bool applyPackageContents(const QString& databasePath,
                     && !execute(QStringLiteral("UPDATE content_history SET snapshot_json="
                         "json_remove(snapshot_json,'$.bibleItemIds') WHERE scope_type='scene'"))) {
                     failure = QStringLiteral("无法清理场次历史中的设定关联：") + sqlError;
+                }
+                if (failure.isEmpty() && includeVersions
+                    && !sanitizeStoryboardVersionHistory(database, contents, &failure)) {
+                    // 具体失败原因由分镜路线版本筛选函数返回。
                 }
                 const bool includesAllContent = contents.storyAndScript
                     && contents.creativeBible && contents.storyboard

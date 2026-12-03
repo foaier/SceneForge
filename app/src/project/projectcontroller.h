@@ -54,6 +54,7 @@ class ProjectController final : public QObject {
     Q_PROPERTY(QVariantList allScenes READ allScenes NOTIFY draftChanged)
     Q_PROPERTY(QVariantList scriptBlocks READ scriptBlocks NOTIFY draftChanged)
     Q_PROPERTY(QVariantList shots READ shots NOTIFY draftChanged)
+    Q_PROPERTY(QVariantList shotWorkflowStatuses READ shotWorkflowStatuses CONSTANT)
     Q_PROPERTY(QVariantList visualReferences READ visualReferences NOTIFY draftChanged)
     Q_PROPERTY(QVariantList scriptVersions READ scriptVersions NOTIFY draftChanged)
     Q_PROPERTY(QVariantMap qualityReport READ qualityReport NOTIFY qualityReportChanged)
@@ -64,6 +65,7 @@ class ProjectController final : public QObject {
     Q_PROPERTY(QVariantList bibleItems READ bibleItems NOTIFY draftChanged)
     Q_PROPERTY(QVariantList projectHistory READ projectHistory NOTIFY historyChanged)
     Q_PROPERTY(QVariantList episodeHistory READ episodeHistory NOTIFY historyChanged)
+    Q_PROPERTY(QVariantList storyboardVersions READ storyboardVersions NOTIFY historyChanged)
     Q_PROPERTY(QString operationMessage READ operationMessage NOTIFY operationMessageChanged)
     Q_PROPERTY(QString lastSavedAt READ lastSavedAt NOTIFY projectChanged)
     Q_PROPERTY(QString briefDescription READ briefDescription NOTIFY draftChanged)
@@ -122,6 +124,7 @@ public:
     QVariantList allScenes() const;
     QVariantList scriptBlocks() const;
     QVariantList shots() const;
+    QVariantList shotWorkflowStatuses() const;
     QVariantList visualReferences() const;
     QVariantList scriptVersions() const;
     QVariantMap qualityReport() const;
@@ -140,6 +143,7 @@ public:
     QVariantList bibleItems() const;
     QVariantList projectHistory() const;
     QVariantList episodeHistory() const;
+    QVariantList storyboardVersions() const;
     QString operationMessage() const;
     QString lastSavedAt() const;
     QString briefDescription() const;
@@ -234,7 +238,24 @@ public:
     Q_INVOKABLE bool updateShotDesign(const QString& projectId, const QString& episodeId,
                                       const QVariantMap& baseline, const QString& description,
                                       const QVariantMap& design);
+    Q_INVOKABLE QVariantMap storyboardVersionBaseline() const;
+    Q_INVOKABLE bool createStoryboardVersion(const QVariantMap& baseline, const QString& title);
+    Q_INVOKABLE QVariantMap previewStoryboardVersion(const QVariantMap& baseline,
+                                                     const QString& versionId) const;
+    Q_INVOKABLE bool restoreStoryboardVersion(const QVariantMap& baseline,
+                                              const QString& versionId);
+    Q_INVOKABLE bool saveShotDesignCandidate(const QString& projectId, const QString& episodeId,
+                                             const QVariantMap& baseline, const QString& title,
+                                             const QString& description, const QVariantMap& design);
+    Q_INVOKABLE bool setShotDesignCandidateRejected(const QString& projectId, const QString& episodeId,
+                                                    const QVariantMap& baseline,
+                                                    const QString& candidateId, bool rejected);
+    Q_INVOKABLE bool adoptShotDesignCandidate(const QString& projectId, const QString& episodeId,
+                                              const QVariantMap& baseline,
+                                              const QString& candidateId);
     Q_INVOKABLE bool moveShot(const QString& shotId, int direction);
+    Q_INVOKABLE bool setShotWorkflowStatus(const QString& projectId, const QString& episodeId,
+                                           const QVariantMap& baseline, const QString& status);
     Q_INVOKABLE bool setShotScene(const QString& shotId, const QString& sceneId);
     Q_INVOKABLE bool updateShot(const QString& shotId,
                                 const QString& title,
@@ -461,6 +482,7 @@ private:
     QString m_selectedEpisodeId;
     QVariantList m_projectHistory;
     QVariantList m_episodeHistory;
+    QVariantList m_storyboardVersions;
     QVariantMap m_qualityReport;
     QVariantList m_storyImpacts;
     SaveState m_saveState = SaveState::Closed;

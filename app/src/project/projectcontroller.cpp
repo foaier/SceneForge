@@ -386,8 +386,10 @@ QVariantList ProjectController::shots() const
             {QStringLiteral("description"), shot.description},
             {QStringLiteral("design"), shotDesignToJson(shot.design).toVariantMap()},
             {QStringLiteral("contentStatus"), shot.contentStatus},
+            {QStringLiteral("workflowStatus"), shot.workflowStatus},
             {QStringLiteral("scriptBlockIds"), shot.scriptBlockIds},
-            {QStringLiteral("bibleItemIds"), shot.bibleItemIds}
+            {QStringLiteral("bibleItemIds"), shot.bibleItemIds},
+            {QStringLiteral("designCandidates"), shotDesignCandidatesToJson(shot.designCandidates).toVariantList()}
         });
     }
     return result;
@@ -568,6 +570,11 @@ QVariantList ProjectController::projectHistory() const
 QVariantList ProjectController::episodeHistory() const
 {
     return m_episodeHistory;
+}
+
+QVariantList ProjectController::storyboardVersions() const
+{
+    return m_storyboardVersions;
 }
 
 QString ProjectController::operationMessage() const
@@ -904,6 +911,7 @@ bool ProjectController::closeProject()
     m_selectedEpisodeId.clear();
     m_projectHistory.clear();
     m_episodeHistory.clear();
+    m_storyboardVersions.clear();
     m_storyImpacts.clear();
     setSaveState(SaveState::Closed);
     emit draftChanged();
@@ -1144,6 +1152,7 @@ bool ProjectController::duplicateEpisode(const QString& episodeId)
     for (ShotDraft& shot : copy.shots) {
         const QString oldId = shot.id;
         shot.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        regenerateShotDesignCandidateIds(&shot);
         shotIdMap.insert(oldId, shot.id);
         shot.sceneId = sceneIdMap.value(shot.sceneId);
         shot.contentStatus = QStringLiteral("draft");
@@ -1313,11 +1322,13 @@ bool ProjectController::duplicateScene(const QString& sceneId)
         }
         ShotDraft shotCopy = shot;
         shotCopy.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        regenerateShotDesignCandidateIds(&shotCopy);
         copiedShotIds.insert(shot.id, shotCopy.id);
         shotCopy.sceneId = copy.id;
         shotCopy.sortOrder = static_cast<int>(episode->shots.size() + copiedShots.size());
         shotCopy.title += QStringLiteral("（副本）");
         shotCopy.contentStatus = QStringLiteral("draft");
+        shotCopy.workflowStatus = QStringLiteral("to_design");
         for (QString& blockId : shotCopy.scriptBlockIds) {
             if (copiedBlockIds.contains(blockId)) {
                 blockId = copiedBlockIds.value(blockId);
@@ -1607,6 +1618,11 @@ bool ProjectController::updateShot(const QString& shotId,
         return true;
     }
     shot->title = normalizedTitle;
+    if (shot->description != normalizedDescription) {
+        for (auto& candidate : shot->designCandidates)
+            if (candidate.status == QStringLiteral("accepted"))
+                candidate.status = QStringLiteral("candidate");
+    }
     shot->description = normalizedDescription;
     shot->contentStatus = QStringLiteral("draft");
     invalidateConfirmation(episode);
@@ -4521,6 +4537,7 @@ void ProjectController::refreshHistory()
     if (!hasOpenProject()) {
         m_projectHistory.clear();
         m_episodeHistory.clear();
+        m_storyboardVersions.clear();
         emit historyChanged();
         return;
     }
@@ -4530,8 +4547,13 @@ void ProjectController::refreshHistory()
     if (error.isEmpty() && !m_selectedEpisodeId.isEmpty()) {
         m_episodeHistory = m_repository.loadHistory(QStringLiteral("episode"),
                                                    m_selectedEpisodeId, &error);
+        if (error.isEmpty()) {
+            m_storyboardVersions = m_repository.loadHistory(QStringLiteral("storyboard_version"),
+                                                             m_selectedEpisodeId, &error);
+        }
     } else {
         m_episodeHistory.clear();
+        m_storyboardVersions.clear();
     }
     if (!error.isEmpty()) {
         setError(error);

@@ -74,7 +74,9 @@ bool editStoryStructure(ProjectDraft* draft, const QString& operation,
         const auto index = std::distance(ep->shots.begin(), shot);
         if (operation == QStringLiteral("copy_shot") || operation == QStringLiteral("split_shot")) {
             auto copy = *shot;
+            copy.workflowStatus = QStringLiteral("to_design");
             copy.id = identity();
+            regenerateShotDesignCandidateIds(&copy);
             copy.title += operation == QStringLiteral("copy_shot") ? QStringLiteral("（副本）") : QStringLiteral("（后半镜头）");
             copy.contentStatus = QStringLiteral("draft");
             if (operation == QStringLiteral("split_shot")) {
@@ -84,6 +86,10 @@ bool editStoryStructure(ProjectDraft* draft, const QString& operation,
                     return fail(QStringLiteral("拆分点须大于 0 且小于镜头预计时长；请先设置时长。"));
                 copy.design.durationSeconds -= duration;
                 shot->design.durationSeconds = duration;
+                for (auto& candidate : shot->designCandidates)
+                    if (candidate.status == QStringLiteral("accepted"))
+                        candidate.status = QStringLiteral("candidate");
+                shot->workflowStatus = QStringLiteral("to_design");
                 shot->contentStatus = QStringLiteral("draft");
             }
             for (auto& ref : ep->visualReferences) if (ref.shotIds.contains(targetId)) ref.shotIds.append(copy.id);
@@ -93,6 +99,8 @@ bool editStoryStructure(ProjectDraft* draft, const QString& operation,
             if (index + 1 >= ep->shots.size() || ep->shots[index + 1].sceneId != shot->sceneId)
                 return fail(QStringLiteral("只能合并同一场次中相邻的镜头。"));
             const auto second = ep->shots[index + 1];
+            if (shot->designCandidates.size() + second.designCandidates.size() > 50)
+                return fail(QStringLiteral("合并后的镜头会超过 50 个设计候选上限，请先整理候选。"));
             shot->title = joined(shot->title, second.title).replace('\n', " / ");
             shot->description = joined(shot->description, second.description);
             for (auto field : {&ShotDesign::shotSize, &ShotDesign::composition, &ShotDesign::cameraAngle,
@@ -102,7 +110,17 @@ bool editStoryStructure(ProjectDraft* draft, const QString& operation,
                 ? shot->design.durationSeconds + second.design.durationSeconds : 0;
             shot->scriptBlockIds.append(second.scriptBlockIds); shot->scriptBlockIds.removeDuplicates();
             shot->bibleItemIds.append(second.bibleItemIds); shot->bibleItemIds.removeDuplicates();
+            for (auto& candidate : shot->designCandidates)
+                if (candidate.status == QStringLiteral("accepted"))
+                    candidate.status = QStringLiteral("candidate");
+            for (auto candidate : second.designCandidates) {
+                candidate.id = identity();
+                candidate.title = QStringLiteral("合并前下一镜头：") + candidate.title;
+                candidate.status = QStringLiteral("candidate");
+                shot->designCandidates.append(candidate);
+            }
             shot->contentStatus = QStringLiteral("draft");
+            shot->workflowStatus = QStringLiteral("to_design");
             for (auto& ref : ep->visualReferences) {
                 for (auto& id : ref.shotIds) if (id == second.id) id = targetId;
                 ref.shotIds.removeDuplicates();
