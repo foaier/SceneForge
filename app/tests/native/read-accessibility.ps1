@@ -60,6 +60,12 @@ foreach ($requestedName in $requestedNames) {
         password = $current.IsPassword
         labelledBy = if ($null -ne $current.LabeledBy) { $current.LabeledBy.Current.Name } else { '' }
     }
+    $togglePattern = $null
+    $hasTogglePattern = $element.TryGetCurrentPattern(
+        [System.Windows.Automation.TogglePattern]::Pattern, [ref]$togglePattern)
+    $observation.checkable = $hasTogglePattern
+    $observation.checked = $hasTogglePattern -and
+        $togglePattern.Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On
     $valuePattern = $null
     if (-not $current.IsPassword -and $element.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$valuePattern)) {
         $observation.readOnly = $valuePattern.Current.IsReadOnly

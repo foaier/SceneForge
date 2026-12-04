@@ -3,6 +3,7 @@
 #include "../src/project/projectlifecycleservice.h"
 #include "../src/project/projectpackageinspection.h"
 #include "../src/project/projectpackagerestorepreview.h"
+#include "../src/project/projectrepository.h"
 #include "../src/project/visualasset.h"
 #include <QCoreApplication>
 #include <QDir>
@@ -15,6 +16,7 @@
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <algorithm>
 #include <iostream>
 #include <source_location>
 #include <stdexcept>
@@ -140,7 +142,8 @@ void verify()
     require(c.closeProject(), c.errorMessage());
     auto db = QSqlDatabase::addDatabase("QSQLITE", "asset-migration");
     db.setDatabaseName(QDir(path).filePath("project.sqlite")); require(db.open(), "db");
-    QSqlQuery q(db); require(q.exec("ALTER TABLE shots DROP COLUMN design_candidates_json")
+    QSqlQuery q(db); require(q.exec("DROP TABLE shot_media_assets") && q.exec("DROP TABLE media_assets")
+        && q.exec("ALTER TABLE shots DROP COLUMN design_candidates_json")
         && q.exec("ALTER TABLE visual_references DROP COLUMN assets_json")
         && q.exec("ALTER TABLE shots DROP COLUMN workflow_status") && q.exec("PRAGMA user_version=18"), "downgrade");
     db.close();
@@ -148,7 +151,8 @@ void verify()
     require(c.visualReferences().size() == 2 && assets(c, ref).isEmpty(), QStringLiteral("旧条目迁移错误"));
     require(QDir(QDir(path).filePath("backups/migrations")).entryList({"before-schema-19-*.sqlite"}, QDir::Files).size() == 1
         && QDir(QDir(path).filePath("backups/migrations")).entryList({"before-schema-20-*.sqlite"}, QDir::Files).size() == 1
-        && QDir(QDir(path).filePath("backups/migrations")).entryList({"before-schema-21-*.sqlite"}, QDir::Files).size() == 1,
+        && QDir(QDir(path).filePath("backups/migrations")).entryList({"before-schema-21-*.sqlite"}, QDir::Files).size() == 1
+        && QDir(QDir(path).filePath("backups/migrations")).entryList({"before-schema-22-*.sqlite"}, QDir::Files).size() == 1,
         QStringLiteral("迁移备份缺失"));
     require(c.closeProject(), c.errorMessage());
     require(db.open() && q.exec("PRAGMA user_version=18"), "prepare migration conflict");
@@ -157,17 +161,130 @@ void verify()
     require(db.open() && q.exec("PRAGMA user_version") && q.next() && q.value(0).toInt() == 18,
         QStringLiteral("迁移失败仍提升版本"));
     q.finish();
-    require(q.exec("ALTER TABLE shots DROP COLUMN design_candidates_json")
+    require(q.exec("DROP TABLE shot_media_assets") && q.exec("DROP TABLE media_assets")
+        && q.exec("ALTER TABLE shots DROP COLUMN design_candidates_json")
         && q.exec("ALTER TABLE visual_references DROP COLUMN assets_json")
         && q.exec("ALTER TABLE shots DROP COLUMN workflow_status"), "repair migration fixture");
     db.close();
     require(c.openProject(path) && c.closeProject(), c.errorMessage());
+}
+
+void verifyReferenceSplitIsolation()
+{
+    QTemporaryDir temporary;
+    require(temporary.isValid(), QStringLiteral("无法创建独立参考测试目录。"));
+    const auto imagePath = temporary.filePath(QStringLiteral("候选.png"));
+    QImage image(32, 24, QImage::Format_RGB32);
+    image.fill(Qt::darkGreen);
+    require(image.save(imagePath), QStringLiteral("无法创建参考图片测试文件。"));
+
+    ProjectController controller;
+    require(controller.setLibraryRoot(temporary.filePath(QStringLiteral("作品库")))
+        && controller.createProject(QStringLiteral("镜头专用参考"), {})
+        && controller.createScene(), controller.errorMessage());
+    const QString sceneId = controller.scenes().first().toMap().value(QStringLiteral("id")).toString();
+    require(controller.createShot(sceneId) && controller.createShot(sceneId)
+        && controller.createVisualReference(sceneId), controller.errorMessage());
+    const auto shots = controller.shots();
+    const QString firstShotId = shots.at(0).toMap().value(QStringLiteral("id")).toString();
+    const QString secondShotId = shots.at(1).toMap().value(QStringLiteral("id")).toString();
+    const QString originalReferenceId = controller.visualReferences().first().toMap()
+                                            .value(QStringLiteral("id")).toString();
+    require(controller.setVisualReferenceShot(originalReferenceId, firstShotId, true)
+        && controller.setVisualReferenceShot(originalReferenceId, secondShotId, true)
+        && controller.importVisualImage(controller.visualReferenceSnapshot(originalReferenceId),
+                                        QUrl::fromLocalFile(imagePath), {}),
+        controller.errorMessage());
+    const QVariantMap originalImage = assets(controller, originalReferenceId).first().toMap();
+    require(controller.adoptVisualImage(controller.visualReferenceSnapshot(originalReferenceId),
+                                        originalImage.value(QStringLiteral("id")).toString()),
+            controller.errorMessage());
+    require(controller.splitVisualReferenceForShot(originalReferenceId, secondShotId),
+            controller.errorMessage());
+
+    QString independentReferenceId;
+    for (const QVariant& value : controller.visualReferences()) {
+        const QVariantMap reference = value.toMap();
+        if (reference.value(QStringLiteral("id")).toString() != originalReferenceId)
+            independentReferenceId = reference.value(QStringLiteral("id")).toString();
+    }
+    require(!independentReferenceId.isEmpty()
+        && controller.visualReferenceSnapshot(originalReferenceId).value(QStringLiteral("reference")).toMap()
+               .value(QStringLiteral("shotIds")).toStringList() == QStringList{firstShotId}
+        && controller.visualReferenceSnapshot(independentReferenceId).value(QStringLiteral("reference")).toMap()
+               .value(QStringLiteral("shotIds")).toStringList() == QStringList{secondShotId}
+        && assets(controller, originalReferenceId).first().toMap().value(QStringLiteral("status"))
+               == QStringLiteral("accepted")
+        && assets(controller, independentReferenceId).first().toMap().value(QStringLiteral("status"))
+               == QStringLiteral("accepted"),
+        QStringLiteral("拆分没有隔离镜头关系或复制初始采用图状态。"));
+
+    require(controller.importVisualImage(controller.visualReferenceSnapshot(independentReferenceId),
+                                         QUrl::fromLocalFile(imagePath), {}),
+            controller.errorMessage());
+    const QVariantList independentAssets = assets(controller, independentReferenceId);
+    const QString newAssetId = independentAssets.last().toMap().value(QStringLiteral("id")).toString();
+    require(controller.adoptVisualImage(controller.visualReferenceSnapshot(independentReferenceId), newAssetId),
+            controller.errorMessage());
+    require(assets(controller, originalReferenceId).size() == 1
+        && assets(controller, originalReferenceId).first().toMap().value(QStringLiteral("status"))
+               == QStringLiteral("accepted")
+        && assets(controller, independentReferenceId).first().toMap().value(QStringLiteral("status"))
+               == QStringLiteral("archived")
+        && assets(controller, independentReferenceId).last().toMap().value(QStringLiteral("status"))
+               == QStringLiteral("accepted"),
+        QStringLiteral("独立参考中的候选采用影响了共享参考的图片选择状态。"));
+
+    const QString projectPath = controller.currentProjectPath();
+    save(controller);
+    require(controller.closeProject() && controller.openProject(projectPath), controller.errorMessage());
+    require(controller.visualReferences().size() == 2
+        && controller.visualReferenceSnapshot(independentReferenceId).value(QStringLiteral("reference")).toMap()
+               .value(QStringLiteral("shotIds")).toStringList() == QStringList{secondShotId}
+        && assets(controller, originalReferenceId).first().toMap().value(QStringLiteral("status"))
+               == QStringLiteral("accepted")
+        && assets(controller, independentReferenceId).last().toMap().value(QStringLiteral("status"))
+               == QStringLiteral("accepted"),
+        QStringLiteral("拆分关系或独立选择状态在保存重开后丢失。"));
+
+    ProjectInfo source;
+    source.id = controller.currentProjectId();
+    source.name = controller.currentProjectName();
+    source.path = projectPath;
+    source.projectType = controller.currentProjectType();
+    QString error;
+    const QString packagePath = temporary.filePath(QStringLiteral("镜头专用参考.sfpackage"));
+    require(ProjectPackageService::createPackage(source, packagePath, true, &error), error);
+    const QString restoreLibrary = temporary.filePath(QStringLiteral("恢复作品库"));
+    require(QDir().mkpath(restoreLibrary), QStringLiteral("无法创建资料包恢复目录。"));
+    ProjectInfo restored;
+    require(ProjectPackageService::restorePackage(packagePath, restoreLibrary, &restored, &error), error);
+    ProjectRepository repository;
+    require(repository.setLibraryRoot(restoreLibrary, &error)
+        && repository.openProject(restored.path, nullptr, &error), error);
+    ProjectDraft restoredDraft;
+    require(repository.loadDraft(&restoredDraft, &error), error);
+    const auto restoredReference = std::find_if(restoredDraft.episodes.first().visualReferences.cbegin(),
+        restoredDraft.episodes.first().visualReferences.cend(),
+        [&independentReferenceId](const VisualReferenceDraft& value) {
+            return value.id == independentReferenceId;
+        });
+    require(restoredReference != restoredDraft.episodes.first().visualReferences.cend()
+        && restoredReference->shotIds == QStringList{secondShotId}
+        && restoredReference->assets.size() == 2
+        && restoredDraft.episodes.first().visualReferences.first().assets.first().toMap()
+               .value(QStringLiteral("status")) == QStringLiteral("accepted")
+        && restoredReference->assets.last().toMap().value(QStringLiteral("status"))
+               == QStringLiteral("accepted"),
+        QStringLiteral("资料包往返没有保留拆分关系和独立候选状态。"));
+    repository.closeProject();
+    require(controller.closeProject(), controller.errorMessage());
 }
 }
 int main(int argc, char** argv)
 {
     QCoreApplication app(argc, argv);
     QCoreApplication::setOrganizationName("SceneForgeTests"); QCoreApplication::setApplicationName("VisualAssetTests");
-    try { verify(); std::cout << "Visual sources, selection, copying, packages, recovery and migration passed.\n"; return 0; }
+    try { verify(); verifyReferenceSplitIsolation(); std::cout << "Visual sources, selection, copying, packages, recovery, migration and per-shot replacement isolation passed.\n"; return 0; }
     catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }

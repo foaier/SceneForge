@@ -1,4 +1,5 @@
 #pragma once
+#include <QByteArray>
 #include <QJsonArray>
 #include <QVariantList>
 #include <QString>
@@ -8,4 +9,6 @@ namespace sceneforge::project {
 bool validateVisualAssets(const QJsonArray& assets, QString* error);
 QString visualAssetFile(const QString& root, const QVariantMap& asset, bool verifyHash = true);
 bool storeVisualImage(const QString& root, const QString& source, QVariantMap* asset, QString* error);
+bool storeVisualImageBytes(const QString& root, const QByteArray& bytes,
+                           QVariantMap* asset, QString* error);
 } // 命名空间 sceneforge::project

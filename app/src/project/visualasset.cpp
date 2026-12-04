@@ -87,6 +87,17 @@ bool storeVisualImage(const QString& root, const QString& source, QVariantMap* a
     if (input.error() != QFileDevice::NoError || !input.atEnd() || bytes.size() > maximumBytes) {
         *error = QStringLiteral("图片读取失败或读取期间大小变化。"); return false;
     }
+    return storeVisualImageBytes(root, bytes, asset, error);
+}
+
+bool storeVisualImageBytes(const QString& root, const QByteArray& bytes,
+                           QVariantMap* asset, QString* error)
+{
+    QString ignored;
+    if (!error) error = &ignored;
+    if (!asset || bytes.isEmpty() || bytes.size() > maximumBytes) {
+        *error = QStringLiteral("图片候选为空或超过 32 MiB。"); return false;
+    }
     QBuffer buffer;
     buffer.setData(bytes); buffer.open(QIODevice::ReadOnly);
     QImageReader reader(&buffer);

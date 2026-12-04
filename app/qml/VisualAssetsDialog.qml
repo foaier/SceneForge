@@ -6,12 +6,19 @@ import QtQuick.Layouts
 Dialog {
     id: root
     required property var controller
+    required property var imageGenerationController
+    required property var settingsController
     property var baseline: ({})
     property string referenceId: ""
     property string selectedId: ""
+    property string compareId: ""
     property bool recovering: false
     property var selected: ({})
     property url selectedImageUrl: ""
+    signal requestSettings()
+    property var imageTasks: controller.aiGenerationTasks.filter(function(task) {
+        return task.operation === "image_generate" && task.targetId === root.referenceId
+    })
     objectName: "visualAssetsDialog"
     parent: Overlay.overlay
     anchors.centerIn: parent
@@ -56,9 +63,15 @@ Dialog {
         rightsNote.text = selected.rightsNote || ""
         status.currentIndex = Math.max(0, ["candidate", "accepted", "rejected", "archived"].indexOf(selected.status))
         selectedImageUrl = selectedId ? controller.visualImageUrl(referenceId, selectedId) : ""
+        if (compareId === selectedId || !((baseline.reference || {}).assets || []).some(a => a.id === compareId))
+            compareId = ""
     }
     function showReference(id) {
         referenceId = id; selectedId = ""; refresh(); controller.clearError(); open()
+    }
+    function imageTaskStatus(status) {
+        return ({awaiting_confirmation: qsTr("待确认"), running: qsTr("生成中"), succeeded: qsTr("已返回候选"),
+                 failed: qsTr("失败"), cancelled: qsTr("已取消"), interrupted: qsTr("已中断")})[status] || status
     }
     contentItem: ColumnLayout {
         Label {
@@ -72,8 +85,50 @@ Dialog {
         RowLayout {
             Layout.fillWidth: true
             Button { objectName: "importVisualImage"; text: qsTr("添加图片…"); onClicked: { root.recovering = false; fileDialog.open() } }
+            Button { objectName: "generateVisualImage"; text: qsTr("AI 生成候选…"); enabled: !!root.referenceId; onClicked: imageGenerationDialog.openForReference(root.referenceId) }
             Button { text: qsTr("刷新记录"); onClicked: root.refresh() }
             Label { Layout.fillWidth: true; text: qsTr("PNG/JPEG，≤32 MiB、1600 万像素。新增为候选，授权默认为待确认。"); wrapMode: Text.Wrap }
+        }
+        ColumnLayout {
+            Layout.fillWidth: true
+            visible: root.imageTasks.length > 0
+            Label { text: qsTr("本参考的图片生成任务") }
+            ScrollView {
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(78, root.imageTasks.length * 34)
+                clip: true
+                ColumnLayout {
+                    width: parent.width
+                    Repeater {
+                        model: root.imageTasks
+                        delegate: RowLayout {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            Label {
+                                Layout.fillWidth: true
+                                text: root.imageTaskStatus(modelData.status) + " · " + modelData.serviceName + " / " + modelData.model
+                                      + (modelData.usage && Object.keys(modelData.usage).length > 0
+                                         ? " · " + qsTr("用量") + " " + JSON.stringify(modelData.usage).slice(0, 120) : "")
+                                      + (modelData.errorMessage ? " · " + modelData.errorMessage : "")
+                                wrapMode: Text.Wrap
+                            }
+                            Button {
+                                visible: ["failed", "cancelled", "interrupted"].indexOf(modelData.status) >= 0
+                                text: qsTr("重试")
+                                onClicked: {
+                                    const retryId = root.imageGenerationController.prepareRetry(modelData.id)
+                                    if (retryId) imageGenerationDialog.openTaskPreview(retryId)
+                                }
+                            }
+                            Button {
+                                visible: ["awaiting_confirmation", "running"].indexOf(modelData.status) >= 0
+                                text: qsTr("取消")
+                                onClicked: root.imageGenerationController.cancelTask(modelData.id)
+                            }
+                        }
+                    }
+                }
+            }
         }
         RowLayout {
             Layout.fillWidth: true
@@ -108,19 +163,67 @@ Dialog {
                 contentWidth: availableWidth
                 ColumnLayout {
                     width: scroll.availableWidth
-                    Image {
-                        objectName: "visualAssetPreview"
+                    RowLayout {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 160
-                        source: root.selectedImageUrl
-                        fillMode: Image.PreserveAspectFit
-                        sourceSize: Qt.size(600, 300)
-                        asynchronous: true
-                        cache: false
+                        Layout.preferredHeight: 210
+                        spacing: 8
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            Label { Layout.fillWidth: true; text: root.selectedId ? (root.selected.source || qsTr("来源待填写")) : qsTr("未选择图片"); elide: Text.ElideRight }
+                            Image {
+                                objectName: "visualAssetPreview"
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                source: root.selectedImageUrl
+                                fillMode: Image.PreserveAspectFit
+                                sourceSize: Qt.size(600, 360)
+                                asynchronous: true
+                                cache: false
+                            }
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            visible: !!root.compareId
+                            Label {
+                                Layout.fillWidth: true
+                                text: {
+                                    const asset = ((root.baseline.reference || {}).assets || []).find(a => a.id === root.compareId)
+                                    return asset ? asset.source : ""
+                                }
+                                elide: Text.ElideRight
+                            }
+                            Image {
+                                objectName: "visualAssetComparisonPreview"
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                source: root.compareId ? root.controller.visualImageUrl(root.referenceId, root.compareId) : ""
+                                fillMode: Image.PreserveAspectFit
+                                sourceSize: Qt.size(600, 360)
+                                asynchronous: true
+                                cache: false
+                            }
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Label { text: qsTr("并排比较") }
+                        ComboBox {
+                            objectName: "visualAssetCompareSelection"
+                            Layout.fillWidth: true
+                            model: ((root.baseline.reference || {}).assets || []).filter(a => a.id !== root.selectedId)
+                            textRole: "source"
+                            valueRole: "id"
+                            currentIndex: Math.max(0, model.findIndex(a => a.id === root.compareId))
+                            onActivated: root.compareId = currentValue
+                        }
+                        Button { text: qsTr("关闭比较"); enabled: !!root.compareId; onClicked: root.compareId = "" }
                     }
                     Label { Layout.fillWidth: true; text: root.selectedId && !root.selectedImageUrl.toString() ? qsTr("图片缺失或摘要不一致。可补回同一原件，已有内容不会被覆盖。") : ""; wrapMode: Text.Wrap }
                     Label { text: qsTr("来源/作者") }
                     TextField { id: source; objectName: "visualAssetSource"; Layout.fillWidth: true; enabled: !!root.selectedId; Accessible.name: qsTr("图片来源或作者"); onActiveFocusChanged: root.ensureVisible(this) }
+                    Label { Layout.fillWidth: true; visible: !!root.selected.generationTaskId; text: qsTr("生成服务：%1\n提示词：%2").arg(root.selected.service || "").arg(root.selected.prompt || ""); wrapMode: Text.Wrap; color: "#B8BBC1"; textFormat: Text.PlainText }
                     Label { text: qsTr("授权状态") }
                     ComboBox { id: rights; objectName: "visualAssetRights"; model: [qsTr("待确认"), qsTr("自有作品"), qsTr("已获授权")]; enabled: !!root.selectedId; Accessible.name: qsTr("图片授权状态"); onActiveFocusChanged: root.ensureVisible(this) }
                     Label { text: qsTr("授权依据与使用范围") }
@@ -143,6 +246,13 @@ Dialog {
                             enabled: !!root.selectedId
                             onActiveFocusChanged: root.ensureVisible(this)
                             onClicked: if (root.controller.updateVisualImage(root.baseline, root.selectedId, {source: source.text, rightsStatus: ["unknown", "owned", "licensed"][rights.currentIndex], rightsNote: rightsNote.text, status: ["candidate", "accepted", "rejected", "archived"][status.currentIndex]})) root.refresh()
+                        }
+                        Button {
+                            objectName: "adoptVisualAsset"
+                            text: qsTr("采用此图并保留旧图")
+                            enabled: !!root.selectedId && root.selected.status !== "accepted"
+                                     && root.selected.status !== "rejected" && root.selected.status !== "archived"
+                            onClicked: if (root.controller.adoptVisualImage(root.baseline, root.selectedId)) root.refresh()
                         }
                         Button { text: qsTr("补回原图…"); enabled: !!root.selectedId; onClicked: { root.recovering = true; fileDialog.open() } }
                     }
@@ -168,5 +278,21 @@ Dialog {
         standardButtons: Dialog.Yes | Dialog.Cancel
         contentItem: Label { text: qsTr("只移除当前参考的记录。其他参考的引用和磁盘原图保留。"); wrapMode: Text.Wrap }
         onAccepted: if (root.controller.removeVisualImage(root.baseline, root.selectedId)) { root.selectedId = ""; root.refresh() }
+    }
+
+    ImageGenerationDialog {
+        id: imageGenerationDialog
+        projectController: root.controller
+        generationController: root.imageGenerationController
+        settingsController: root.settingsController
+        onTaskFinished: function(taskId) {
+            const task = root.controller.aiTask(taskId)
+            try {
+                const result = JSON.parse(task.candidateText || "{}")
+                if (result.assetIds && result.assetIds.length > 0) root.selectedId = result.assetIds[result.assetIds.length - 1]
+            } catch (error) { }
+            root.refresh()
+        }
+        onRequestSettings: root.requestSettings()
     }
 }

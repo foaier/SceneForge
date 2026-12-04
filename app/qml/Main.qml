@@ -477,7 +477,13 @@ ApplicationWindow {
         controller: projectController
     }
     SceneExtractionDialog { id: sceneExtractionDialog; controller: projectController }
-    VisualAssetsDialog { id: visualAssetsDialog; controller: projectController }
+    VisualAssetsDialog {
+        id: visualAssetsDialog
+        controller: projectController
+        imageGenerationController: aiImageGenerationController
+        settingsController: aiSettingsController
+        onRequestSettings: aiServiceSettingsDialog.open()
+    }
     SceneReviewDialog {
         id: sceneReviewDialog
         projects: projectController
@@ -2863,6 +2869,7 @@ ApplicationWindow {
                                 id: visualReferenceCard
                                 required property var modelData
                                 property var referenceInfo: modelData
+                                property alias splitDialog: visualReferenceSplitDialog
                                 Layout.fillWidth: true
                                 implicitHeight: referenceContent.implicitHeight + 18
                                 radius: 7
@@ -2919,6 +2926,14 @@ ApplicationWindow {
                                         Button {
                                             text: qsTr("图片与来源…")
                                             onClicked: visualAssetsDialog.showReference(visualReferenceCard.referenceInfo.id)
+                                        }
+                                        Button {
+                                            objectName: "splitVisualReference_"
+                                                + visualReferenceCard.referenceInfo.id
+                                            text: qsTr("拆分到单个镜头…")
+                                            enabled: visualReferenceCard.referenceInfo.shotIds.length > 0
+                                            onClicked: visualReferenceSplitDialog.openForReference(
+                                                visualReferenceCard.referenceInfo.id)
                                         }
                                     }
                                     TextArea {
@@ -2987,6 +3002,10 @@ ApplicationWindow {
                                             }
                                         }
                                     }
+                                }
+                                VisualReferenceSplitDialog {
+                                    id: visualReferenceSplitDialog
+                                    controller: projectController
                                 }
                             }
                         }
