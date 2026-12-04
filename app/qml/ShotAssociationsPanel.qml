@@ -1,15 +1,28 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 
-// 只呈现并维护镜头到剧本文本及创作圣经的稳定身份关联。
+// 只呈现并维护镜头到剧本、创作设定、视觉参考和本地媒体文件的稳定身份关联。
 ColumnLayout {
     id: panel
+    objectName: "shotAssociationsPanel_" + shot.id
     required property var projects
     required property var shot
     required property var scriptBlockTypes
     required property var bibleTypes
     required property var bibleCertaintyStatuses
+    property string pendingMediaType: ""
+    property string pendingMediaUsage: ""
+    property var pendingAudioUsages: ({})
+    readonly property var audioUsageOptions: [
+        { key: "dialogue", label: qsTr("对白") },
+        { key: "narration", label: qsTr("旁白") },
+        { key: "sound_effect", label: qsTr("音效") },
+        { key: "music", label: qsTr("音乐") },
+        { key: "ambience", label: qsTr("环境声") },
+        { key: "audio_other", label: qsTr("其他声音") }
+    ]
 
     function scriptTypeLabel(type) {
         var entry = scriptBlockTypes.find(item => item.key === type)
@@ -45,6 +58,39 @@ ColumnLayout {
         if (sourceLabels.length > 0)
             result += qsTr("。资料来源：%1").arg(sourceLabels.join("；"))
         return result
+    }
+    function defaultMediaUsage(mediaType) {
+        if (mediaType === "video") return "picture"
+        if (mediaType === "subtitle") return "subtitle"
+        return "audio_other"
+    }
+    function mediaTypeLabel(mediaType) {
+        return mediaType === "video" ? qsTr("视频")
+            : mediaType === "audio" ? qsTr("声音") : qsTr("字幕")
+    }
+    function audioUsageIndex(assetId) {
+        const usage = selectedAudioUsage(assetId)
+        return audioUsageOptionIndex(usage)
+    }
+    function selectedAudioUsage(assetId) {
+        if (pendingAudioUsages[assetId]) return pendingAudioUsages[assetId]
+        const relation = (shot.mediaAssets || []).find(item => item.assetId === assetId)
+        if (relation) return relation.usage
+        return defaultMediaUsage("audio")
+    }
+    function audioUsageOptionIndex(usage) {
+        const index = audioUsageOptions.findIndex(item => item.key === usage)
+        return Math.max(0, index)
+    }
+    function openMediaImport(mediaType, usage) {
+        pendingMediaType = mediaType
+        pendingMediaUsage = usage
+        mediaFileDialog.nameFilters = mediaType === "video"
+            ? [qsTr("视频素材 (*.mp4 *.mov *.m4v)")]
+            : mediaType === "audio"
+                ? [qsTr("声音素材 (*.wav *.mp3 *.m4a *.aac)")]
+                : [qsTr("字幕文件 (*.srt *.vtt)")]
+        mediaFileDialog.open()
     }
 
     Label {
@@ -114,11 +160,122 @@ ColumnLayout {
         }
     }
     Label {
-        objectName: "shotAssociationsDownstreamNote"
+        text: qsTr("关联本地媒体文件（视频、声音、字幕）")
+        color: "#A5A8AE"
+        font.pixelSize: 12
+        Accessible.name: text
+    }
+    RowLayout {
         Layout.fillWidth: true
-        text: qsTr("对白、旁白、音效和音乐在本阶段关联剧本原文；独立声音与字幕素材由后续能力管理。")
+        Button {
+            objectName: "addShotVideoAsset"
+            text: qsTr("添加视频")
+            Accessible.name: qsTr("为%1添加本地视频素材").arg(panel.shot.title)
+            onClicked: panel.openMediaImport("video", "picture")
+        }
+        ComboBox {
+            id: audioUsage
+            objectName: "shotAudioAssetUsage"
+            model: panel.audioUsageOptions
+            textRole: "label"
+            valueRole: "key"
+            currentIndex: 0
+            Accessible.name: qsTr("新声音素材用途")
+        }
+        Button {
+            objectName: "addShotAudioAsset"
+            text: qsTr("添加声音")
+            Accessible.name: qsTr("为%1添加本地声音素材").arg(panel.shot.title)
+            onClicked: panel.openMediaImport("audio", audioUsage.currentValue)
+        }
+        Button {
+            objectName: "addShotSubtitleAsset"
+            text: qsTr("添加字幕")
+            Accessible.name: qsTr("为%1添加本地字幕文件").arg(panel.shot.title)
+            onClicked: panel.openMediaImport("subtitle", "subtitle")
+        }
+    }
+    Label {
+        Layout.fillWidth: true
+        text: qsTr("导入后复制到作品并记录哈希；此处只维护素材关联，不探测编码、不播放或剪辑。")
         color: "#A5A8AE"
         font.pixelSize: 11
         wrapMode: Text.Wrap
+    }
+    Flow {
+        Layout.fillWidth: true
+        Repeater {
+            model: panel.projects.mediaAssets
+            delegate: RowLayout {
+                required property var modelData
+                spacing: 6
+                CheckBox {
+                    id: mediaLink
+                    objectName: "shotMediaAssetLink_" + panel.shot.id + "_" + modelData.id
+                    text: qsTr("%1 · %2 · %3")
+                        .arg(panel.mediaTypeLabel(modelData.mediaType))
+                        .arg(modelData.sourceName)
+                        .arg(modelData.available ? qsTr("文件可用") : qsTr("文件缺失"))
+                    Accessible.name: qsTr("%1关联%2素材：%3")
+                        .arg(panel.shot.title)
+                        .arg(panel.mediaTypeLabel(modelData.mediaType))
+                        .arg(modelData.sourceName)
+                    Accessible.description: qsTr("作品内路径：%1；已关联%2个镜头；权利状态：%3。媒体属性未经探测。")
+                        .arg(modelData.relativePath)
+                        .arg(modelData.linkedShotCount)
+                        .arg(modelData.rightsStatus)
+                    checked: (panel.shot.mediaAssets || []).some(item => item.assetId === modelData.id)
+                    onToggled: {
+                        const usage = modelData.mediaType === "audio"
+                            ? panel.selectedAudioUsage(modelData.id)
+                            : panel.defaultMediaUsage(modelData.mediaType)
+                        if (modelData.mediaType === "audio") {
+                            const usages = Object.assign({}, panel.pendingAudioUsages)
+                            usages[modelData.id] = usage
+                            panel.pendingAudioUsages = usages
+                        }
+                        panel.projects.setShotMediaAsset(panel.shot.id, modelData.id,
+                                                         usage, checked)
+                    }
+                }
+                ComboBox {
+                    id: mediaUsage
+                    objectName: "shotMediaAssetUsage_" + panel.shot.id + "_" + modelData.id
+                    visible: modelData.mediaType === "audio"
+                    model: panel.audioUsageOptions
+                    textRole: "label"
+                    valueRole: "key"
+                    currentIndex: panel.audioUsageIndex(modelData.id)
+                    Accessible.name: qsTr("%1中%2素材用途")
+                        .arg(panel.shot.title).arg(modelData.sourceName)
+                    onActivated: function(index) {
+                        if (index < 0 || index >= panel.audioUsageOptions.length) return
+                        const usage = panel.audioUsageOptions[index].key
+                        const usages = Object.assign({}, panel.pendingAudioUsages)
+                        usages[modelData.id] = usage
+                        panel.pendingAudioUsages = usages
+                        if (mediaLink.checked)
+                            panel.projects.setShotMediaAsset(panel.shot.id, modelData.id,
+                                                             usage, true)
+                    }
+                }
+            }
+        }
+    }
+    Label {
+        objectName: "shotAssociationsDownstreamNote"
+        Layout.fillWidth: true
+        text: qsTr("同一视频、声音或字幕素材可关联多个镜头；取消勾选只解除当前镜头关系，不删除作品内文件。")
+        color: "#A5A8AE"
+        font.pixelSize: 11
+        wrapMode: Text.Wrap
+    }
+    FileDialog {
+        id: mediaFileDialog
+        objectName: "shotMediaFileDialog"
+        fileMode: FileDialog.OpenFile
+        title: qsTr("选择媒体素材")
+        onAccepted: panel.projects.importShotMediaAsset(
+            panel.shot.id, panel.pendingMediaType, selectedFile, panel.pendingMediaUsage)
     }
 }

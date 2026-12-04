@@ -1,5 +1,6 @@
 #include "storyimpactanalyzer.h"
 #include "sceneimpactanalyzer.h"
+#include "mediaimpactcontext.h"
 #include "scenebiblereferences.h"
 #include "scenescriptchanges.h"
 
@@ -223,6 +224,7 @@ QList<StoryImpactDraft> StoryImpactAnalyzer::analyzeBibleChanges(
                 impact.shotTitle = shot.title;
                 impact.evidence = shot.description;
                 impact.assessmentStatus = QStringLiteral("located");
+                appendLinkedMediaReviewContext(&impact, shot, current);
                 for (const SceneDraft& scene : episode.scenes) {
                     if (scene.id == shot.sceneId) {
                         impact.sceneTitle = scene.title;
@@ -363,6 +365,7 @@ QList<StoryImpactDraft> StoryImpactAnalyzer::analyzeBibleChanges(
                 impact.shotTitle = shot.title;
                 impact.evidence = newBlock == nullptr ? oldBlock.text : newBlock->text;
                 impact.assessmentStatus = QStringLiteral("located");
+                appendLinkedMediaReviewContext(&impact, shot, current);
                 for (const SceneDraft& scene : episode.scenes) {
                     if (scene.id == shot.sceneId) {
                         impact.sceneTitle = scene.title;
@@ -450,6 +453,31 @@ QList<StoryImpactDraft> StoryImpactAnalyzer::analyzeBibleChanges(
             if (shot != episode->shots.end() && shot->description == oldShot.description
                 && shot->design == oldShot.design && shot->sceneId == oldShot.sceneId
                 && shot->sortOrder == oldShot.sortOrder) continue;
+            const ShotDraft& mediaShot = shot == episode->shots.end() ? oldShot : *shot;
+            const ProjectDraft& mediaProject = shot == episode->shots.end() ? previous : current;
+            if (!mediaShot.mediaAssets.isEmpty()) {
+                StoryImpactDraft mediaImpact;
+                mediaImpact.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+                mediaImpact.sourceItemId = oldShot.id;
+                mediaImpact.sourceItemName = oldShot.title;
+                mediaImpact.changeSummary = shot == episode->shots.end()
+                    ? QStringLiteral("关联镜头已删除，请确认视频、声音或字幕素材是否还需保留。")
+                    : QStringLiteral("镜头画面、设计或显示顺序已变化，请复核关联媒体素材。");
+                mediaImpact.targetType = QStringLiteral("shot");
+                mediaImpact.episodeId = episode->id;
+                mediaImpact.episodeTitle = episode->title;
+                mediaImpact.sceneId = mediaShot.sceneId;
+                mediaImpact.shotId = oldShot.id;
+                mediaImpact.shotTitle = oldShot.title;
+                mediaImpact.evidence = oldShot.description;
+                if (shot != episode->shots.end()
+                    && shot->description != oldShot.description) {
+                    mediaImpact.evidence += QStringLiteral("\n变更后：") + shot->description;
+                }
+                appendLinkedMediaReviewContext(&mediaImpact, mediaShot, mediaProject);
+                mediaImpact.assessmentStatus = QStringLiteral("located");
+                impacts.append(mediaImpact);
+            }
             for (const auto& reference : episode->visualReferences) {
                 const auto oldReference = std::find_if(oldEpisode.visualReferences.begin(), oldEpisode.visualReferences.end(),
                     [&](const VisualReferenceDraft& item) { return item.id == reference.id; });
@@ -461,7 +489,10 @@ QList<StoryImpactDraft> StoryImpactAnalyzer::analyzeBibleChanges(
                 impact.sourceItemName = oldShot.title;
                 impact.changeSummary = shot == episode->shots.end()
                     ? QStringLiteral("关联镜头已删除，请复核视觉参考的用途。")
-                    : QStringLiteral("关联镜头的画面、设计字段或显示顺序已变化，请复核视觉参考。");
+                    : (oldShot.design.visualToneDeviation != shot->design.visualToneDeviation
+                        || oldShot.design.visualToneDeviationReason != shot->design.visualToneDeviationReason)
+                        ? QStringLiteral("关联镜头的视觉基调偏离标注或理由已变化，请复核视觉参考。")
+                        : QStringLiteral("关联镜头的画面、设计字段或显示顺序已变化，请复核视觉参考。");
                 impact.targetType = QStringLiteral("visual_reference");
                 impact.episodeId = episode->id;
                 impact.episodeTitle = episode->title;
@@ -471,6 +502,12 @@ QList<StoryImpactDraft> StoryImpactAnalyzer::analyzeBibleChanges(
                 impact.visualReferenceId = reference.id;
                 impact.visualReferenceTitle = reference.title;
                 impact.evidence = reference.description;
+                if (shot != episode->shots.end()
+                    && shot->design.visualToneDeviation == QStringLiteral("intentional")) {
+                    if (!impact.evidence.isEmpty()) impact.evidence += QLatin1Char('\n');
+                    impact.evidence += QStringLiteral("镜头有意偏离视觉基调：")
+                        + shot->design.visualToneDeviationReason;
+                }
                 impact.assessmentStatus = QStringLiteral("located");
                 const auto scene = std::find_if(episode->scenes.begin(), episode->scenes.end(), [&](const SceneDraft& item) {
                     return item.id == reference.sceneId;

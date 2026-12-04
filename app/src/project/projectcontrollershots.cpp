@@ -1,5 +1,6 @@
 #include "projectcontroller.h"
 #include "shotworkflow.h"
+#include "shotmediaasset.h"
 
 #include <QDateTime>
 #include <QJsonArray>
@@ -32,7 +33,7 @@ bool readStoryboardShot(const QJsonObject& object, ShotDraft* shot, QString* err
         QStringLiteral("title"), QStringLiteral("description"), QStringLiteral("design"),
         QStringLiteral("contentStatus"), QStringLiteral("workflowStatus"),
         QStringLiteral("scriptBlockIds"), QStringLiteral("bibleItemIds"),
-        QStringLiteral("designCandidates")};
+        QStringLiteral("designCandidates"), QStringLiteral("mediaAssets")};
     for (auto it = object.begin(); it != object.end(); ++it) {
         if (!keys.contains(it.key())) {
             if (error) *error = QStringLiteral("分镜路线版本包含无法识别的镜头字段。");
@@ -49,7 +50,9 @@ bool readStoryboardShot(const QJsonObject& object, ShotDraft* shot, QString* err
         || !object.value(QStringLiteral("workflowStatus")).isString()
         || !object.value(QStringLiteral("scriptBlockIds")).isArray()
         || !object.value(QStringLiteral("bibleItemIds")).isArray()
-        || !object.value(QStringLiteral("designCandidates")).isArray()) {
+        || !object.value(QStringLiteral("designCandidates")).isArray()
+        || (object.contains(QStringLiteral("mediaAssets"))
+            && !object.value(QStringLiteral("mediaAssets")).isArray())) {
         if (error) *error = QStringLiteral("分镜路线版本中的镜头字段格式无效。");
         return false;
     }
@@ -75,6 +78,42 @@ bool readStoryboardShot(const QJsonObject& object, ShotDraft* shot, QString* err
         if (error) *error = designError.isEmpty()
             ? QStringLiteral("分镜路线版本中的镜头身份、顺序或状态无效。") : designError;
         return false;
+    }
+    QSet<QString> linkedMediaIds;
+    QSet<int> mediaPositions;
+    for (const QJsonValue& value : object.value(QStringLiteral("mediaAssets")).toArray()) {
+        if (!value.isObject()) {
+            if (error) *error = QStringLiteral("分镜路线版本的媒体关联格式无效。");
+            return false;
+        }
+        const QJsonObject linkObject = value.toObject();
+        static const QSet<QString> linkKeys{
+            QStringLiteral("assetId"), QStringLiteral("usage"), QStringLiteral("sortOrder")};
+        for (auto it = linkObject.begin(); it != linkObject.end(); ++it) {
+            if (!linkKeys.contains(it.key())) {
+                if (error) *error = QStringLiteral("分镜路线版本的媒体关联包含无法识别的字段。");
+                return false;
+            }
+        }
+        ShotMediaLinkDraft link{
+            linkObject.value(QStringLiteral("assetId")).toString(),
+            linkObject.value(QStringLiteral("usage")).toString(),
+            linkObject.value(QStringLiteral("sortOrder")).toInt(-1)};
+        if (!linkObject.value(QStringLiteral("assetId")).isString()
+            || !linkObject.value(QStringLiteral("usage")).isString()
+            || !linkObject.value(QStringLiteral("sortOrder")).isDouble()
+            || QUuid::fromString(link.assetId).isNull()
+            || !isShotMediaUsage(QStringLiteral("video"), link.usage)
+                && !isShotMediaUsage(QStringLiteral("audio"), link.usage)
+                && !isShotMediaUsage(QStringLiteral("subtitle"), link.usage)
+            || linkedMediaIds.contains(link.assetId) || link.sortOrder < 0
+            || mediaPositions.contains(link.sortOrder)) {
+            if (error) *error = QStringLiteral("分镜路线版本的媒体关联身份、用途或顺序无效。");
+            return false;
+        }
+        linkedMediaIds.insert(link.assetId);
+        mediaPositions.insert(link.sortOrder);
+        result.mediaAssets.append(link);
     }
     if (shot) *shot = result;
     return true;
@@ -278,6 +317,21 @@ bool ProjectController::updateShotDesign(const QString& projectId, const QString
 
 QVariantMap ProjectController::storyboardVersionBaseline() const
 {
+    QVariantList shotSnapshots;
+    for (const QVariant& value : shots()) {
+        QVariantMap shot = value.toMap();
+        QVariantList mediaLinks;
+        for (const QVariant& mediaValue : shot.value(QStringLiteral("mediaAssets")).toList()) {
+            const QVariantMap link = mediaValue.toMap();
+            mediaLinks.append(QVariantMap{
+                {QStringLiteral("assetId"), link.value(QStringLiteral("assetId"))},
+                {QStringLiteral("usage"), link.value(QStringLiteral("usage"))},
+                {QStringLiteral("sortOrder"), link.value(QStringLiteral("sortOrder"))}
+            });
+        }
+        shot.insert(QStringLiteral("mediaAssets"), mediaLinks);
+        shotSnapshots.append(shot);
+    }
     QVariantList referenceLinks;
     const EpisodeDraft* episode = selectedEpisode();
     if (episode) {
@@ -291,7 +345,7 @@ QVariantMap ProjectController::storyboardVersionBaseline() const
     return {
         {QStringLiteral("projectId"), currentProjectId()},
         {QStringLiteral("episodeId"), currentEpisodeId()},
-        {QStringLiteral("shots"), shots()},
+        {QStringLiteral("shots"), shotSnapshots},
         {QStringLiteral("visualReferenceLinks"), referenceLinks}
     };
 }
@@ -319,11 +373,11 @@ bool ProjectController::createStoryboardVersion(const QVariantMap& baseline, con
     QList<ShotDraft> parsedShots;
     QHash<QString, QStringList> referenceLinks;
     if (!readStoryboardVersion(snapshot, &parsedShots, &referenceLinks, &error)) {
-        setError(error);
+        setError(error.isEmpty() ? QStringLiteral("分镜路线版本校验失败，但没有返回详细原因。") : error);
         return false;
     }
     if (!m_repository.createStoryboardVersion(currentEpisodeId(), title, snapshot, &error)) {
-        setError(error);
+        setError(error.isEmpty() ? QStringLiteral("无法保存分镜路线版本，但存储层没有返回详细原因。") : error);
         return false;
     }
     clearError();
@@ -423,6 +477,15 @@ QVariantMap ProjectController::previewStoryboardVersion(const QVariantMap& basel
         for (const QString& itemId : shot.bibleItemIds)
             if (!bibleItemIds.contains(itemId))
                 block(QStringLiteral("路线版本中的镜头引用了当前已不存在的创作圣经条目：") + shot.title);
+        for (const ShotMediaLinkDraft& link : shot.mediaAssets) {
+            const auto asset = std::find_if(m_draft.mediaAssets.cbegin(), m_draft.mediaAssets.cend(),
+                [&link](const MediaAssetDraft& item) { return item.id == link.assetId; });
+            if (asset == m_draft.mediaAssets.cend()
+                || !isShotMediaUsage(asset->mediaType, link.usage)) {
+                block(QStringLiteral("路线版本中的镜头引用了当前已不存在或用途不匹配的媒体素材：")
+                      + shot.title);
+            }
+        }
         for (const auto& candidate : shot.designCandidates) {
             if (versionCandidateIds.contains(candidate.id) || otherEpisodeCandidateIds.contains(candidate.id))
                 block(QStringLiteral("路线版本中的候选身份与其他镜头冲突。"));
@@ -443,7 +506,14 @@ QVariantMap ProjectController::previewStoryboardVersion(const QVariantMap& basel
     const QJsonArray versionShotArray = document.object().value(QStringLiteral("shots")).toArray();
     for (const QJsonValue& value : versionShotArray) {
         const QJsonObject shot = value.toObject();
-        versionById.insert(shot.value(QStringLiteral("id")).toString(), shot.toVariantMap());
+        QVariantMap shotMap = shot.toVariantMap();
+        const QString shotId = shot.value(QStringLiteral("id")).toString();
+        if (!shot.contains(QStringLiteral("mediaAssets")) && currentById.contains(shotId)) {
+            // 老路线版本未记录媒体关联，恢复时沿用当前稳定镜头身份上的关联。
+            shotMap.insert(QStringLiteral("mediaAssets"),
+                currentById.value(shotId).value(QStringLiteral("mediaAssets")));
+        }
+        versionById.insert(shotId, shotMap);
     }
     QVariantList changes;
     int addedCount = 0;
@@ -519,6 +589,18 @@ bool ProjectController::restoreStoryboardVersion(const QVariantMap& baseline, co
     if (!readStoryboardVersion(document.object(), &restoredShots, &restoredReferenceLinks, &error)) {
         setError(error);
         return false;
+    }
+    QSet<QString> snapshotsWithMediaLinks;
+    for (const QJsonValue& value : document.object().value(QStringLiteral("shots")).toArray()) {
+        const QJsonObject shotObject = value.toObject();
+        if (shotObject.contains(QStringLiteral("mediaAssets")))
+            snapshotsWithMediaLinks.insert(shotObject.value(QStringLiteral("id")).toString());
+    }
+    for (ShotDraft& restoredShot : restoredShots) {
+        if (snapshotsWithMediaLinks.contains(restoredShot.id)) continue;
+        const auto currentShot = std::find_if(episode->shots.cbegin(), episode->shots.cend(),
+            [&restoredShot](const ShotDraft& item) { return item.id == restoredShot.id; });
+        if (currentShot != episode->shots.cend()) restoredShot.mediaAssets = currentShot->mediaAssets;
     }
     const QString timestamp = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
     const QString backupTitle = QStringLiteral("恢复前自动快照 · %1 · %2")

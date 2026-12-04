@@ -52,6 +52,27 @@ struct ScriptBlockDraft {
     int sortOrder = 0;
 };
 
+// 作品内可复用的本地媒体文件；媒体能力尚未探测时只记录来源，不推断可播放性。
+struct MediaAssetDraft {
+    QString id;
+    QString mediaType;
+    QString sourceName;
+    QString relativePath;
+    QString format;
+    QString sha256;
+    qint64 fileSize = 0;
+    QString sourceType = QStringLiteral("imported");
+    QString rightsStatus = QStringLiteral("unknown");
+    QString createdAt;
+};
+
+// 镜头与素材之间带用途的稳定关联；素材可被多个镜头复用。
+struct ShotMediaLinkDraft {
+    QString assetId;
+    QString usage;
+    int sortOrder = 0;
+};
+
 // 手工维护的镜头草稿；镜头与场次、剧本段落及设定通过稳定 ID 关联。
 struct ShotDraft {
     QString id;
@@ -64,6 +85,7 @@ struct ShotDraft {
     QString workflowStatus = QStringLiteral("to_design");
     QStringList scriptBlockIds;
     QStringList bibleItemIds;
+    QList<ShotMediaLinkDraft> mediaAssets;
     QList<ShotDesignCandidateDraft> designCandidates;
 };
 
@@ -171,6 +193,7 @@ struct ProjectDraft {
     QList<EpisodeDraft> episodes;
     QList<AiGenerationTaskDraft> aiGenerationTasks;
     QList<documents::ImportRecord> documentImports;
+    QList<MediaAssetDraft> mediaAssets;
 };
 
 } // 命名空间 sceneforge::project

@@ -5,6 +5,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QEventLoop>
+#include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -14,6 +15,7 @@
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QUrl>
 #include <QUuid>
 
 #include <iostream>
@@ -31,6 +33,8 @@ void require(bool condition, const QString& message)
 void dropSchemaElevenTables(QSqlQuery& query)
 {
     for (const QString& statement : {
+             QStringLiteral("DROP TABLE shot_media_assets"),
+             QStringLiteral("DROP TABLE media_assets"),
              QStringLiteral("DROP TABLE scene_bible_items"),
              QStringLiteral("DROP TABLE visual_reference_bible_items"),
              QStringLiteral("DROP TABLE visual_reference_shots"),
@@ -379,7 +383,7 @@ void verifySchemaMigration()
         QStringLiteral("backups/migrations"));
     const QFileInfoList backups = QDir(migrationBackupDirectory).entryInfoList(
         QStringList{QStringLiteral("*.sqlite")}, QDir::Files);
-    require(backups.size() == 20, QStringLiteral("逐版本迁移前没有分别生成可校验备份。"));
+    require(backups.size() == 21, QStringLiteral("逐版本迁移前没有分别生成可校验备份。"));
     repository.closeProject();
 }
 
@@ -415,7 +419,7 @@ void verifySchemaTwoMigration()
         QStringLiteral("backups/migrations"));
     const QFileInfoList backups = QDir(migrationBackupDirectory).entryInfoList(
         QStringList{QStringLiteral("*.sqlite")}, QDir::Files);
-    require(backups.size() == 19,
+    require(backups.size() == 20,
             QStringLiteral("schema v2 的逐版本迁移没有分别生成备份。"));
 
     const QString connectionName = QStringLiteral("schema-version-check-")
@@ -427,7 +431,7 @@ void verifySchemaTwoMigration()
         require(database.open(), database.lastError().text());
         QSqlQuery query(database);
         require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next()
-                && query.value(0).toInt() == 21,
+                && query.value(0).toInt() == 22,
                 QStringLiteral("schema v2 作品未升级到当前 schema v21。"));
         require(query.exec(QStringLiteral(
                     "SELECT count(*) FROM sqlite_master WHERE type='table' "
@@ -512,7 +516,7 @@ void verifySchemaThreeMigration()
         require(database.open(), database.lastError().text());
         QSqlQuery query(database);
         require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next()
-                && query.value(0).toInt() == 21,
+                && query.value(0).toInt() == 22,
                 QStringLiteral("schema v3 作品没有升级到 schema v21。"));
         database.close();
     }
@@ -522,7 +526,7 @@ void verifySchemaThreeMigration()
             QStringLiteral("backups/migrations")))
                                       .entryInfoList(QStringList{QStringLiteral("*.sqlite")},
                                                      QDir::Files);
-    require(backups.size() == 18,
+    require(backups.size() == 19,
             QStringLiteral("schema v3 迁移前没有生成可校验备份。"));
 }
 
@@ -675,7 +679,7 @@ void verifySchemaFourBibleMigration()
         require(database.open(), database.lastError().text());
         QSqlQuery query(database);
         require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next()
-                    && query.value(0).toInt() == 21,
+                    && query.value(0).toInt() == 22,
                 QStringLiteral("schema v4 迁移没有继续完成 v5 到 v21。"));
         database.close();
     }
@@ -684,7 +688,7 @@ void verifySchemaFourBibleMigration()
                                            QStringLiteral("backups/migrations")))
                                       .entryInfoList(QStringList{QStringLiteral("*.sqlite")},
                                                      QDir::Files);
-    require(backups.size() == 17, QStringLiteral("schema v4 迁移前没有生成数据库备份。"));
+    require(backups.size() == 18, QStringLiteral("schema v4 迁移前没有生成数据库备份。"));
 }
 
 void verifyStructuredStoryAndScriptWorkflow()
@@ -1805,6 +1809,17 @@ void verifyShotAndVisualReferenceWorkflow()
                 && controller.setShotScriptBlock(shotId, blockId, true)
                 && controller.setShotBibleReference(shotId, itemId, true),
             QStringLiteral("无法建立镜头关联和镜头描述。"));
+    const QString mediaSourcePath = QDir(temporaryRoot.path()).filePath(
+        QStringLiteral("上游变更待复核.mp4"));
+    QFile mediaSource(mediaSourcePath);
+    require(mediaSource.open(QIODevice::WriteOnly)
+                && mediaSource.write("media") == 5,
+            QStringLiteral("无法创建影响分析媒体测试文件。"));
+    mediaSource.close();
+    require(controller.importShotMediaAsset(shotId, QStringLiteral("video"),
+                                            QUrl::fromLocalFile(mediaSourcePath),
+                                            QStringLiteral("video_reference")),
+            controller.errorMessage());
     require(controller.createVisualReference(sceneId), controller.errorMessage());
     const QString referenceId = controller.visualReferences().first().toMap()
                                     .value(QStringLiteral("id")).toString();
@@ -1844,6 +1859,7 @@ void verifyShotAndVisualReferenceWorkflow()
     scriptImpactWait.exec();
     bool scriptShotImpact = false;
     bool scriptReferenceImpact = false;
+    bool scriptShotMediaReview = false;
     for (const QVariant& value : controller.storyImpacts()) {
         const QVariantMap impact = value.toMap();
         if (impact.value(QStringLiteral("sourceItemId")).toString() != blockId) {
@@ -1852,13 +1868,20 @@ void verifyShotAndVisualReferenceWorkflow()
         scriptShotImpact = scriptShotImpact
             || (impact.value(QStringLiteral("targetType")).toString() == QStringLiteral("shot")
                 && impact.value(QStringLiteral("shotId")).toString() == shotId);
+        scriptShotMediaReview = scriptShotMediaReview
+            || (impact.value(QStringLiteral("targetType")).toString() == QStringLiteral("shot")
+                && impact.value(QStringLiteral("shotId")).toString() == shotId
+                && impact.value(QStringLiteral("evidence")).toString().contains(
+                    QStringLiteral("关联媒体素材待复核："))
+                && impact.value(QStringLiteral("evidence")).toString().contains(
+                    QStringLiteral("上游变更待复核.mp4")));
         scriptReferenceImpact = scriptReferenceImpact
             || (impact.value(QStringLiteral("targetType")).toString()
                     == QStringLiteral("visual_reference")
                 && impact.value(QStringLiteral("visualReferenceId")).toString()
                        == referenceId);
     }
-    require(scriptShotImpact && scriptReferenceImpact,
+    require(scriptShotImpact && scriptReferenceImpact && scriptShotMediaReview,
             QStringLiteral("剧本段落变化未定位关联镜头和文字参考。"));
 
     require(controller.createScriptBlock(QStringLiteral("dialogue"), sceneId),
@@ -1904,6 +1927,7 @@ void verifyShotAndVisualReferenceWorkflow()
     bibleImpactWait.exec();
     bool bibleShotImpact = false;
     bool bibleReferenceImpact = false;
+    bool bibleShotMediaReview = false;
     for (const QVariant& value : controller.storyImpacts()) {
         const QVariantMap impact = value.toMap();
         if (impact.value(QStringLiteral("sourceItemId")).toString() != itemId) {
@@ -1912,13 +1936,20 @@ void verifyShotAndVisualReferenceWorkflow()
         bibleShotImpact = bibleShotImpact
             || (impact.value(QStringLiteral("targetType")).toString() == QStringLiteral("shot")
                 && impact.value(QStringLiteral("shotId")).toString() == shotId);
+        bibleShotMediaReview = bibleShotMediaReview
+            || (impact.value(QStringLiteral("targetType")).toString() == QStringLiteral("shot")
+                && impact.value(QStringLiteral("shotId")).toString() == shotId
+                && impact.value(QStringLiteral("evidence")).toString().contains(
+                    QStringLiteral("关联媒体素材待复核："))
+                && impact.value(QStringLiteral("evidence")).toString().contains(
+                    QStringLiteral("上游变更待复核.mp4")));
         bibleReferenceImpact = bibleReferenceImpact
             || (impact.value(QStringLiteral("targetType")).toString()
                     == QStringLiteral("visual_reference")
                 && impact.value(QStringLiteral("visualReferenceId")).toString()
                        == referenceId);
     }
-    require(bibleShotImpact && bibleReferenceImpact,
+    require(bibleShotImpact && bibleReferenceImpact && bibleShotMediaReview,
             QStringLiteral("创作圣经变化未定位关联镜头和文字参考。"));
 }
 
@@ -1963,7 +1994,7 @@ void verifySchemaEightToNineMigration()
         require(database.open(), QStringLiteral("无法校验迁移后的作品数据库。"));
         QSqlQuery query(database);
         require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next()
-                    && query.value(0).toInt() == 21,
+                    && query.value(0).toInt() == 22,
                 QStringLiteral("schema v8 作品没有迁移到 schema v21。"));
         database.close();
     }
@@ -2378,6 +2409,8 @@ void verifySchemaNineToElevenMigration()
                         "'2026-11-27T12:00:00.000Z', "
                         "'2026-11-27T12:00:00.000Z')"))
                     && query.exec(QStringLiteral("DROP TABLE ai_generation_tasks"))
+                    && query.exec(QStringLiteral("DROP TABLE shot_media_assets"))
+                    && query.exec(QStringLiteral("DROP TABLE media_assets"))
                     && query.exec(QStringLiteral("DROP TABLE document_imports"))
                     && query.exec(QStringLiteral("DROP TABLE scene_bible_items"))
                     && query.exec(QStringLiteral("ALTER TABLE scenes DROP COLUMN breakdown_json"))
@@ -2415,7 +2448,7 @@ void verifySchemaNineToElevenMigration()
         require(database.open(), database.lastError().text());
         QSqlQuery query(database);
         require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next()
-                    && query.value(0).toInt() == 21,
+                    && query.value(0).toInt() == 22,
                 QStringLiteral("schema v9 作品没有迁移到 schema v21。"));
         require(query.exec(QStringLiteral(
                     "SELECT count(*) FROM sqlite_master WHERE type='table' "
@@ -2447,9 +2480,10 @@ void verifySchemaNineToElevenMigration()
                                                       QStringLiteral("before-schema-18-*.sqlite"),
                                                       QStringLiteral("before-schema-19-*.sqlite"),
                                                       QStringLiteral("before-schema-20-*.sqlite"),
-                                                      QStringLiteral("before-schema-21-*.sqlite")},
+                                                      QStringLiteral("before-schema-21-*.sqlite"),
+                                                      QStringLiteral("before-schema-22-*.sqlite")},
                                                      QDir::Files);
-    require(backups.size() == 12,
+    require(backups.size() == 13,
             QStringLiteral("schema v9→v21 逐版本迁移没有分别生成迁移前备份：%1 项。")
                 .arg(backups.size()));
 }

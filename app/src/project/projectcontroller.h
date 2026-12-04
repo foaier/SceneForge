@@ -5,6 +5,7 @@
 #include "projectrepository.h"
 
 #include <QObject>
+#include <QByteArray>
 #include <QStringList>
 #include <QUrl>
 #include <QVariantList>
@@ -54,6 +55,7 @@ class ProjectController final : public QObject {
     Q_PROPERTY(QVariantList allScenes READ allScenes NOTIFY draftChanged)
     Q_PROPERTY(QVariantList scriptBlocks READ scriptBlocks NOTIFY draftChanged)
     Q_PROPERTY(QVariantList shots READ shots NOTIFY draftChanged)
+    Q_PROPERTY(QVariantList mediaAssets READ mediaAssets NOTIFY draftChanged)
     Q_PROPERTY(QVariantList shotWorkflowStatuses READ shotWorkflowStatuses CONSTANT)
     Q_PROPERTY(QVariantList visualReferences READ visualReferences NOTIFY draftChanged)
     Q_PROPERTY(QVariantList scriptVersions READ scriptVersions NOTIFY draftChanged)
@@ -124,6 +126,7 @@ public:
     QVariantList allScenes() const;
     QVariantList scriptBlocks() const;
     QVariantList shots() const;
+    QVariantList mediaAssets() const;
     QVariantList shotWorkflowStatuses() const;
     QVariantList visualReferences() const;
     QVariantList scriptVersions() const;
@@ -266,15 +269,31 @@ public:
     Q_INVOKABLE bool setShotBibleReference(const QString& shotId,
                                            const QString& itemId,
                                            bool linked);
+    Q_INVOKABLE bool importShotMediaAsset(const QString& shotId,
+                                          const QString& mediaType,
+                                          const QUrl& source,
+                                          const QString& usage);
+    Q_INVOKABLE bool setShotMediaAsset(const QString& shotId,
+                                       const QString& assetId,
+                                       const QString& usage,
+                                       bool linked);
     Q_INVOKABLE bool setShotContentStatus(const QString& shotId, const QString& status);
     Q_INVOKABLE bool removeShot(const QString& shotId);
     Q_INVOKABLE bool createVisualReference(const QString& sceneId);
     Q_INVOKABLE QVariantMap visualReferenceSnapshot(const QString& referenceId) const;
+    Q_INVOKABLE QVariantMap visualGenerationSnapshot(const QString& referenceId,
+                                                     const QVariantMap& contextOptions) const;
     Q_INVOKABLE bool importVisualImage(const QVariantMap& baseline, const QUrl& source, const QVariantMap& metadata);
     Q_INVOKABLE bool updateVisualImage(const QVariantMap& baseline, const QString& assetId, const QVariantMap& metadata);
     Q_INVOKABLE bool removeVisualImage(const QVariantMap& baseline, const QString& assetId);
     Q_INVOKABLE bool recoverVisualImage(const QVariantMap& baseline, const QString& assetId, const QUrl& source);
+    Q_INVOKABLE bool adoptVisualImage(const QVariantMap& baseline, const QString& assetId);
     Q_INVOKABLE QUrl visualImageUrl(const QString& referenceId, const QString& assetId) const;
+    QList<QByteArray> visualGenerationReferenceImages(const QString& referenceId,
+                                                      const QStringList& assetIds,
+                                                      QString* error) const;
+    bool saveAiImageCandidates(const QString& taskId, const QList<QByteArray>& images,
+                               const QVariantMap& usage, QString* error);
     Q_INVOKABLE bool updateVisualReference(const QString& referenceId,
                                            const QString& title,
                                            const QString& description,
@@ -282,6 +301,8 @@ public:
     Q_INVOKABLE bool setVisualReferenceShot(const QString& referenceId,
                                             const QString& shotId,
                                             bool linked);
+    Q_INVOKABLE bool splitVisualReferenceForShot(const QString& referenceId,
+                                                const QString& shotId);
     Q_INVOKABLE bool setVisualReferenceBibleItem(const QString& referenceId,
                                                  const QString& itemId,
                                                  bool linked);
@@ -328,6 +349,9 @@ public:
                                               bool includeBrief,
                                               bool includeBible,
                                               bool includeScript) const;
+    Q_INVOKABLE QVariantMap aiStoryboardTargetSnapshot(const QString& targetType,
+                                                       const QString& targetId) const;
+    Q_INVOKABLE QVariantList aiStoryboardTargetOptions() const;
     Q_INVOKABLE QString prepareAiTask(const QVariantMap& values);
     Q_INVOKABLE QVariantMap aiTask(const QString& taskId) const;
     Q_INVOKABLE bool updateAiTaskRequest(const QString& taskId,
@@ -347,6 +371,8 @@ public:
                                                         int candidateIndex = -1);
     Q_INVOKABLE bool saveAiTaskCandidatesAsScriptVersions(const QString& taskId);
     Q_INVOKABLE bool acceptAiTask(const QString& taskId);
+    Q_INVOKABLE bool acceptAiStoryboardCandidates(const QString& taskId,
+                                                  const QString& candidatesJson);
     Q_INVOKABLE bool acceptAiBibleCandidates(const QString& taskId,
                                             const QString& candidatesJson);
     Q_INVOKABLE bool acceptAiBibleUpdateCandidates(const QString& taskId,

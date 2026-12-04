@@ -1,6 +1,7 @@
 #include "projectrepository.h"
 #include "storyimpactlocations.h"
 #include "visualasset.h"
+#include "shotmediaasset.h"
 #include "shotworkflow.h"
 #include "qualityreviewstore.h"
 #include "../documents/documentimportstore.h"
@@ -43,6 +44,33 @@ QString shotWorkflowMigration()
 QString shotDesignCandidatesMigration()
 {
     return QStringLiteral("ALTER TABLE shots ADD COLUMN design_candidates_json TEXT NOT NULL DEFAULT '[]'");
+}
+
+QString createMediaAssetsTable()
+{
+    return QStringLiteral(
+        "CREATE TABLE media_assets("
+        "asset_id TEXT PRIMARY KEY, "
+        "media_type TEXT NOT NULL CHECK(media_type IN ('video','audio','subtitle')), "
+        "source_name TEXT NOT NULL, relative_path TEXT NOT NULL UNIQUE, format TEXT NOT NULL, "
+        "sha256 TEXT NOT NULL, file_size INTEGER NOT NULL CHECK(file_size > 0), "
+        "source_type TEXT NOT NULL CHECK(source_type IN ('imported')), "
+        "rights_status TEXT NOT NULL CHECK(rights_status IN "
+        "('unknown','pending','authorized','restricted','unusable')), "
+        "created_at TEXT NOT NULL)");
+}
+
+QString createShotMediaAssetsTable()
+{
+    return QStringLiteral(
+        "CREATE TABLE shot_media_assets("
+        "shot_id TEXT NOT NULL REFERENCES shots(shot_id) ON DELETE CASCADE, "
+        "asset_id TEXT NOT NULL REFERENCES media_assets(asset_id) ON DELETE CASCADE, "
+        "usage TEXT NOT NULL CHECK(usage IN "
+        "('picture','video_reference','dialogue','narration','sound_effect','music',"
+        "'ambience','audio_other','subtitle','subtitle_reference')), "
+        "position INTEGER NOT NULL CHECK(position >= 0), "
+        "PRIMARY KEY(shot_id, asset_id), UNIQUE(shot_id, position))");
 }
 
 void assignError(QString* destination, const QString& message)
@@ -95,7 +123,8 @@ bool isAiTaskOperation(const QString& operation)
         QStringLiteral("script_continue"), QStringLiteral("script_rewrite"),
         QStringLiteral("script_compress"), QStringLiteral("script_expand"),
         QStringLiteral("script_polish"), QStringLiteral("script_style_adjust"),
-        QStringLiteral("script_analysis")};
+        QStringLiteral("script_analysis"), QStringLiteral("storyboard_generate"),
+        QStringLiteral("image_generate")};
     return operations.contains(operation);
 }
 
@@ -228,11 +257,19 @@ QJsonObject shotSnapshot(const ShotDraft& shot)
 {
     QJsonArray scriptBlockIds;
     QJsonArray bibleItemIds;
+    QJsonArray mediaAssets;
     for (const QString& id : shot.scriptBlockIds) {
         scriptBlockIds.append(id);
     }
     for (const QString& id : shot.bibleItemIds) {
         bibleItemIds.append(id);
+    }
+    for (const ShotMediaLinkDraft& link : shot.mediaAssets) {
+        mediaAssets.append(QJsonObject{
+            {QStringLiteral("assetId"), link.assetId},
+            {QStringLiteral("usage"), link.usage},
+            {QStringLiteral("sortOrder"), link.sortOrder}
+        });
     }
     return {
         {QStringLiteral("id"), shot.id},
@@ -245,7 +282,24 @@ QJsonObject shotSnapshot(const ShotDraft& shot)
         {QStringLiteral("workflowStatus"), shot.workflowStatus},
         {QStringLiteral("scriptBlockIds"), scriptBlockIds},
         {QStringLiteral("bibleItemIds"), bibleItemIds},
+        {QStringLiteral("mediaAssets"), mediaAssets},
         {QStringLiteral("designCandidates"), shotDesignCandidatesToJson(shot.designCandidates)}
+    };
+}
+
+QJsonObject mediaAssetSnapshot(const MediaAssetDraft& asset)
+{
+    return {
+        {QStringLiteral("id"), asset.id},
+        {QStringLiteral("mediaType"), asset.mediaType},
+        {QStringLiteral("sourceName"), asset.sourceName},
+        {QStringLiteral("relativePath"), asset.relativePath},
+        {QStringLiteral("format"), asset.format},
+        {QStringLiteral("sha256"), asset.sha256},
+        {QStringLiteral("fileSize"), asset.fileSize},
+        {QStringLiteral("sourceType"), asset.sourceType},
+        {QStringLiteral("rightsStatus"), asset.rightsStatus},
+        {QStringLiteral("createdAt"), asset.createdAt}
     };
 }
 
@@ -396,12 +450,16 @@ QJsonObject projectSnapshot(const ProjectDraft& project)
 {
     QJsonArray episodes;
     QJsonArray bibleItems;
+    QJsonArray mediaAssets;
     QList<BibleItemDraft> sortedBibleItems = project.bibleItems;
     std::sort(sortedBibleItems.begin(), sortedBibleItems.end(),
               [](const BibleItemDraft& left,
                  const BibleItemDraft& right) { return left.id < right.id; });
     for (const BibleItemDraft& item : sortedBibleItems) {
         bibleItems.append(bibleItemSnapshot(item));
+    }
+    for (const MediaAssetDraft& asset : project.mediaAssets) {
+        mediaAssets.append(mediaAssetSnapshot(asset));
     }
     for (const EpisodeDraft& episode : project.episodes) {
         QJsonArray bibleItemIds;
@@ -422,6 +480,7 @@ QJsonObject projectSnapshot(const ProjectDraft& project)
         {QStringLiteral("brief"), briefSnapshot(project.brief)},
         {QStringLiteral("contentStatus"), project.contentStatus},
         {QStringLiteral("bibleItems"), bibleItems},
+        {QStringLiteral("mediaAssets"), mediaAssets},
         {QStringLiteral("episodes"), episodes}
     };
 }
@@ -804,6 +863,7 @@ bool ProjectRepository::loadDraft(ProjectDraft* draft,
     QSet<QString> scriptBlockIds;
     QSet<QString> shotIds;
     QSet<QString> visualReferenceIds;
+    QSet<QString> mediaAssetIds;
     QSqlQuery bibleQuery(m_database);
     if (!bibleQuery.exec(QStringLiteral(
             "SELECT item_id, item_type, name, description, content_status, "
@@ -868,6 +928,38 @@ bool ProjectRepository::loadDraft(ProjectDraft* draft,
         }
         bibleItemIds.insert(item.id);
         loaded.bibleItems.append(item);
+    }
+
+    QSqlQuery mediaAssetQuery(m_database);
+    if (!mediaAssetQuery.exec(QStringLiteral(
+            "SELECT asset_id, media_type, source_name, relative_path, format, sha256, "
+            "file_size, source_type, rights_status, created_at "
+            "FROM media_assets ORDER BY created_at, asset_id"))) {
+        assignError(errorMessage,
+                    databaseFailure(QStringLiteral("无法读取作品媒体素材"),
+                                    mediaAssetQuery.lastError()));
+        return false;
+    }
+    while (mediaAssetQuery.next()) {
+        MediaAssetDraft asset;
+        asset.id = mediaAssetQuery.value(0).toString();
+        asset.mediaType = mediaAssetQuery.value(1).toString();
+        asset.sourceName = mediaAssetQuery.value(2).toString();
+        asset.relativePath = mediaAssetQuery.value(3).toString();
+        asset.format = mediaAssetQuery.value(4).toString();
+        asset.sha256 = mediaAssetQuery.value(5).toString();
+        asset.fileSize = mediaAssetQuery.value(6).toLongLong();
+        asset.sourceType = mediaAssetQuery.value(7).toString();
+        asset.rightsStatus = mediaAssetQuery.value(8).toString();
+        asset.createdAt = mediaAssetQuery.value(9).toString();
+        if (!validateMediaAsset(asset, errorMessage) || mediaAssetIds.contains(asset.id)) {
+            if (errorMessage != nullptr && errorMessage->isEmpty()) {
+                *errorMessage = QStringLiteral("作品媒体素材身份重复，数据库已保留。");
+            }
+            return false;
+        }
+        mediaAssetIds.insert(asset.id);
+        loaded.mediaAssets.append(asset);
     }
 
     QSqlQuery episodeQuery(m_database);
@@ -1108,6 +1200,33 @@ bool ProjectRepository::loadDraft(ProjectDraft* draft,
                                      QStringLiteral("item_id"), &ShotDraft::bibleItemIds)) {
             return false;
         }
+        QSqlQuery shotMediaQuery(m_database);
+        shotMediaQuery.prepare(QStringLiteral(
+            "SELECT relation.shot_id, relation.asset_id, relation.usage, relation.position "
+            "FROM shot_media_assets AS relation "
+            "JOIN shots ON shots.shot_id=relation.shot_id "
+            "WHERE shots.episode_id=? ORDER BY relation.shot_id, relation.position, relation.asset_id"));
+        shotMediaQuery.addBindValue(episode.id);
+        if (!shotMediaQuery.exec()) {
+            assignError(errorMessage,
+                        databaseFailure(QStringLiteral("无法读取镜头媒体关联"),
+                                        shotMediaQuery.lastError()));
+            return false;
+        }
+        while (shotMediaQuery.next()) {
+            const QString shotId = shotMediaQuery.value(0).toString();
+            auto shot = std::find_if(episode.shots.begin(), episode.shots.end(),
+                [&shotId](const ShotDraft& item) { return item.id == shotId; });
+            if (shot == episode.shots.end()) {
+                assignError(errorMessage, QStringLiteral("镜头媒体关联引用了不存在的镜头。"));
+                return false;
+            }
+            shot->mediaAssets.append(ShotMediaLinkDraft{
+                shotMediaQuery.value(1).toString(),
+                shotMediaQuery.value(2).toString(),
+                shotMediaQuery.value(3).toInt()
+            });
+        }
         for (const ShotDraft& shot : episode.shots) {
             for (const QString& blockId : shot.scriptBlockIds) {
                 if (!episodeScriptBlockIds.contains(blockId)) {
@@ -1122,6 +1241,24 @@ bool ProjectRepository::loadDraft(ProjectDraft* draft,
                                 QStringLiteral("镜头引用了不存在的创作圣经条目，作品数据库已保留。"));
                     return false;
                 }
+            }
+            QSet<QString> linkedAssetIds;
+            QSet<int> mediaPositions;
+            for (const ShotMediaLinkDraft& link : shot.mediaAssets) {
+                const auto asset = std::find_if(loaded.mediaAssets.cbegin(),
+                    loaded.mediaAssets.cend(), [&link](const MediaAssetDraft& candidate) {
+                        return candidate.id == link.assetId;
+                    });
+                if (asset == loaded.mediaAssets.cend()
+                    || !isShotMediaUsage(asset->mediaType, link.usage)
+                    || linkedAssetIds.contains(link.assetId)
+                    || link.sortOrder < 0 || mediaPositions.contains(link.sortOrder)) {
+                    assignError(errorMessage,
+                                QStringLiteral("镜头媒体关联数据无效，作品数据库已保留。"));
+                    return false;
+                }
+                linkedAssetIds.insert(link.assetId);
+                mediaPositions.insert(link.sortOrder);
             }
         }
         QSqlQuery visualReferenceQuery(m_database);
@@ -1317,8 +1454,14 @@ bool ProjectRepository::loadDraft(ProjectDraft* draft,
         task.usage = usageDocument.object().toVariantMap();
         task.createdAt = aiTaskQuery.value(17).toString();
         task.updatedAt = aiTaskQuery.value(18).toString();
-        const bool validTarget = task.operation == QStringLiteral("bible_update_suggest")
+        const bool validTarget = task.operation == QStringLiteral("image_generate")
+                                    ? task.targetType == QStringLiteral("visual_reference")
+                                 : task.operation == QStringLiteral("bible_update_suggest")
                                     ? task.targetType == QStringLiteral("bible_item")
+                                 : task.operation == QStringLiteral("storyboard_generate")
+                                     ? task.targetType == QStringLiteral("episode")
+                                           || task.targetType == QStringLiteral("scene")
+                                           || task.targetType == QStringLiteral("shot")
                                     : task.targetType == QStringLiteral("project")
                                           || task.targetType == QStringLiteral("episode")
                                           || task.targetType == QStringLiteral("scene")
@@ -1393,14 +1536,21 @@ bool ProjectRepository::saveDraft(const ProjectDraft& inputDraft,
     QSet<QString> shotIds;
     QSet<QString> visualReferenceIds;
     QSet<QString> bibleItemIds;
+    QSet<QString> mediaAssetIds;
     QHash<QString, QSet<QString>> bibleNamesByType;
     QSet<int> episodePositions;
     QSet<QString> aiTaskIds;
     for (const AiGenerationTaskDraft& task : draft.aiGenerationTasks) {
         const QJsonDocument contextDocument = QJsonDocument::fromJson(
             task.contextManifestJson.toUtf8());
-        const bool validTarget = task.operation == QStringLiteral("bible_update_suggest")
+        const bool validTarget = task.operation == QStringLiteral("image_generate")
+                                    ? task.targetType == QStringLiteral("visual_reference")
+                                 : task.operation == QStringLiteral("bible_update_suggest")
                                     ? task.targetType == QStringLiteral("bible_item")
+                                 : task.operation == QStringLiteral("storyboard_generate")
+                                     ? task.targetType == QStringLiteral("episode")
+                                           || task.targetType == QStringLiteral("scene")
+                                           || task.targetType == QStringLiteral("shot")
                                     : task.targetType == QStringLiteral("project")
                                           || task.targetType == QStringLiteral("episode")
                                           || task.targetType == QStringLiteral("scene")
@@ -1447,6 +1597,15 @@ bool ProjectRepository::saveDraft(const ProjectDraft& inputDraft,
         }
         bibleNamesByType[item.itemType].insert(normalizedName);
         bibleItemIds.insert(item.id);
+    }
+    for (const MediaAssetDraft& asset : draft.mediaAssets) {
+        if (!validateMediaAsset(asset, errorMessage) || mediaAssetIds.contains(asset.id)) {
+            if (errorMessage != nullptr && errorMessage->isEmpty()) {
+                *errorMessage = QStringLiteral("作品媒体素材身份重复，修改未保存。");
+            }
+            return false;
+        }
+        mediaAssetIds.insert(asset.id);
     }
     for (const EpisodeDraft& episode : draft.episodes) {
         if (QUuid::fromString(episode.id).isNull() || episode.title.trimmed().isEmpty()
@@ -1539,6 +1698,24 @@ bool ProjectRepository::saveDraft(const ProjectDraft& inputDraft,
                     return false;
                 }
                 linkedBibleItems.insert(itemId);
+            }
+            QSet<QString> linkedMediaAssets;
+            QSet<int> mediaPositions;
+            for (const ShotMediaLinkDraft& link : shot.mediaAssets) {
+                const auto asset = std::find_if(draft.mediaAssets.cbegin(),
+                    draft.mediaAssets.cend(), [&link](const MediaAssetDraft& candidate) {
+                        return candidate.id == link.assetId;
+                    });
+                if (asset == draft.mediaAssets.cend()
+                    || !isShotMediaUsage(asset->mediaType, link.usage)
+                    || linkedMediaAssets.contains(link.assetId)
+                    || link.sortOrder < 0 || mediaPositions.contains(link.sortOrder)) {
+                    assignError(errorMessage,
+                                QStringLiteral("镜头媒体素材或用途关联无效，修改未保存。"));
+                    return false;
+                }
+                linkedMediaAssets.insert(link.assetId);
+                mediaPositions.insert(link.sortOrder);
             }
             shotIds.insert(shot.id);
             episodeShotIds.insert(shot.id);
@@ -1762,6 +1939,34 @@ bool ProjectRepository::saveDraft(const ProjectDraft& inputDraft,
     }
 
     const QString timestamp = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+    for (const MediaAssetDraft& asset : draft.mediaAssets) {
+        QSqlQuery assetQuery(m_database);
+        assetQuery.prepare(QStringLiteral(
+            "INSERT INTO media_assets(asset_id, media_type, source_name, relative_path, format, "
+            "sha256, file_size, source_type, rights_status, created_at) "
+            "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT(asset_id) DO UPDATE SET media_type=excluded.media_type, "
+            "source_name=excluded.source_name, relative_path=excluded.relative_path, "
+            "format=excluded.format, sha256=excluded.sha256, file_size=excluded.file_size, "
+            "source_type=excluded.source_type, rights_status=excluded.rights_status"));
+        assetQuery.addBindValue(asset.id);
+        assetQuery.addBindValue(asset.mediaType);
+        assetQuery.addBindValue(asset.sourceName);
+        assetQuery.addBindValue(asset.relativePath);
+        assetQuery.addBindValue(asset.format);
+        assetQuery.addBindValue(asset.sha256);
+        assetQuery.addBindValue(asset.fileSize);
+        assetQuery.addBindValue(asset.sourceType);
+        assetQuery.addBindValue(asset.rightsStatus);
+        assetQuery.addBindValue(asset.createdAt);
+        if (!assetQuery.exec()) {
+            assignError(errorMessage,
+                        databaseFailure(QStringLiteral("无法保存作品媒体素材"),
+                                        assetQuery.lastError()));
+            rollback();
+            return false;
+        }
+    }
     for (const BibleItemDraft& item : draft.bibleItems) {
         QSqlQuery bibleItemQuery(m_database);
         bibleItemQuery.prepare(QStringLiteral(
@@ -2083,7 +2288,8 @@ bool ProjectRepository::saveDraft(const ProjectDraft& inputDraft,
                 return false;
             }
             for (const QString& table : {QStringLiteral("shot_script_blocks"),
-                                         QStringLiteral("shot_bible_items")}) {
+                                         QStringLiteral("shot_bible_items"),
+                                         QStringLiteral("shot_media_assets")}) {
                 QSqlQuery clearRelations(m_database);
                 clearRelations.prepare(QStringLiteral("DELETE FROM ") + table
                                        + QStringLiteral(" WHERE shot_id=?"));
@@ -2119,6 +2325,23 @@ bool ProjectRepository::saveDraft(const ProjectDraft& inputDraft,
                 if (!relation.exec()) {
                     assignError(errorMessage,
                                 databaseFailure(QStringLiteral("无法保存镜头的设定关联"),
+                                                relation.lastError()));
+                    rollback();
+                    return false;
+                }
+            }
+            for (const ShotMediaLinkDraft& link : shot.mediaAssets) {
+                QSqlQuery relation(m_database);
+                relation.prepare(QStringLiteral(
+                    "INSERT INTO shot_media_assets(shot_id, asset_id, usage, position) "
+                    "VALUES(?, ?, ?, ?)"));
+                relation.addBindValue(shot.id);
+                relation.addBindValue(link.assetId);
+                relation.addBindValue(link.usage);
+                relation.addBindValue(link.sortOrder);
+                if (!relation.exec()) {
+                    assignError(errorMessage,
+                                databaseFailure(QStringLiteral("无法保存镜头媒体素材关联"),
                                                 relation.lastError()));
                     rollback();
                     return false;
@@ -2983,10 +3206,10 @@ bool ProjectRepository::migrateProjectDatabase(QSqlDatabase& database,
                     &schemaVersion, errorMessage)) {
         return false;
     }
-    if (schemaVersion.toInt() == 21) {
+    if (schemaVersion.toInt() == 22) {
         return true;
     }
-    if (schemaVersion.toInt() < 1 || schemaVersion.toInt() > 21) {
+    if (schemaVersion.toInt() < 1 || schemaVersion.toInt() > 22) {
         assignError(errorMessage, QStringLiteral("作品数据库版本不受当前应用支持。"));
         return false;
     }
@@ -3057,6 +3280,23 @@ bool ProjectRepository::migrateProjectDatabase(QSqlDatabase& database,
         }
     };
 
+    if (schemaVersion.toInt() == 21) {
+        if (!execute(createMediaAssetsTable())
+            || !execute(createShotMediaAssetsTable())
+            || !execute(QStringLiteral("CREATE INDEX media_assets_type ON media_assets(media_type, asset_id)"))
+            || !execute(QStringLiteral("CREATE INDEX shot_media_assets_asset ON shot_media_assets(asset_id, shot_id)"))
+            || !execute(QStringLiteral("PRAGMA user_version=22"))) {
+            rollback();
+            return false;
+        }
+        if (!database.commit()) {
+            assignError(errorMessage, QStringLiteral("镜头媒体素材迁移提交失败。"));
+            rollback();
+            return false;
+        }
+        return true;
+    }
+
     if (schemaVersion.toInt() == 20) {
         if (!execute(shotDesignCandidatesMigration())
             || !execute(QStringLiteral("PRAGMA user_version=21"))) {
@@ -3068,7 +3308,7 @@ bool ProjectRepository::migrateProjectDatabase(QSqlDatabase& database,
             rollback();
             return false;
         }
-        return true;
+        return migrateProjectDatabase(database, projectPath, errorMessage);
     }
 
     if (schemaVersion.toInt() == 19) {
@@ -4300,7 +4540,11 @@ bool ProjectRepository::initializeProjectDatabase(QSqlDatabase& database,
         || !execute(QStringLiteral("ALTER TABLE visual_references ADD COLUMN assets_json TEXT NOT NULL DEFAULT '[]'"))
         || !execute(shotWorkflowMigration())
         || !execute(shotDesignCandidatesMigration())
-        || !execute(QStringLiteral("PRAGMA user_version=21"))) {
+        || !execute(createMediaAssetsTable())
+        || !execute(createShotMediaAssetsTable())
+        || !execute(QStringLiteral("CREATE INDEX media_assets_type ON media_assets(media_type, asset_id)"))
+        || !execute(QStringLiteral("CREATE INDEX shot_media_assets_asset ON shot_media_assets(asset_id, shot_id)"))
+        || !execute(QStringLiteral("PRAGMA user_version=22"))) {
         rollback();
         return false;
     }
@@ -4334,7 +4578,7 @@ bool ProjectRepository::readProjectInfo(QSqlDatabase& database,
                     &schemaVersion, errorMessage)) {
         return false;
     }
-    if (schemaVersion.toInt() < 1 || schemaVersion.toInt() > 21) {
+    if (schemaVersion.toInt() < 1 || schemaVersion.toInt() > 22) {
         assignError(errorMessage, QStringLiteral("作品数据库版本不受当前应用支持。"));
         return false;
     }

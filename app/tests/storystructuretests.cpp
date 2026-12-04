@@ -2,11 +2,13 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QEventLoop>
+#include <QFile>
 #include <QSettings>
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QUrl>
 #include <iostream>
 #include <source_location>
 #include <stdexcept>
@@ -143,9 +145,41 @@ void verifyShotsAndImpactLocations()
     require(c.setShotScriptBlock(shot, block, true) && c.createVisualReference(scene), c.errorMessage());
     const auto ref = id(c.visualReferences());
     require(c.setVisualReferenceShot(ref, shot, true), c.errorMessage());
+    const auto firstMediaPath = temp.filePath(QStringLiteral("first.mp4"));
+    QFile firstMedia(firstMediaPath);
+    require(firstMedia.open(QIODevice::WriteOnly) && firstMedia.write("first") == 5,
+            QStringLiteral("无法创建第一个媒体测试文件"));
+    firstMedia.close();
+    require(c.importShotMediaAsset(shot, QStringLiteral("video"), QUrl::fromLocalFile(firstMediaPath),
+                                   QStringLiteral("picture")), c.errorMessage());
     require(c.updateShotDesign(c.currentProjectId(), episode, c.shots()[0].toMap(), "",
         {{"durationSeconds", 12.5}, {"subject", "Alice"}}), c.errorMessage());
     save(c);
+    bool shotMediaReviewFound = false;
+    for (const QVariant& value : c.storyImpacts()) {
+        const QVariantMap impact = value.toMap();
+        if (impact.value("targetType") == "shot" && impact.value("shotId") == shot
+            && impact.value("evidence").toString().contains(QStringLiteral("first.mp4"))) {
+            shotMediaReviewFound = true;
+        }
+    }
+    require(shotMediaReviewFound, QStringLiteral("镜头变化未提示关联视频素材待复核"));
+    const QVariantMap sceneBaseline = c.sceneDetailsSnapshot(scene);
+    QVariantMap changedBreakdown = sceneBaseline.value("scene").toMap()
+                                      .value("breakdown").toMap();
+    changedBreakdown.insert(QStringLiteral("location"), QStringLiteral("新地点"));
+    require(c.updateSceneBreakdown(sceneBaseline, changedBreakdown), c.errorMessage());
+    save(c);
+    bool sceneMediaReviewFound = false;
+    for (const QVariant& value : c.storyImpacts()) {
+        const QVariantMap impact = value.toMap();
+        if (impact.value("targetType") == "shot" && impact.value("shotId") == shot
+            && impact.value("sourceItemId") == scene
+            && impact.value("evidence").toString().contains(QStringLiteral("first.mp4"))) {
+            sceneMediaReviewFound = true;
+        }
+    }
+    require(sceneMediaReviewFound, QStringLiteral("场次变化未提示关联视频素材待复核"));
     require(c.updateScriptBlock(block, "action", "changed source"), c.errorMessage()); save(c);
     const auto impacts = c.storyImpacts();
     require(!impacts.isEmpty(), "no impact baseline");
@@ -153,10 +187,19 @@ void verifyShotsAndImpactLocations()
     require(apply(c, "split_shot", shot, "5"), c.errorMessage());
     const auto second = id(c.shots(), 1);
     require(c.shots().size() == 2 && c.visualReferences()[0].toMap().value("shotIds").toStringList().contains(second), "reference did not follow split");
+    const auto secondMediaPath = temp.filePath(QStringLiteral("second.mp4"));
+    QFile secondMedia(secondMediaPath);
+    require(secondMedia.open(QIODevice::WriteOnly) && secondMedia.write("second") == 6,
+            QStringLiteral("无法创建第二个媒体测试文件"));
+    secondMedia.close();
+    require(c.importShotMediaAsset(second, QStringLiteral("video"), QUrl::fromLocalFile(secondMediaPath),
+                                   QStringLiteral("video_reference")), c.errorMessage());
     require(c.shots()[0].toMap().value("design").toMap().value("durationSeconds").toDouble() == 5
         && c.shots()[1].toMap().value("design").toMap().value("durationSeconds").toDouble() == 7.5, "split duration changed");
     require(apply(c, "merge_shot", shot), c.errorMessage());
     require(c.shots().size() == 1 && c.visualReferences()[0].toMap().value("shotIds").toStringList() == QStringList{shot}, "merge reference duplicate");
+    require(c.shots()[0].toMap().value("mediaAssets").toList().size() == 2,
+            QStringLiteral("合并镜头时丢失了下一镜头的独立媒体关联"));
     require(apply(c, "copy_shot", shot) && c.shots().size() == 2 && id(c.shots(), 1) != shot, c.errorMessage());
     require(apply(c, "split_episode", episode, scene), c.errorMessage());
     const auto movedEpisode = id(c.episodes(), 1);

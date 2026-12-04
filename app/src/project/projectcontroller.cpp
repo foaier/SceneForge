@@ -378,6 +378,30 @@ QVariantList ProjectController::shots() const
         return result;
     }
     for (const ShotDraft& shot : episode->shots) {
+        QVariantList mediaLinks;
+        for (const ShotMediaLinkDraft& link : shot.mediaAssets) {
+            const auto asset = std::find_if(m_draft.mediaAssets.cbegin(),
+                m_draft.mediaAssets.cend(), [&link](const MediaAssetDraft& value) {
+                    return value.id == link.assetId;
+                });
+            if (asset == m_draft.mediaAssets.cend()) {
+                continue;
+            }
+            const QFileInfo fileInfo(QDir(currentProjectPath()).filePath(asset->relativePath));
+            mediaLinks.append(QVariantMap{
+                {QStringLiteral("assetId"), link.assetId},
+                {QStringLiteral("usage"), link.usage},
+                {QStringLiteral("sortOrder"), link.sortOrder},
+                {QStringLiteral("mediaType"), asset->mediaType},
+                {QStringLiteral("sourceName"), asset->sourceName},
+                {QStringLiteral("format"), asset->format},
+                {QStringLiteral("fileSize"), asset->fileSize},
+                {QStringLiteral("sha256"), asset->sha256},
+                {QStringLiteral("rightsStatus"), asset->rightsStatus},
+                {QStringLiteral("available"), fileInfo.isFile()
+                    && fileInfo.size() == asset->fileSize}
+            });
+        }
         result.append(QVariantMap{
             {QStringLiteral("id"), shot.id},
             {QStringLiteral("sceneId"), shot.sceneId},
@@ -389,7 +413,43 @@ QVariantList ProjectController::shots() const
             {QStringLiteral("workflowStatus"), shot.workflowStatus},
             {QStringLiteral("scriptBlockIds"), shot.scriptBlockIds},
             {QStringLiteral("bibleItemIds"), shot.bibleItemIds},
+            {QStringLiteral("mediaAssets"), mediaLinks},
             {QStringLiteral("designCandidates"), shotDesignCandidatesToJson(shot.designCandidates).toVariantList()}
+        });
+    }
+    return result;
+}
+
+QVariantList ProjectController::mediaAssets() const
+{
+    QVariantList result;
+    for (const MediaAssetDraft& asset : m_draft.mediaAssets) {
+        const QFileInfo fileInfo(QDir(currentProjectPath()).filePath(asset.relativePath));
+        int linkedShotCount = 0;
+        for (const EpisodeDraft& episode : m_draft.episodes) {
+            for (const ShotDraft& shot : episode.shots) {
+                if (std::any_of(shot.mediaAssets.cbegin(), shot.mediaAssets.cend(),
+                    [&asset](const ShotMediaLinkDraft& link) {
+                        return link.assetId == asset.id;
+                    })) {
+                    ++linkedShotCount;
+                }
+            }
+        }
+        result.append(QVariantMap{
+            {QStringLiteral("id"), asset.id},
+            {QStringLiteral("mediaType"), asset.mediaType},
+            {QStringLiteral("sourceName"), asset.sourceName},
+            {QStringLiteral("relativePath"), asset.relativePath},
+            {QStringLiteral("format"), asset.format},
+            {QStringLiteral("sha256"), asset.sha256},
+            {QStringLiteral("fileSize"), asset.fileSize},
+            {QStringLiteral("sourceType"), asset.sourceType},
+            {QStringLiteral("rightsStatus"), asset.rightsStatus},
+            {QStringLiteral("createdAt"), asset.createdAt},
+            {QStringLiteral("available"), fileInfo.isFile()
+                && fileInfo.size() == asset.fileSize},
+            {QStringLiteral("linkedShotCount"), linkedShotCount}
         });
     }
     return result;
@@ -1847,6 +1907,39 @@ bool ProjectController::setVisualReferenceShot(const QString& referenceId,
     return true;
 }
 
+bool ProjectController::splitVisualReferenceForShot(const QString& referenceId,
+                                                    const QString& shotId)
+{
+    EpisodeDraft* episode = selectedEpisode();
+    if (episode == nullptr) {
+        setError(QStringLiteral("请先打开作品并选择剧集。"));
+        return false;
+    }
+    auto reference = std::find_if(episode->visualReferences.begin(),
+        episode->visualReferences.end(), [&referenceId](const VisualReferenceDraft& item) {
+            return item.id == referenceId;
+        });
+    const auto shot = std::find_if(episode->shots.cbegin(), episode->shots.cend(),
+        [&shotId](const ShotDraft& item) { return item.id == shotId; });
+    if (reference == episode->visualReferences.end() || shot == episode->shots.cend()
+        || !reference->shotIds.contains(shotId)) {
+        setError(QStringLiteral("所选视觉参考未关联该镜头，无法拆分。"));
+        return false;
+    }
+
+    VisualReferenceDraft independent = *reference;
+    independent.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    independent.title = (reference->title + QStringLiteral("（镜头专用）")).left(120);
+    independent.shotIds = {shotId};
+    // 图片内容不可变，两个独立参考可共享原图文件；之后候选和采用状态分别保存。
+    reference->shotIds.removeAll(shotId);
+    episode->visualReferences.append(independent);
+    invalidateConfirmation(episode);
+    clearError();
+    markDraftChanged();
+    return true;
+}
+
 bool ProjectController::setVisualReferenceBibleItem(const QString& referenceId,
                                                     const QString& itemId,
                                                     bool linked)
@@ -2540,6 +2633,7 @@ QVariantMap ProjectController::aiContextSnapshot(const QString& targetType,
     const SceneDraft* targetScene = nullptr;
     const ScriptBlockDraft* targetBlock = nullptr;
     const BibleItemDraft* targetBibleItem = nullptr;
+    const ShotDraft* targetShot = nullptr;
     if (targetType == QStringLiteral("project")) {
         if (!targetId.isEmpty() && targetId != currentProjectId()) {
             return invalid(QStringLiteral("所选作品目标已失效。"));
@@ -2567,6 +2661,27 @@ QVariantMap ProjectController::aiContextSnapshot(const QString& targetType,
         }
         if (targetScene == nullptr) {
             return invalid(QStringLiteral("所选场次目标已失效。"));
+        }
+    } else if (targetType == QStringLiteral("shot")) {
+        for (const EpisodeDraft& episode : m_draft.episodes) {
+            const auto shot = std::find_if(episode.shots.cbegin(), episode.shots.cend(),
+                                           [&targetId](const ShotDraft& item) {
+                                               return item.id == targetId;
+                                           });
+            if (shot != episode.shots.cend()) {
+                targetEpisode = &episode;
+                targetShot = &*shot;
+                const auto scene = std::find_if(
+                    episode.scenes.cbegin(), episode.scenes.cend(),
+                    [&shot](const SceneDraft& item) { return item.id == shot->sceneId; });
+                if (scene != episode.scenes.cend()) {
+                    targetScene = &*scene;
+                }
+                break;
+            }
+        }
+        if (targetShot == nullptr) {
+            return invalid(QStringLiteral("所选镜头目标已失效。"));
         }
     } else if (targetType == QStringLiteral("script_block")) {
         for (const EpisodeDraft& episode : m_draft.episodes) {
@@ -2600,6 +2715,16 @@ QVariantMap ProjectController::aiContextSnapshot(const QString& targetType,
     QStringList contextParts;
     QVariantList sources;
     QJsonArray targetScriptBlocks;
+    QSet<QString> targetBibleItemIds;
+    if (targetEpisode != nullptr) {
+        for (const QString& id : targetEpisode->bibleItemIds) targetBibleItemIds.insert(id);
+    }
+    if (targetScene != nullptr) {
+        for (const QString& id : targetScene->bibleItemIds) targetBibleItemIds.insert(id);
+    }
+    if (targetShot != nullptr) {
+        for (const QString& id : targetShot->bibleItemIds) targetBibleItemIds.insert(id);
+    }
     const auto addSource = [&contextParts, &sources](const QString& sourceType,
                                                     const QString& sourceId,
                                                     const QString& title,
@@ -2657,7 +2782,7 @@ QVariantMap ProjectController::aiContextSnapshot(const QString& targetType,
             if (targetBibleItem != nullptr && item.id != targetBibleItem->id) {
                 continue;
             }
-            if (targetEpisode != nullptr && !targetEpisode->bibleItemIds.contains(item.id)) {
+            if (targetEpisode != nullptr && !targetBibleItemIds.contains(item.id)) {
                 continue;
             }
             QStringList details;
@@ -2686,6 +2811,9 @@ QVariantMap ProjectController::aiContextSnapshot(const QString& targetType,
                                              const QString& sceneId,
                                              const QString& blockId) {
             for (const ScriptBlockDraft& block : episode.scriptBlocks) {
+                if (targetShot != nullptr && !targetShot->scriptBlockIds.contains(block.id)) {
+                    continue;
+                }
                 if (!blockId.isEmpty() && block.id != blockId) {
                     continue;
                 }
@@ -2726,6 +2854,8 @@ QVariantMap ProjectController::aiContextSnapshot(const QString& targetType,
         };
         if (targetBlock != nullptr) {
             appendEpisodeScript(*targetEpisode, {}, targetBlock->id);
+        } else if (targetShot != nullptr) {
+            appendEpisodeScript(*targetEpisode, {}, {});
         } else if (targetEpisode != nullptr) {
             appendEpisodeScript(*targetEpisode,
                                 targetScene != nullptr ? targetScene->id : QString(), {});
@@ -2739,6 +2869,7 @@ QVariantMap ProjectController::aiContextSnapshot(const QString& targetType,
     const QString targetTitle = targetType == QStringLiteral("project")
                                     ? currentProjectName()
                                 : targetBibleItem != nullptr ? targetBibleItem->name
+                                : targetShot != nullptr ? targetShot->title
                                 : targetEpisode != nullptr ? targetEpisode->title
                                 : targetScene != nullptr ? targetScene->title
                                                          : targetBlock->blockType;
@@ -2815,13 +2946,16 @@ QString ProjectController::prepareAiTask(const QVariantMap& values)
         QStringLiteral("script_continue"), QStringLiteral("script_rewrite"),
         QStringLiteral("script_compress"), QStringLiteral("script_expand"),
         QStringLiteral("script_polish"), QStringLiteral("script_style_adjust"),
-        QStringLiteral("script_analysis")};
+        QStringLiteral("script_analysis"), QStringLiteral("storyboard_generate"),
+        QStringLiteral("image_generate")};
     const bool storyOperation = task.operation == QStringLiteral("story_development");
     const bool bibleOperation = task.operation == QStringLiteral("bible_suggest");
     const bool bibleUpdateOperation = task.operation == QStringLiteral("bible_update_suggest");
     const bool analysisOperation = task.operation == QStringLiteral("script_analysis");
     const bool projectScriptGenerate = task.operation == QStringLiteral("script_generate");
     const bool projectScriptContinue = task.operation == QStringLiteral("script_continue");
+    const bool storyboardGenerate = task.operation == QStringLiteral("storyboard_generate");
+    const bool imageGenerate = task.operation == QStringLiteral("image_generate");
     const bool validTarget = bibleUpdateOperation
                                  ? task.targetType == QStringLiteral("bible_item")
                              : storyOperation || bibleOperation
@@ -2842,6 +2976,12 @@ QString ProjectController::prepareAiTask(const QVariantMap& values)
                                        || task.targetType == QStringLiteral("episode")
                                        || task.targetType == QStringLiteral("scene")
                                        || task.targetType == QStringLiteral("script_block")
+                             : storyboardGenerate
+                                 ? task.targetType == QStringLiteral("episode")
+                                       || task.targetType == QStringLiteral("scene")
+                                       || task.targetType == QStringLiteral("shot")
+                             : imageGenerate
+                                 ? task.targetType == QStringLiteral("visual_reference")
                              : isScriptRewriteOperation(task.operation)
                                  ? task.targetType == QStringLiteral("script_block")
                                        || task.targetType == QStringLiteral("project")
@@ -2850,9 +2990,11 @@ QString ProjectController::prepareAiTask(const QVariantMap& values)
                              : task.targetType == QStringLiteral("episode")
                                    || task.targetType == QStringLiteral("scene")
                                    || task.targetType == QStringLiteral("script_block");
-    if (!operations.contains(task.operation) || !validTarget
-        || !aiContextSnapshot(task.targetType, task.targetId, false, false, false)
-                .value(QStringLiteral("valid")).toBool()) {
+    const bool validContextTarget = imageGenerate
+        ? !visualReferenceSnapshot(task.targetId).isEmpty()
+        : aiContextSnapshot(task.targetType, task.targetId, false, false, false)
+              .value(QStringLiteral("valid")).toBool();
+    if (!operations.contains(task.operation) || !validTarget || !validContextTarget) {
         setError(QStringLiteral("AI 任务目标无效或已失效。"));
         return {};
     }

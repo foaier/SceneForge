@@ -205,6 +205,8 @@ void verifyMigrationAndFailures()
     require(controller.closeProject(), controller.errorMessage());
     const auto file = QDir(path).filePath(QStringLiteral("project.sqlite"));
     withDatabase(file, [](QSqlDatabase& db) {
+        sql(db, QStringLiteral("DROP TABLE shot_media_assets"));
+        sql(db, QStringLiteral("DROP TABLE media_assets"));
         sql(db, QStringLiteral("DROP TABLE scene_bible_items"));
         sql(db, QStringLiteral("ALTER TABLE scenes DROP COLUMN breakdown_json"));
         sql(db, QStringLiteral("PRAGMA user_version=16"));
@@ -230,6 +232,8 @@ void verifyMigrationAndFailures()
         QSqlQuery query(db);
         require(query.exec("PRAGMA user_version") && query.next() && query.value(0).toInt() == 16, QStringLiteral("失败仍提升版本"));
         query.finish();
+        sql(db, QStringLiteral("DROP TABLE shot_media_assets"));
+        sql(db, QStringLiteral("DROP TABLE media_assets"));
         sql(db, QStringLiteral("DROP TABLE scene_bible_items"));
         sql(db, QStringLiteral("ALTER TABLE shots DROP COLUMN design_candidates_json"));
         sql(db, QStringLiteral("ALTER TABLE visual_references DROP COLUMN assets_json"));

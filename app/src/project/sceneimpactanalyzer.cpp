@@ -1,4 +1,5 @@
 #include "sceneimpactanalyzer.h"
+#include "mediaimpactcontext.h"
 
 #include <QSet>
 #include <QUuid>
@@ -60,13 +61,21 @@ QList<StoryImpactDraft> sceneBreakdownImpacts(const ProjectDraft& previous, cons
             QSet<QString> affectedShots;
             for (const auto& shot : oldEpisode->shots) if (shot.sceneId == scene.id) affectedShots.insert(shot.id);
             for (const auto& shot : episode.shots) if (shot.sceneId == scene.id) affectedShots.insert(shot.id);
-            for (const auto& shot : episode.shots) {
-                if (!affectedShots.contains(shot.id)) continue;
+            for (const QString& shotId : affectedShots) {
+                const auto currentShot = std::find_if(episode.shots.cbegin(), episode.shots.cend(),
+                    [&shotId](const ShotDraft& item) { return item.id == shotId; });
+                const auto previousShot = std::find_if(oldEpisode->shots.cbegin(), oldEpisode->shots.cend(),
+                    [&shotId](const ShotDraft& item) { return item.id == shotId; });
+                const bool shotStillExists = currentShot != episode.shots.cend();
+                if (!shotStillExists && previousShot == oldEpisode->shots.cend()) continue;
+                const ShotDraft& shot = shotStillExists ? *currentShot : *previousShot;
                 auto impact = base();
                 impact.targetType = QStringLiteral("shot");
                 impact.shotId = shot.id;
                 impact.shotTitle = shot.title;
                 setTargetScene(impact, shot.sceneId);
+                appendLinkedMediaReviewContext(&impact, shot,
+                    shotStillExists ? current : previous);
                 result.append(impact);
             }
             const auto isLinked = [&](const VisualReferenceDraft& reference) {

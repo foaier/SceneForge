@@ -110,6 +110,17 @@ bool editStoryStructure(ProjectDraft* draft, const QString& operation,
                 ? shot->design.durationSeconds + second.design.durationSeconds : 0;
             shot->scriptBlockIds.append(second.scriptBlockIds); shot->scriptBlockIds.removeDuplicates();
             shot->bibleItemIds.append(second.bibleItemIds); shot->bibleItemIds.removeDuplicates();
+            for (const ShotMediaLinkDraft& link : second.mediaAssets) {
+                const auto currentLink = std::find_if(shot->mediaAssets.begin(),
+                    shot->mediaAssets.end(), [&link](const ShotMediaLinkDraft& candidate) {
+                        return candidate.assetId == link.assetId;
+                    });
+                if (currentLink == shot->mediaAssets.end()) {
+                    ShotMediaLinkDraft mergedLink = link;
+                    mergedLink.sortOrder = static_cast<int>(shot->mediaAssets.size());
+                    shot->mediaAssets.append(mergedLink);
+                }
+            }
             for (auto& candidate : shot->designCandidates)
                 if (candidate.status == QStringLiteral("accepted"))
                     candidate.status = QStringLiteral("candidate");
@@ -126,7 +137,7 @@ bool editStoryStructure(ProjectDraft* draft, const QString& operation,
                 ref.shotIds.removeDuplicates();
             }
             ep->shots.removeAt(index + 1);
-            *summary = QStringLiteral("将下一镜头合入当前镜头，不同描述/设计字段并列保留，段落和设定引用合并去重，视觉参考改指当前镜头。两个时长均明确时相加，否则待决定。合并后需重新调整和确认。");
+            *summary = QStringLiteral("将下一镜头合入当前镜头，不同描述/设计字段并列保留，段落、设定和不同媒体素材关联合并去重，视觉参考改指当前镜头。相同素材保留当前镜头的用途。两个时长均明确时相加，否则待决定。合并后需重新调整和确认。");
         } else return fail(QStringLiteral("未知镜头操作。"));
         finish(*ep);
     } else if (operation == QStringLiteral("split_episode")) {
