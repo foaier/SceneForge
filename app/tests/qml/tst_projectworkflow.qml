@@ -917,6 +917,25 @@ TestCase {
         findChild(appWindow, "createShotButton").clicked()
         tryVerify(function() { return projectController.shots.length === 1 })
         var shotId = projectController.shots[0].id
+        verify(projectController.importShotMediaAsset(shotId, "audio", localAudioFixture,
+                                                      "sound_effect"))
+        var shotCard = appWindow.shotsView.itemAt(0)
+        var mediaAssetId = projectController.mediaAssets[0].id
+        var associations = findVisualChild(shotCard, "shotAssociationsPanel_" + shotId)
+        var perAssetUsage = findVisualChild(
+                    shotCard, "shotMediaAssetUsage_" + shotId + "_" + mediaAssetId)
+        verify(associations !== null && perAssetUsage !== null)
+        findVisualChild(shotCard, "shotAudioAssetUsage").currentIndex = 3
+        perAssetUsage.currentIndex = 1
+        perAssetUsage.activated(1)
+        tryVerify(function() {
+            return associations.pendingAudioUsages[mediaAssetId] === "narration"
+        })
+        verify(projectController.setShotMediaAsset(
+                   shotId, mediaAssetId, associations.pendingAudioUsages[mediaAssetId], false))
+        verify(projectController.setShotMediaAsset(
+                   shotId, mediaAssetId, associations.pendingAudioUsages[mediaAssetId], true))
+        compare(projectController.shots[0].mediaAssets[0].usage, "narration")
         var shotTitle = findVisualChild(appWindow.shotsView.itemAt(0), "shotTitle_" + shotId)
         verify(shotTitle !== null)
         shotTitle.forceActiveFocus()
@@ -1934,6 +1953,87 @@ TestCase {
         var savedCandidate = JSON.parse(projectController.aiTask(taskId).candidateText)
         compare(savedCandidate.sceneChecklistCandidateIndex, 0)
         compare(savedCandidate.sceneChecklist.length, 4)
+    }
+
+    function test_aiStoryboardCandidateReviewAdoptsOnlySelectedShots() {
+        appWindow.newProjectType = "series"
+        findChild(appWindow, "blankEntryButton").clicked()
+        findChild(appWindow, "createProjectButton").clicked()
+        tryCompare(projectController, "hasOpenProject", true)
+        verify(projectController.createScene())
+        var sceneId = projectController.scenes[0].id
+        var blockId = projectController.scriptBlocks[0].id
+        verify(projectController.setScriptBlockScene(blockId, sceneId))
+        verify(projectController.updateScriptBlock(blockId, "action", "她推开门，停在昏暗的走廊里。"))
+        verify(projectController.createShot(sceneId))
+        var existingShotId = projectController.shots[0].id
+        verify(projectController.setShotScriptBlock(existingShotId, blockId, true))
+
+        var target = projectController.aiStoryboardTargetSnapshot("scene", sceneId)
+        verify(target.valid)
+        var manifest = {
+            storyboardEpisodeId: target.episodeId,
+            storyboardSceneIds: target.sceneIds,
+            storyboardSourceBlockIds: target.sourceBlockIds,
+            storyboardExistingShotIds: target.existingShotIds,
+            storyboardTargetSnapshotSha256: target.targetSnapshotSha256,
+            storyboardTargetSceneId: target.sceneId
+        }
+        var taskId = projectController.prepareAiTask({
+            operation: "storyboard_generate",
+            targetType: "scene",
+            targetId: sceneId,
+            targetTitle: target.targetTitle,
+            serviceId: "test-text-service",
+            serviceName: "测试文本服务",
+            endpoint: "http://127.0.0.1:8080/v1",
+            model: "test-model",
+            contextManifestJson: JSON.stringify(manifest),
+            systemInstruction: "按目标场次生成分镜候选。",
+            requestText: "剧本来源与场次快照。"
+        })
+        verify(taskId.length > 0)
+        verify(projectController.setAiTaskRunning(taskId))
+        var candidates = JSON.stringify({
+            format: "sceneforge.storyboard-candidates.v1",
+            shots: [
+                {sceneId: sceneId, targetShotId: "", title: "走廊停步", description: "她停在走廊中央。",
+                 design: {shotSize: "中景", composition: "人物居中", cameraAngle: "平视",
+                          cameraMovement: "缓慢推近", subject: "主角", action: "停下脚步",
+                          emotion: "警觉", soundNotes: "远处脚步", durationSeconds: 3},
+                 sourceBlockIds: [blockId], selected: false},
+                {sceneId: sceneId, targetShotId: "", title: "门后窥视", description: "她透过门缝观察屋内。",
+                 design: {shotSize: "近景", composition: "门框遮挡前景", cameraAngle: "侧面",
+                          cameraMovement: "固定", subject: "主角", action: "侧身观察",
+                          emotion: "紧张", soundNotes: "室内低语", durationSeconds: 2.5},
+                 sourceBlockIds: [blockId], selected: false}
+            ]
+        })
+        verify(projectController.completeAiTask(taskId, candidates, {}))
+
+        findChild(appWindow, "openAiGenerationButton").clicked()
+        var dialog = findChild(appWindow, "aiGenerationDialog")
+        tryVerify(function() { return dialog !== null && dialog.visible })
+        var operationBox = findChild(dialog, "aiGenerationOperation")
+        compare(operationBox.model[operationBox.count - 1].value, "storyboard_generate")
+        dialog.selectedOperation = "storyboard_generate"
+        compare(dialog.targetOptions().filter(function(item) { return item.type === "shot" }).length, 1)
+        dialog.showTask(taskId)
+        var list = findChild(dialog, "aiStoryboardCandidateList")
+        tryCompare(list, "count", 2)
+        tryVerify(function() { return list.itemAtIndex(0) !== null })
+        var selection = list.itemAtIndex(0).selectionCheckBox
+        verify(selection !== null && selection.enabled && !selection.checked)
+        selection.checked = true
+        selection.toggled()
+        tryVerify(function() { return dialog.storyboardCandidateValid(dialog.taskById(taskId)) })
+        verify(findChild(dialog, "acceptAiStoryboardCandidatesButton").enabled)
+        findChild(dialog, "acceptAiStoryboardCandidatesButton").clicked()
+        compare(projectController.aiTask(taskId).status, "accepted")
+        compare(projectController.shots.length, 2)
+        compare(projectController.shots[1].title, "走廊停步")
+        compare(projectController.shots[1].workflowStatus, "to_review")
+        dialog.close()
     }
 
     function test_aiBatchScriptRewriteReviewsCandidatesAndRejectsStaleTargets() {

@@ -68,6 +68,7 @@ QString AiGenerationController::prepareTask(const QString& operation,
     const bool supportsMultipleCandidates = operation == QStringLiteral("script_generate")
                                             || scriptRewriteOperation
                                             || operation == QStringLiteral("bible_update_suggest");
+    const bool storyboardOperation = operation == QStringLiteral("storyboard_generate");
     if (!supportsMultipleCandidates) {
         candidateCount = 1;
     } else if (candidateCount != 1 && candidateCount != 3) {
@@ -106,6 +107,17 @@ QString AiGenerationController::prepareTask(const QString& operation,
     if (!context.value(QStringLiteral("valid")).toBool()) {
         setError(context.value(QStringLiteral("error")).toString());
         return {};
+    }
+    QVariantMap storyboardTarget;
+    QJsonObject storyboardBaseline;
+    if (storyboardOperation) {
+        storyboardTarget = m_projectController->aiStoryboardTargetSnapshot(targetType, targetId);
+        if (!storyboardTarget.value(QStringLiteral("valid")).toBool()) {
+            setError(storyboardTarget.value(QStringLiteral("error")).toString());
+            return {};
+        }
+        storyboardBaseline = QJsonDocument::fromJson(
+            storyboardTarget.value(QStringLiteral("targetSnapshotJson")).toString().toUtf8()).object();
     }
     QString continuationEpisodeId;
     QString continuationEpisodeTitle;
@@ -251,6 +263,26 @@ QString AiGenerationController::prepareTask(const QString& operation,
             "无法定位到清单内容时不要编造 ID，findings 返回空数组。"
             "不要重写或替换剧本，正式内容不会因分析结果自动改变；不要把推断表述成事实。"
             "不要附加 Markdown 代码围栏或解释。");
+    } else if (storyboardOperation) {
+        operationLabel = QStringLiteral("AI 分镜草案");
+        systemInstruction = QStringLiteral(
+            "你是短剧分镜师。只依据用户提供的剧本、场次、创作圣经和要求提出镜头草案。"
+            "严格遵循给定的场次身份，不新增场次或来源段落；用可拍摄/可生成的主体、动作和构图描述镜头。"
+            "目标若为单镜头，则只重写该稳定镜头身份；其他目标只提出新镜头，不覆盖现有镜头。"
+            "每条镜头必须带上 sourceBlockIds 中实际支撑该镜头的剧本段落 ID；无法确认来源时返回空数组。"
+            "景别、构图、机位、运动、主体、动作、情绪、声音提示可以为空字符串；预计时长为非负秒数，未知填 0。"
+            "只返回一个 JSON 对象，格式为 {\"format\":\"sceneforge.storyboard-candidates.v1\","
+            "\"shots\":[{\"sceneId\":\"清单中的场次 ID；无场次时为空字符串\","
+            "\"targetShotId\":\"单镜头重写时填写目标镜头 ID，否则为空字符串\","
+            "\"title\":\"简短镜头名称\",\"description\":\"完整画面描述\","
+            "\"design\":{\"shotSize\":\"景别\",\"composition\":\"构图\","
+            "\"cameraAngle\":\"机位\",\"cameraMovement\":\"镜头运动\","
+            "\"subject\":\"画面主体\",\"action\":\"可见动作\","
+            "\"emotion\":\"情绪\",\"soundNotes\":\"声音提示\","
+            "\"durationSeconds\":0},\"sourceBlockIds\":[\"来源段落 ID\"],"
+            "\"selected\":false}]}。shots 按呈现顺序排列，最多 50 条；单镜头目标必须恰好返回一条。"
+            "候选只供用户逐镜头审核，selected 必须全部为 false；不得声称已写入正式分镜。"
+            "不得附加 Markdown 代码围栏或解释。");
     } else {
         setError(QStringLiteral("所选 AI 创作操作暂不支持。"));
         return {};
@@ -283,6 +315,34 @@ QString AiGenerationController::prepareTask(const QString& operation,
                             .arg(contextText.isEmpty()
                                      ? QStringLiteral("（未选择作品资料；请只使用下方本次要求。）")
                                      : contextText));
+    if (storyboardOperation) {
+        if (!includeScript) {
+            storyboardBaseline.insert(QStringLiteral("scriptBlocks"), QJsonArray{});
+        }
+        if (!includeBrief) {
+            storyboardBaseline.insert(QStringLiteral("projectBrief"), QJsonObject{});
+            storyboardBaseline.insert(QStringLiteral("episodeBrief"), QJsonObject{});
+        }
+        if (!includeBible) storyboardBaseline.insert(QStringLiteral("bibleItems"), QJsonArray{});
+        requestParts.append(QStringLiteral("固定分镜目标快照（含目标身份、场次、剧本来源、既有镜头和关联设定）：\n%1")
+            .arg(QString::fromUtf8(QJsonDocument(storyboardBaseline)
+                                      .toJson(QJsonDocument::Compact))));
+        requestParts.append(QStringLiteral("目标场次摘要：\n%1")
+            .arg(storyboardTarget.value(QStringLiteral("contextText")).toString().isEmpty()
+                     ? QStringLiteral("（无已整理场次）")
+                     : storyboardTarget.value(QStringLiteral("contextText")).toString()));
+        requestParts.append(QStringLiteral("本次可使用的稳定身份清单：\n场次 ID：%1\n剧本段落 ID：%2\n既有镜头 ID：%3")
+            .arg(QString::fromUtf8(QJsonDocument(QJsonArray::fromVariantList(
+                     storyboardTarget.value(QStringLiteral("sceneIds")).toList()))
+                     .toJson(QJsonDocument::Compact)),
+                 QString::fromUtf8(QJsonDocument(QJsonArray::fromVariantList(
+                     includeScript ? storyboardTarget.value(QStringLiteral("sourceBlockIds")).toList()
+                                   : QVariantList{}))
+                     .toJson(QJsonDocument::Compact)),
+                 QString::fromUtf8(QJsonDocument(QJsonArray::fromVariantList(
+                     storyboardTarget.value(QStringLiteral("existingShotIds")).toList()))
+                     .toJson(QJsonDocument::Compact))));
+    }
     if (operation == QStringLiteral("script_generate")
         && targetType == QStringLiteral("project")) {
         QJsonArray targetEpisodes;
@@ -360,6 +420,27 @@ QString AiGenerationController::prepareTask(const QString& operation,
 
     manifest.insert(QStringLiteral("operation"), operation);
     manifest.insert(QStringLiteral("candidateCount"), candidateCount);
+    if (storyboardOperation) {
+        manifest.insert(QStringLiteral("storyboardEpisodeId"),
+                        storyboardTarget.value(QStringLiteral("episodeId")).toString());
+        manifest.insert(QStringLiteral("storyboardSceneIds"),
+                        QJsonArray::fromVariantList(storyboardTarget.value(
+                            QStringLiteral("sceneIds")).toList()));
+        manifest.insert(QStringLiteral("storyboardSourceBlockIds"),
+                        includeScript ? QJsonArray::fromVariantList(storyboardTarget.value(
+                            QStringLiteral("sourceBlockIds")).toList()) : QJsonArray{});
+        manifest.insert(QStringLiteral("storyboardExistingShotIds"),
+                        QJsonArray::fromVariantList(storyboardTarget.value(
+                            QStringLiteral("existingShotIds")).toList()));
+        manifest.insert(QStringLiteral("storyboardTargetSnapshotSha256"),
+                        storyboardTarget.value(QStringLiteral("targetSnapshotSha256")).toString());
+        manifest.insert(QStringLiteral("storyboardTargetType"), targetType);
+        manifest.insert(QStringLiteral("storyboardTargetId"), targetId);
+        manifest.insert(QStringLiteral("storyboardTargetTitle"),
+                        storyboardTarget.value(QStringLiteral("targetTitle")).toString());
+        manifest.insert(QStringLiteral("storyboardTargetSceneId"),
+                        storyboardTarget.value(QStringLiteral("sceneId")).toString());
+    }
     if (operation == QStringLiteral("script_continue")) {
         manifest.insert(QStringLiteral("continuationContextSha256"),
                         continuationContextSha256);

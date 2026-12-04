@@ -67,6 +67,9 @@ Dialog {
     property bool scriptAnalysisReviewValid: false
     property string scriptAnalysisReviewError: ""
     property var scriptAnalysisFindings: []
+    property var storyboardCandidateItems: []
+    property string loadedStoryboardCandidateTaskId: ""
+    property string loadedStoryboardCandidateText: ""
 
     readonly property color panelColor: "#27292D"
     readonly property color raisedColor: "#303338"
@@ -87,7 +90,9 @@ Dialog {
 
     function targetOptions() {
         var result = []
-        if (selectedOperation === "bible_update_suggest") {
+        if (selectedOperation === "storyboard_generate") {
+            result = projectController.aiStoryboardTargetOptions()
+        } else if (selectedOperation === "bible_update_suggest") {
             for (var bibleIndex = 0; bibleIndex < projectController.bibleItems.length;
                  ++bibleIndex) {
                 var bibleItem = projectController.bibleItems[bibleIndex]
@@ -215,6 +220,120 @@ Dialog {
 
     function supportsMultipleCandidates(operation) {
         return supportsScriptCandidates(operation) || operation === "bible_update_suggest"
+    }
+
+    function isStoryboardTask(task) {
+        return task && task.operation === "storyboard_generate"
+    }
+
+    function loadStoryboardCandidateReview(task) {
+        if (!isStoryboardTask(task)
+                || (task.status !== "succeeded" && task.status !== "accepted"))
+            return
+        if (loadedStoryboardCandidateTaskId === task.id
+                && loadedStoryboardCandidateText === task.candidateText)
+            return
+        loadedStoryboardCandidateTaskId = task.id
+        loadedStoryboardCandidateText = task.candidateText || ""
+        storyboardCandidateItems = []
+        try {
+            var candidate = JSON.parse(task.candidateText || "{}")
+            if (candidate.format !== "sceneforge.storyboard-candidates.v1"
+                    || !Array.isArray(candidate.shots))
+                return
+            storyboardCandidateItems = candidate.shots.map(function(item) {
+                return {
+                    sceneId: String(item.sceneId || ""),
+                    targetShotId: String(item.targetShotId || ""),
+                    title: String(item.title || ""),
+                    description: String(item.description || ""),
+                    design: Object.assign({}, item.design || {}),
+                    sourceBlockIds: Array.isArray(item.sourceBlockIds)
+                            ? item.sourceBlockIds.slice() : [],
+                    selected: item.selected === true
+                }
+            })
+        } catch (error) {
+            storyboardCandidateItems = []
+        }
+    }
+
+    function updateStoryboardCandidate(index, field, value) {
+        var updated = storyboardCandidateItems.slice()
+        if (index < 0 || index >= updated.length)
+            return
+        var item = Object.assign({}, updated[index])
+        if (field.indexOf("design.") === 0) {
+            var design = Object.assign({}, item.design)
+            design[field.substring(7)] = value
+            item.design = design
+        } else if (field === "sourceBlockIds") {
+            item.sourceBlockIds = value
+        } else {
+            item[field] = value
+        }
+        updated[index] = item
+        storyboardCandidateItems = updated
+    }
+
+    function storyboardCandidateJson() {
+        return JSON.stringify({format: "sceneforge.storyboard-candidates.v1",
+                               shots: storyboardCandidateItems})
+    }
+
+    function storyboardSceneOptions(task) {
+        var options = [{id: "", label: qsTr("不关联场次")}]
+        try {
+            var manifest = JSON.parse(task.contextManifestJson || "{}")
+            var scenes = manifest.storyboardTargetSnapshot.scenes || []
+            for (var index = 0; index < scenes.length; ++index) {
+                options.push({id: scenes[index].id,
+                              label: qsTr("场次 %1 · %2").arg(index + 1)
+                                  .arg(scenes[index].title)})
+            }
+        } catch (error) {
+        }
+        return options
+    }
+
+    function storyboardSceneIndex(task, sceneId) {
+        var options = storyboardSceneOptions(task)
+        for (var index = 0; index < options.length; ++index) {
+            if (options[index].id === sceneId)
+                return index
+        }
+        return 0
+    }
+
+    function storyboardCandidateValid(task) {
+        if (!isStoryboardTask(task) || storyboardCandidateItems.length < 1
+                || storyboardCandidateItems.length > 50
+                || (task.targetType === "shot" && storyboardCandidateItems.length !== 1)
+                || storyboardCandidateItems.filter(function(item) {
+                    return item.selected
+                }).length === 0)
+            return false
+        try {
+            var manifest = JSON.parse(task.contextManifestJson || "{}")
+            var sceneIds = manifest.storyboardSceneIds || []
+            var sourceIds = manifest.storyboardSourceBlockIds || []
+            return storyboardCandidateItems.every(function(item) {
+                return item.title.trim().length > 0
+                        && item.title.length <= 120
+                        && item.description.length <= 65536
+                        && item.sourceBlockIds.every(function(id) {
+                            return sourceIds.indexOf(id) >= 0
+                        })
+                        && (task.targetType === "shot"
+                            ? item.targetShotId === task.targetId
+                              && item.sceneId === (manifest.storyboardTargetSceneId || "")
+                            : item.targetShotId === ""
+                              && (item.sceneId === "" || sceneIds.indexOf(item.sceneId) >= 0)
+                              && (task.targetType !== "scene" || item.sceneId === task.targetId))
+            })
+        } catch (error) {
+            return false
+        }
     }
 
     function isProjectScriptTask(task) {
@@ -1014,7 +1133,9 @@ Dialog {
             script_expand: qsTr("剧本扩写"),
             script_polish: qsTr("剧本润色"),
             script_style_adjust: qsTr("风格调整"),
-            script_analysis: qsTr("剧本分析")
+            script_analysis: qsTr("剧本分析"),
+            storyboard_generate: qsTr("分镜草案"),
+            image_generate: qsTr("视觉参考图片生成")
         }
         return labels[operation] || operation
     }
@@ -1433,11 +1554,13 @@ Dialog {
             loadStoryCandidateReview(task)
             loadScriptCandidateReview(task)
             loadScriptAnalysisReview(task)
+            loadStoryboardCandidateReview(task)
             if (!supportsScriptCandidates(task.operation)
                     && task.operation !== "bible_update_suggest")
                 candidateEditor.text = task.candidateText
         } else if (task.status === "accepted") {
             loadScriptCandidateReview(task)
+            loadStoryboardCandidateReview(task)
         }
     }
 
@@ -1603,7 +1726,8 @@ Dialog {
                     {label: qsTr("扩写段落"), value: "script_expand"},
                     {label: qsTr("润色段落"), value: "script_polish"},
                     {label: qsTr("调整段落风格"), value: "script_style_adjust"},
-                    {label: qsTr("分析并提出建议"), value: "script_analysis"}
+                    {label: qsTr("分析并提出建议"), value: "script_analysis"},
+                    {label: qsTr("生成/重写分镜草案"), value: "storyboard_generate"}
                 ]
                 onActivated: {
                     dialog.selectedOperation = currentValue
@@ -1850,7 +1974,9 @@ Dialog {
                 Layout.preferredHeight: 135
                 clip: true
                 spacing: 4
-                model: projectController.aiGenerationTasks
+                model: projectController.aiGenerationTasks.filter(function(task) {
+                    return task.operation !== "image_generate"
+                })
                 delegate: ItemDelegate {
                     required property var modelData
                     width: ListView.view.width
@@ -2014,6 +2140,7 @@ Dialog {
                              && !dialog.isBatchScriptRewriteTask(candidatePane.selectedTask)
                              && candidatePane.selectedTask.operation !== "bible_update_suggest"
                              && candidatePane.selectedTask.operation !== "story_development"
+                             && !dialog.isStoryboardTask(candidatePane.selectedTask)
                              && (candidatePane.selectedTask.operation !== "script_analysis"
                                  || !dialog.scriptAnalysisReviewValid)
                              && (!dialog.scriptCandidateSetActive
@@ -2027,6 +2154,146 @@ Dialog {
                             dialog.resetScriptSceneRequirementStatuses()
                         }
                     }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    visible: dialog.isStoryboardTask(candidatePane.selectedTask)
+                    text: qsTr("候选按镜头分别审核。选择要采纳的镜头后，系统将追加为待审核设计；目标镜头重写会保留旧设计候选并加入新方案。生成结果不会自动写入分镜。")
+                    color: dialog.secondaryText
+                    wrapMode: Text.WordWrap
+                }
+
+                ListView {
+                    id: storyboardCandidateList
+                    objectName: "aiStoryboardCandidateList"
+                    visible: dialog.isStoryboardTask(candidatePane.selectedTask)
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    spacing: 8
+                    model: dialog.storyboardCandidateItems
+                    ScrollBar.vertical: ScrollBar {}
+
+                    delegate: Rectangle {
+                        id: storyboardCandidateCard
+                        required property int index
+                        required property var modelData
+                        property alias selectionCheckBox: storyboardCandidateSelection
+                        width: ListView.view.width
+                        height: storyboardCardContent.implicitHeight + 20
+                        color: dialog.raisedColor
+                        border.color: dialog.borderColor
+                        radius: 5
+
+                        ColumnLayout {
+                            id: storyboardCardContent
+                            anchors.fill: parent
+                            anchors.margins: 10
+                            spacing: 6
+
+                            CheckBox {
+                                id: storyboardCandidateSelection
+                                objectName: "aiStoryboardCandidateSelected_" + storyboardCandidateCard.index
+                                text: qsTr("审核并采纳此镜头")
+                                checked: storyboardCandidateCard.modelData.selected
+                                enabled: candidatePane.selectedTask.status === "succeeded"
+                                onToggled: dialog.updateStoryboardCandidate(
+                                               storyboardCandidateCard.index, "selected", checked)
+                            }
+                            ComboBox {
+                                Accessible.name: qsTr("第%1个镜头所属场次").arg(storyboardCandidateCard.index + 1)
+                                objectName: "aiStoryboardCandidateScene_" + storyboardCandidateCard.index
+                                Layout.fillWidth: true
+                                textRole: "label"
+                                model: dialog.storyboardSceneOptions(candidatePane.selectedTask)
+                                currentIndex: dialog.storyboardSceneIndex(
+                                                  candidatePane.selectedTask,
+                                                  storyboardCandidateCard.modelData.sceneId)
+                                enabled: candidatePane.selectedTask.status === "succeeded"
+                                         && candidatePane.selectedTask.targetType !== "scene"
+                                onActivated: dialog.updateStoryboardCandidate(
+                                                 storyboardCandidateCard.index,
+                                                 "sceneId", currentValue)
+                            }
+                            TextField {
+                                Accessible.name: qsTr("第%1个镜头标题").arg(storyboardCandidateCard.index + 1)
+                                objectName: "aiStoryboardCandidateTitle_" + storyboardCandidateCard.index
+                                Layout.fillWidth: true
+                                placeholderText: qsTr("镜头标题")
+                                text: storyboardCandidateCard.modelData.title
+                                enabled: candidatePane.selectedTask.status === "succeeded"
+                                onTextEdited: dialog.updateStoryboardCandidate(
+                                                  storyboardCandidateCard.index, "title", text)
+                            }
+                            TextArea {
+                                Accessible.name: qsTr("第%1个镜头画面描述").arg(storyboardCandidateCard.index + 1)
+                                objectName: "aiStoryboardCandidateDescription_" + storyboardCandidateCard.index
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 72
+                                placeholderText: qsTr("画面描述")
+                                text: storyboardCandidateCard.modelData.description
+                                wrapMode: TextEdit.Wrap
+                                enabled: candidatePane.selectedTask.status === "succeeded"
+                                onTextEdited: dialog.updateStoryboardCandidate(
+                                                  storyboardCandidateCard.index,
+                                                  "description", text)
+                            }
+                            GridLayout {
+                                Layout.fillWidth: true
+                                columns: 2
+                                Repeater {
+                                    model: [
+                                        {key: "shotSize", label: qsTr("景别")},
+                                        {key: "composition", label: qsTr("构图")},
+                                        {key: "cameraAngle", label: qsTr("机位")},
+                                        {key: "cameraMovement", label: qsTr("镜头运动")},
+                                        {key: "subject", label: qsTr("主体")},
+                                        {key: "action", label: qsTr("动作")},
+                                        {key: "emotion", label: qsTr("情绪")},
+                                        {key: "soundNotes", label: qsTr("声音提示")},
+                                        {key: "durationSeconds", label: qsTr("预计秒数")}
+                                    ]
+                                    delegate: TextField {
+                                        required property var modelData
+                                        Accessible.name: modelData.label
+                                        Layout.fillWidth: true
+                                        placeholderText: modelData.label
+                                        text: String(storyboardCandidateCard.modelData.design[
+                                                          modelData.key] || "")
+                                        enabled: candidatePane.selectedTask.status === "succeeded"
+                                        onTextEdited: dialog.updateStoryboardCandidate(
+                                                          storyboardCandidateCard.index,
+                                                          "design." + modelData.key,
+                                                          modelData.key === "durationSeconds"
+                                                              ? (Number(text) || 0) : text)
+                                    }
+                                }
+                            }
+                            TextField {
+                                Accessible.name: qsTr("来源剧本段落 ID，逗号分隔")
+                                Layout.fillWidth: true
+                                placeholderText: qsTr("来源段落 ID（逗号分隔）")
+                                text: (storyboardCandidateCard.modelData.sourceBlockIds || []).join(", ")
+                                enabled: candidatePane.selectedTask.status === "succeeded"
+                                onTextEdited: dialog.updateStoryboardCandidate(
+                                                  storyboardCandidateCard.index,
+                                                  "sourceBlockIds",
+                                                  text.split(",").map(function(id) {
+                                                      return id.trim()
+                                                  }).filter(function(id) { return id.length > 0 }))
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    visible: dialog.isStoryboardTask(candidatePane.selectedTask)
+                             && !dialog.storyboardCandidateValid(candidatePane.selectedTask)
+                    text: qsTr("候选结构或目标来源无效。请检查场次、来源和镜头字段，并至少勾选一个要采纳的镜头。")
+                    color: "#F0C4C1"
+                    wrapMode: Text.WordWrap
                 }
 
                 ComboBox {
@@ -2926,6 +3193,7 @@ Dialog {
                         objectName: "saveAiCandidateChangesButton"
                         text: qsTr("保存候选修改")
                         visible: candidatePane.selectedTask.operation !== "script_analysis"
+                                 && !dialog.isStoryboardTask(candidatePane.selectedTask)
                         onClicked: projectController.updateAiTaskCandidate(
                                        candidatePane.selectedTask.id,
                                        dialog.candidateTextToSave(candidatePane.selectedTask))
@@ -2935,6 +3203,7 @@ Dialog {
                         text: qsTr("采纳候选")
                         highlighted: true
                         visible: candidatePane.selectedTask.operation !== "script_analysis"
+                                 && !dialog.isStoryboardTask(candidatePane.selectedTask)
                         enabled: (!dialog.scriptPartialSelectionActive
                                   || dialog.scriptCompositionValid())
                                  && (!dialog.isBatchScriptRewriteTask(candidatePane.selectedTask)
@@ -2963,6 +3232,17 @@ Dialog {
                                     projectController.acceptAiTask(candidatePane.selectedTask.id)
                             }
                         }
+                    }
+                    Button {
+                        objectName: "acceptAiStoryboardCandidatesButton"
+                        text: qsTr("采纳勾选的镜头")
+                        highlighted: true
+                        visible: dialog.isStoryboardTask(candidatePane.selectedTask)
+                                 && candidatePane.selectedTask.status === "succeeded"
+                        enabled: dialog.storyboardCandidateValid(candidatePane.selectedTask)
+                        onClicked: projectController.acceptAiStoryboardCandidates(
+                                       candidatePane.selectedTask.id,
+                                       dialog.storyboardCandidateJson())
                     }
                     Button {
                         text: qsTr("拒绝候选")
@@ -3035,6 +3315,7 @@ Dialog {
             dialog.loadStoryCandidateReview(dialog.taskById(dialog.selectedTaskId))
             dialog.loadScriptCandidateReview(dialog.taskById(dialog.selectedTaskId))
             dialog.loadScriptAnalysisReview(dialog.taskById(dialog.selectedTaskId))
+            dialog.loadStoryboardCandidateReview(dialog.taskById(dialog.selectedTaskId))
         }
     }
 }
