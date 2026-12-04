@@ -24,6 +24,7 @@ add_library(sceneforge_core STATIC
     src/project/projectcontrollerremoval.cpp
     src/project/projectcontrollerduplicate.cpp
     src/project/projectcontrollershots.cpp
+    src/project/projectcontrolleraistoryboard.cpp
     src/project/projectcontrollerscenes.cpp
     src/project/projectcontrollerscenereview.cpp
     src/project/projectcontrollerstructure.cpp
@@ -32,6 +33,9 @@ add_library(sceneforge_core STATIC
     src/project/sceneextraction.h
     src/project/visualasset.cpp
     src/project/visualasset.h
+    src/project/shotmediaasset.cpp
+    src/project/shotmediaasset.h
+    src/project/projectcontrollermediaassets.cpp
     src/project/projectcontrollervisualassets.cpp
     src/project/storystructureedit.cpp
     src/project/storyimpactlocations.cpp
@@ -97,6 +101,10 @@ add_library(sceneforge_core STATIC
     src/project/projectimportcreator.h
     src/ai/aigenerationcontroller.cpp
     src/ai/aigenerationcontroller.h
+    src/ai/aiimagegenerationcontroller.cpp
+    src/ai/aiimagegenerationcontroller.h
+    src/ai/aiimageserviceadapter.cpp
+    src/ai/aiimageserviceadapter.h
     src/ai/aiserviceprofile.cpp
     src/ai/aiserviceprofile.h
     src/ai/aitextserviceadapter.cpp
@@ -136,8 +144,12 @@ add_library(sceneforge_core STATIC
     src/project/qualityfinding.h
     src/project/storyboardanalyzer.cpp
     src/project/storyboardanalyzer.h
+    src/project/continuityanalyzer.cpp
+    src/project/continuityanalyzer.h
     src/project/storyimpactanalyzer.cpp
     src/project/storyimpactanalyzer.h
+    src/project/mediaimpactcontext.cpp
+    src/project/mediaimpactcontext.h
     src/platform/librarypathvalidator.cpp
     src/platform/librarypathvalidator.h
     src/platform/windowscredentialstore.cpp
@@ -172,6 +184,8 @@ qt_add_qml_module(SceneForge
         qml/StoryStructureDialog.qml
         qml/SceneExtractionDialog.qml
         qml/VisualAssetsDialog.qml
+        qml/VisualReferenceSplitDialog.qml
+        qml/ImageGenerationDialog.qml
         qml/SceneBibleReferences.qml
         qml/StoryboardDurationReport.qml
         qml/StoryboardCheckControls.qml
@@ -261,6 +275,12 @@ if(BUILD_TESTING)
     qt_add_executable(StoryboardScopeTests tests/storyboardscopetests.cpp)
     target_link_libraries(StoryboardScopeTests PRIVATE sceneforge_core)
     add_test(NAME StoryboardScopeTests COMMAND StoryboardScopeTests)
+
+    qt_add_executable(ContinuityAnalyzerTests
+        tests/continuityanalyzertests.cpp
+    )
+    target_link_libraries(ContinuityAnalyzerTests PRIVATE sceneforge_core Qt6::Core)
+    add_test(NAME ContinuityAnalyzerTests COMMAND ContinuityAnalyzerTests)
     set_tests_properties(StoryboardScopeTests PROPERTIES TIMEOUT 60
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     qt_add_executable(StoryboardAnalysisTests tests/storyboardanalysistests.cpp)
@@ -272,6 +292,11 @@ if(BUILD_TESTING)
     target_link_libraries(ShotDesignTests PRIVATE sceneforge_core)
     add_test(NAME ShotDesignTests COMMAND ShotDesignTests)
     set_tests_properties(ShotDesignTests PROPERTIES TIMEOUT 60
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(ShotMediaAssetTests tests/shotmediaassettests.cpp)
+    target_link_libraries(ShotMediaAssetTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME ShotMediaAssetTests COMMAND ShotMediaAssetTests)
+    set_tests_properties(ShotMediaAssetTests PROPERTIES TIMEOUT 90
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     qt_add_executable(ProjectDuplicateTests tests/projectduplicatetests.cpp)
     target_link_libraries(ProjectDuplicateTests PRIVATE sceneforge_core)
@@ -376,6 +401,15 @@ if(BUILD_TESTING)
     )
     add_test(NAME AiTextAdapterTests COMMAND AiTextAdapterTests)
 
+    qt_add_executable(AiImageGenerationTests
+        tests/aiimagegenerationtests.cpp
+    )
+    target_link_libraries(AiImageGenerationTests
+        PRIVATE sceneforge_core Qt6::Core Qt6::Network Qt6::Gui)
+    add_test(NAME AiImageGenerationTests COMMAND AiImageGenerationTests)
+    set_tests_properties(AiImageGenerationTests PROPERTIES TIMEOUT 45
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+
     qt_add_executable(AiBatchScriptCandidateTests
         tests/aibatchscriptcandidate_tests.cpp
     )
@@ -386,6 +420,12 @@ if(BUILD_TESTING)
             Qt6::Sql
     )
     add_test(NAME AiBatchScriptCandidateTests COMMAND AiBatchScriptCandidateTests)
+
+    qt_add_executable(AiStoryboardCandidateTests
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/aistoryboardcandidatetests.cpp
+    )
+    target_link_libraries(AiStoryboardCandidateTests PRIVATE sceneforge_core Qt6::Core)
+    add_test(NAME AiStoryboardCandidateTests COMMAND AiStoryboardCandidateTests)
 
     qt_add_executable(ProjectUiTests
         tests/projectuitests.cpp

@@ -2,8 +2,9 @@
 #include "../src/documents/documentimportcontroller.h"
 #include "../src/documents/documentexportcontroller.h"
 #include "../src/ai/aisettingscontroller.h"
+#include "../src/ai/aicredentialstore.h"
 #include "../src/ai/aigenerationcontroller.h"
-#include "../src/platform/windowscredentialstore.h"
+#include "../src/ai/aiimagegenerationcontroller.h"
 #include "projectremovaltestbackend.h"
 #include "nativefiledialogdriver.h"
 #include "nativeaccessibilityprobe.h"
@@ -11,8 +12,10 @@
 #include <QCoreApplication>
 #include <QAccessible>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QFontDatabase>
+#include <QHash>
 #include <QImage>
 #include <QNetworkProxy>
 #include <QQmlEngine>
@@ -22,6 +25,49 @@
 #include <QtQuickTest/quicktest.h>
 
 #include <memory>
+
+class ProjectUiTestCredentialStore final : public sceneforge::ai::AiCredentialStore {
+public:
+    bool store(const QString& profileId, const QString& secret,
+               QString* errorMessage) override
+    {
+        if (profileId.isEmpty() || secret.isEmpty()) {
+            if (errorMessage) *errorMessage = QStringLiteral("测试凭据无效。");
+            return false;
+        }
+        m_credentials.insert(profileId, secret);
+        if (errorMessage) errorMessage->clear();
+        return true;
+    }
+
+    bool retrieve(const QString& profileId, QString* secret,
+                  QString* errorMessage) const override
+    {
+        const auto credential = m_credentials.constFind(profileId);
+        if (credential == m_credentials.cend() || secret == nullptr) {
+            if (errorMessage) *errorMessage = QStringLiteral("测试凭据不存在。");
+            return false;
+        }
+        *secret = credential.value();
+        if (errorMessage) errorMessage->clear();
+        return true;
+    }
+
+    bool remove(const QString& profileId, QString* errorMessage) override
+    {
+        m_credentials.remove(profileId);
+        if (errorMessage) errorMessage->clear();
+        return true;
+    }
+
+    bool contains(const QString& profileId) const override
+    {
+        return m_credentials.contains(profileId);
+    }
+
+private:
+    QHash<QString, QString> m_credentials;
+};
 
 class ProjectUiTestSetup final : public QObject {
     Q_OBJECT
@@ -62,6 +108,12 @@ public:
         QImage visualFixture(120, 70, QImage::Format_RGB32);
         visualFixture.fill(QColor("#C49A57"));
         if (!visualFixture.save(m_libraryDirectory->filePath("visual-fixture.png"))) qFatal("无法创建图片测试样例。");
+        QFile audioFixture(m_libraryDirectory->filePath(QStringLiteral("audio-fixture.mp3")));
+        if (!audioFixture.open(QIODevice::WriteOnly)
+            || audioFixture.write("audio association fixture") < 0) {
+            qFatal("无法创建声音素材测试样例。");
+        }
+        audioFixture.close();
 
         m_controller = std::make_unique<sceneforge::project::ProjectController>();
         m_removalBackend = std::make_unique<ProjectRemovalTestBackend>(m_libraryDirectory->filePath(QStringLiteral("simulated-trash")));
@@ -76,10 +128,13 @@ public:
         // 复用导出测试的受控慢进程，验证界面取消真实执行中的任务。
         m_slowDocumentExportController = std::make_unique<sceneforge::documents::DocumentExportController>(
             m_controller.get(), nullptr, slowExportWorker);
-        m_credentialStore = std::make_unique<sceneforge::platform::WindowsCredentialStore>();
+        // 界面测试使用进程内凭据，避免写入开发者的 Windows 凭据管理器。
+        m_credentialStore = std::make_unique<ProjectUiTestCredentialStore>();
         m_aiSettingsController = std::make_unique<sceneforge::ai::AiSettingsController>(
             m_credentialStore.get());
         m_aiGenerationController = std::make_unique<sceneforge::ai::AiGenerationController>(
+            m_controller.get(), m_aiSettingsController.get(), m_credentialStore.get());
+        m_aiImageGenerationController = std::make_unique<sceneforge::ai::AiImageGenerationController>(
             m_controller.get(), m_aiSettingsController.get(), m_credentialStore.get());
         QString errorMessage;
         if (!m_controller->setLibraryRoot(m_libraryDirectory->path())) {
@@ -101,6 +156,7 @@ public:
         engine->rootContext()->setContextProperty("slowDocumentExportController", m_slowDocumentExportController.get());
         engine->rootContext()->setContextProperty("documentExportDirectory", m_libraryDirectory->path());
         engine->rootContext()->setContextProperty("visualImageFixture", QUrl::fromLocalFile(m_libraryDirectory->filePath("visual-fixture.png")));
+        engine->rootContext()->setContextProperty("localAudioFixture", QUrl::fromLocalFile(m_libraryDirectory->filePath(QStringLiteral("audio-fixture.mp3"))));
         engine->rootContext()->setContextProperty("documentImportFixture", QUrl::fromLocalFile(
             QString::fromUtf8(QUICK_TEST_SOURCE_DIR) + QStringLiteral("/../../prototypes/document-format-probe/fixtures/docx/representative.docx")));
         engine->rootContext()->setContextProperty("fountainImportFixture", QUrl::fromLocalFile(
@@ -111,6 +167,8 @@ public:
                                                   m_aiSettingsController.get());
         engine->rootContext()->setContextProperty("aiGenerationController",
                                                   m_aiGenerationController.get());
+        engine->rootContext()->setContextProperty("aiImageGenerationController",
+                                                  m_aiImageGenerationController.get());
     }
 
 private:
@@ -123,9 +181,10 @@ private:
     std::unique_ptr<sceneforge::documents::DocumentImportController> m_documentImportController;
     std::unique_ptr<sceneforge::documents::DocumentExportController> m_documentExportController;
     std::unique_ptr<sceneforge::documents::DocumentExportController> m_slowDocumentExportController;
-    std::unique_ptr<sceneforge::platform::WindowsCredentialStore> m_credentialStore;
+    std::unique_ptr<ProjectUiTestCredentialStore> m_credentialStore;
     std::unique_ptr<sceneforge::ai::AiSettingsController> m_aiSettingsController;
     std::unique_ptr<sceneforge::ai::AiGenerationController> m_aiGenerationController;
+    std::unique_ptr<sceneforge::ai::AiImageGenerationController> m_aiImageGenerationController;
 };
 
 QUICK_TEST_MAIN_WITH_SETUP(SceneForgeProjectUi, ProjectUiTestSetup)
