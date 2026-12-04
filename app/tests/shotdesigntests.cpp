@@ -84,7 +84,10 @@ void verifyWorkflow()
     const QVariantMap design{{"shotSize", QStringLiteral("近景")}, {"composition", QStringLiteral("三分构图")},
         {"cameraAngle", QStringLiteral("低机位")}, {"cameraMovement", QStringLiteral("缓慢推进")},
         {"subject", QStringLiteral("林岚与旧钟")}, {"action", QStringLiteral("抬手拨动指针")},
-        {"emotion", QStringLiteral("迟疑")}, {"soundNotes", QStringLiteral("钟声渐弱")}, {"durationSeconds", 3.5}};
+        {"emotion", QStringLiteral("迟疑")}, {"soundNotes", QStringLiteral("钟声渐弱")},
+        {"visualToneDeviation", QStringLiteral("intentional")},
+        {"visualToneDeviationReason", QStringLiteral("主角此刻进入失真记忆，故意采用过曝暖色。")},
+        {"durationSeconds", 3.5}};
     const auto description = QStringLiteral("暮色中，她伸手触碰旧钟。");
     const auto qmlSnapshot = QJsonObject::fromVariantMap(snapshot()).toVariantMap();
     require(controller.updateShotDesign(projectId, episodeId, qmlSnapshot, description, design), controller.errorMessage());
@@ -109,6 +112,11 @@ void verifyWorkflow()
         require(!controller.updateShotDesign(projectId, episodeId, baseline, QStringLiteral("不应采用"), bad)
             && snapshot() == baseline, QStringLiteral("无效时长被接受或部分改写了镜头"));
     }
+    auto unexplainedDeviation = design;
+    unexplainedDeviation.insert(QStringLiteral("visualToneDeviationReason"), QString());
+    require(!controller.updateShotDesign(projectId, episodeId, baseline, description, unexplainedDeviation)
+                && snapshot() == baseline,
+            QStringLiteral("缺少理由的视觉基调偏离被保存，或部分改写镜头。"));
     auto unknown = design;
     unknown.insert(QStringLiteral("unknown"), 1);
     require(!controller.updateShotDesign(projectId, episodeId, baseline, description, unknown)
@@ -362,7 +370,9 @@ void verifyMigration()
     require(controller.closeProject(), controller.errorMessage());
     withDatabase(path, [](QSqlDatabase& db) {
         QSqlQuery query(db);
-        require(query.exec(QStringLiteral("ALTER TABLE shots DROP COLUMN design_json"))
+        require(query.exec(QStringLiteral("DROP TABLE shot_media_assets"))
+            && query.exec(QStringLiteral("DROP TABLE media_assets"))
+            && query.exec(QStringLiteral("ALTER TABLE shots DROP COLUMN design_json"))
             && query.exec(QStringLiteral("ALTER TABLE shots DROP COLUMN design_candidates_json"))
             && query.exec(QStringLiteral("ALTER TABLE visual_references DROP COLUMN assets_json"))
             && query.exec(QStringLiteral("ALTER TABLE shots DROP COLUMN workflow_status"))
@@ -385,8 +395,8 @@ void verifyMigration()
     };
     withDatabase(path, [](QSqlDatabase& db) {
         QSqlQuery query(db);
-        require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next() && query.value(0).toInt() == 21,
-            QStringLiteral("未升级到当前 v21"));
+        require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next() && query.value(0).toInt() == 22,
+            QStringLiteral("未升级到当前 v22"));
         require(query.exec(QStringLiteral("SELECT workflow_status FROM shots")) && query.next()
             && query.value(0).toString() == QStringLiteral("to_design"), QStringLiteral("旧镜头进度迁移默认值错误"));
         require(query.exec(QStringLiteral("SELECT design_candidates_json FROM shots")) && query.next()

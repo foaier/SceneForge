@@ -14,6 +14,7 @@ Dialog {
     property string candidateTitle: ""
     property string selectedCandidateId: ""
     property bool professional: false
+    property string visualToneSummary: ""
     readonly property var fields: [
         { key: "shotSize", label: qsTr("景别"), hint: qsTr("例如：远景、近景、特写") },
         { key: "composition", label: qsTr("构图"), hint: qsTr("例如：人物位于画面左侧") },
@@ -51,6 +52,16 @@ Dialog {
         duration.text = design.durationSeconds > 0 ? String(design.durationSeconds) : ""
         candidateTitle = ""
         selectedCandidateId = ""
+        var visualTones = projects.bibleItems.filter(function(item) {
+            return item.itemType === "visual_tone" && item.referenced
+        })
+        visualToneSummary = visualTones.length > 0
+            ? visualTones.map(function(item) {
+                return item.name + (item.description ? "：" + item.description : "")
+            }).join("\n")
+            : qsTr("当前集尚未关联视觉基调。可在创作圣经中添加视觉基调并勾选本集。")
+        deviationStatus.currentIndex = design.visualToneDeviation === "intentional" ? 1 : 0
+        deviationReason.text = design.visualToneDeviationReason || ""
         storyboardVersionsPanel.reset()
         professional = false
         localError = ""
@@ -65,12 +76,16 @@ Dialog {
         }
         var candidate = Object.assign({}, design)
         candidate.durationSeconds = value === "" ? 0 : Number(value)
+        candidate.visualToneDeviation = deviationStatus.currentIndex === 1 ? "intentional" : "none"
+        candidate.visualToneDeviationReason = deviationReason.text
         if (projects.updateShotDesign(projectId, episodeId, baseline, description.text, candidate)) close()
         else localError = projects.errorMessage
     }
     function currentDesignDraft() {
         var result = Object.assign({}, design)
         result.durationSeconds = duration.text.trim() === "" ? 0 : Number(duration.text.trim())
+        result.visualToneDeviation = deviationStatus.currentIndex === 1 ? "intentional" : "none"
+        result.visualToneDeviationReason = deviationReason.text
         return result
     }
     function refreshBaseline() {
@@ -115,6 +130,8 @@ Dialog {
             if (value[labels[i][0]]) lines.push(labels[i][1] + "：" + value[labels[i][0]])
         if (Number(value.durationSeconds) > 0)
             lines.push(qsTr("预计时长：%1 秒").arg(value.durationSeconds))
+        if (value.visualToneDeviation === "intentional")
+            lines.push(qsTr("有意偏离视觉基调：%1").arg(value.visualToneDeviationReason || ""))
         return lines.join("\n") || qsTr("暂无专业字段")
     }
     function selectedCandidate() {
@@ -136,6 +153,8 @@ Dialog {
             description.text = baseline.description || ""
             design = Object.assign({}, baseline.design)
             duration.text = Number(design.durationSeconds) > 0 ? String(design.durationSeconds) : ""
+            deviationStatus.currentIndex = design.visualToneDeviation === "intentional" ? 1 : 0
+            deviationReason.text = design.visualToneDeviationReason || ""
             localError = ""
         } else localError = projects.errorMessage
     }
@@ -221,6 +240,40 @@ Dialog {
                             onActiveFocusChanged: if (activeFocus) dialog.reveal(this)
                         }
                     }
+                }
+                Rectangle { Layout.fillWidth: true; height: 1; color: "#3A3D42" }
+                Label { text: qsTr("当前集关联的作品视觉基调"); font.bold: true }
+                Label {
+                    objectName: "shotVisualToneContext"
+                    Layout.fillWidth: true
+                    text: dialog.visualToneSummary
+                    wrapMode: Text.Wrap
+                    color: "#B8BBC2"
+                    textFormat: Text.PlainText
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Label { text: qsTr("镜头与基调的关系") }
+                    ComboBox {
+                        id: deviationStatus
+                        objectName: "shotVisualToneDeviation"
+                        Layout.fillWidth: true
+                        model: [qsTr("遵循作品基调 / 尚未特别标注"), qsTr("有意偏离作品基调")]
+                        Accessible.name: qsTr("镜头是否有意偏离作品视觉基调")
+                    }
+                }
+                Label { text: qsTr("偏离理由（有意偏离时必填）"); visible: deviationStatus.currentIndex === 1 }
+                TextArea {
+                    id: deviationReason
+                    objectName: "shotVisualToneDeviationReason"
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 64
+                    visible: deviationStatus.currentIndex === 1
+                    wrapMode: TextEdit.Wrap
+                    textFormat: TextEdit.PlainText
+                    placeholderText: qsTr("例如：这是主角记忆中的片段，刻意改用过曝的暖色调。")
+                    Accessible.name: qsTr("有意偏离作品视觉基调的理由")
+                    onActiveFocusChanged: if (activeFocus) dialog.reveal(this)
                 }
                 Rectangle { Layout.fillWidth: true; height: 1; color: "#3A3D42" }
                 Label { text: qsTr("设计候选"); font.bold: true }

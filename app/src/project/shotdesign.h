@@ -15,6 +15,8 @@ struct ShotDesign final {
     QString action;
     QString emotion;
     QString soundNotes;
+    QString visualToneDeviation = QStringLiteral("none");
+    QString visualToneDeviationReason;
     double durationSeconds = 0;
     bool operator==(const ShotDesign&) const = default;
 };

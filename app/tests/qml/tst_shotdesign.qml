@@ -111,6 +111,41 @@ TestCase {
         tryCompare(dialog, "visible", false)
         compare(JSON.stringify(snapshot()), baseline)
     }
+    function test_visualToneDeviationRequiresReasonAndPersists() {
+        verify(projectController.createBibleItem(
+            "visual_tone", "冷青与钨丝暖光", "室内以冷青为主，人物关键时刻使用钨丝暖光。"))
+        var toneId = projectController.bibleItems.find(function(item) {
+            return item.name === "冷青与钨丝暖光"
+        }).id
+        verify(projectController.setEpisodeBibleReference(toneId, true))
+        verify(projectController.setShotBibleReference(shotId, toneId, true))
+        var dialog = openDialog()
+        verify(findChild(dialog, "shotVisualToneContext").text.indexOf("冷青与钨丝暖光") >= 0)
+        var deviation = findChild(dialog, "shotVisualToneDeviation")
+        deviation.currentIndex = 1
+        var reason = findChild(dialog, "shotVisualToneDeviationReason")
+        reason.text = "这是主角回忆片段，画面有意转为过曝暖色。"
+        dialog.apply()
+        compare(dialog.localError, "")
+        compare(snapshot().design.visualToneDeviation, "intentional")
+        compare(snapshot().design.visualToneDeviationReason, reason.text)
+        projectController.retrySave()
+        tryCompare(projectController, "saveStatus", "saved", 5000)
+        var path = projectController.currentProjectPath
+        verify(projectController.closeProject() && projectController.openProject(path))
+        compare(snapshot().design.visualToneDeviation, "intentional")
+        compare(snapshot().design.visualToneDeviationReason, "这是主角回忆片段，画面有意转为过曝暖色。")
+
+        dialog.showShot(snapshot())
+        deviation = findChild(dialog, "shotVisualToneDeviation")
+        compare(deviation.currentIndex, 1)
+        reason = findChild(dialog, "shotVisualToneDeviationReason")
+        reason.text = ""
+        dialog.apply()
+        verify(dialog.visible && dialog.localError.length > 0)
+        compare(snapshot().design.visualToneDeviationReason, "这是主角回忆片段，画面有意转为过曝暖色。")
+        dialog.close()
+    }
     function test_candidateCompareRejectRestoreAdoptAndPersist() {
         var dialog = openDialog()
         var candidateName = findChild(dialog, "shotCandidateTitle")

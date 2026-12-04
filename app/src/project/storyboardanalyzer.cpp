@@ -1,5 +1,6 @@
 #include "storyboardanalyzer.h"
 
+#include "continuityanalyzer.h"
 #include "durationtarget.h"
 #include "qualityfinding.h"
 #include <QHash>
@@ -213,6 +214,9 @@ QVariantMap StoryboardAnalyzer::analyze(const ProjectDraft& project, const QVari
                     fingerprint({{"title", scene.title}, {"target", scene.targetDurationSeconds}}), reviewedStatuses));
             }
         }
+        const QVariantList continuityFindings = ContinuityAnalyzer::analyzeEpisode(
+            project, episode, reviewedStatuses, scopeType, targetId);
+        for (const QVariant& finding : continuityFindings) findings.append(finding);
         // 局部镜头集合不能冒充整集计划；只在检查整集或全作品时比较集目标。
         QVariantMap summary;
         if (checkWholeEpisode) {
@@ -234,6 +238,6 @@ QVariantMap StoryboardAnalyzer::analyze(const ProjectDraft& project, const QVari
     }
     return {{"valid", true}, {"scope", scope}, {"episodes", episodes}, {"findings", findings}, {"basis", QStringLiteral(
         "按已填写的镜头预计时长逐镜相加，未填时长与尚无镜头的场次单独列出。"
-        "这不是文本估算或实际成片时长，未计入重叠、转场和剪辑。基础检查只核对字段与明确关联，不进行语义连续性判断。")}};
+        "这不是文本估算或实际成片时长，未计入重叠、转场和剪辑。连续性提示只匹配结构化名称、明确关联和有限的相反词线索；无法判断别名、复杂时序、隐含关系或图片实际画面，所有提示都需人工复核。")}};
 }
 } // 命名空间 sceneforge::project

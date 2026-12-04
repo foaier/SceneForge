@@ -9,11 +9,13 @@ struct TextField final {
     const char* key;
     QString ShotDesign::*member;
 };
-constexpr std::array<TextField, 8> fields{{
+constexpr std::array<TextField, 10> fields{{
     {"shotSize", &ShotDesign::shotSize}, {"composition", &ShotDesign::composition},
     {"cameraAngle", &ShotDesign::cameraAngle}, {"cameraMovement", &ShotDesign::cameraMovement},
     {"subject", &ShotDesign::subject}, {"action", &ShotDesign::action},
-    {"emotion", &ShotDesign::emotion}, {"soundNotes", &ShotDesign::soundNotes}
+    {"emotion", &ShotDesign::emotion}, {"soundNotes", &ShotDesign::soundNotes},
+    {"visualToneDeviation", &ShotDesign::visualToneDeviation},
+    {"visualToneDeviationReason", &ShotDesign::visualToneDeviationReason}
 }};
 } // 匿名命名空间
 
@@ -27,6 +29,20 @@ QJsonObject shotDesignToJson(const ShotDesign& design)
 
 bool validateShotDesign(const ShotDesign& design, QString* error)
 {
+    if (design.visualToneDeviation != QStringLiteral("none")
+        && design.visualToneDeviation != QStringLiteral("intentional")) {
+        if (error) *error = QStringLiteral("视觉基调偏离状态无效。 ");
+        return false;
+    }
+    if (design.visualToneDeviationReason.size() > 4000) {
+        if (error) *error = QStringLiteral("视觉基调偏离说明不能超过 4000 字。 ");
+        return false;
+    }
+    if (design.visualToneDeviation == QStringLiteral("intentional")
+        && design.visualToneDeviationReason.trimmed().isEmpty()) {
+        if (error) *error = QStringLiteral("有意偏离作品视觉基调时，请记录创作理由。 ");
+        return false;
+    }
     if (!std::isfinite(design.durationSeconds) || design.durationSeconds < 0) {
         if (error) *error = QStringLiteral("预计时长必须是非负秒数，留空或填 0 表示待决定。");
         return false;
