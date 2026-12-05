@@ -709,11 +709,16 @@ void verifyReviewDuringBatchFinalization(bool cancelRemaining)
     const QVariantMap completedBatch = projects.aiTask(batchId);
     const QString expectedStatus = cancelRemaining ? QStringLiteral("partial_success")
                                                   : QStringLiteral("succeeded");
+    const QString expectedGenerated = cancelRemaining ? QStringLiteral("生成成功 1")
+                                                      : QStringLiteral("生成成功 2");
     require(completedBatch.value(QStringLiteral("status")).toString() == expectedStatus,
             QStringLiteral("拒绝已完成候选被错误统计为生成失败；预期 %1，实际 %2。")
                 .arg(expectedStatus, completedBatch.value(QStringLiteral("status")).toString()));
-    require(completedBatch.value(QStringLiteral("errorMessage")).toString()
-                .contains(QStringLiteral("失败 0"))
+    const QString batchSummary = completedBatch.value(QStringLiteral("errorMessage")).toString();
+    require(batchSummary.contains(expectedGenerated)
+                && batchSummary.contains(QStringLiteral("服务失败 0"))
+                && batchSummary.contains(QStringLiteral("取消 %1").arg(cancelRemaining ? 1 : 0))
+                && batchSummary.contains(QStringLiteral("候选被拒绝 1"))
                 && projects.aiTask(firstTaskId).value(QStringLiteral("status")).toString()
                     == QStringLiteral("rejected")
                 && !projects.aiVideoCandidateUrl(firstTaskId, candidateId).isEmpty(),

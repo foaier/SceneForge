@@ -868,13 +868,18 @@ void AiVideoGenerationController::refreshBatchStatusForChild(const QString& chil
     int succeeded = 0;
     int failed = 0;
     int cancelled = 0;
+    int rejectedCandidates = 0;
     int pending = 0;
     for (const QString& id : parentMetadata.childTaskIds) {
         const QString status = m_projectController->aiTask(id)
                                    .value(QStringLiteral("status")).toString();
         // 用户拒绝已保存的候选不改变生成完成事实；服务拒绝请求已归一为 failed。
-        if (status == QStringLiteral("succeeded") || status == QStringLiteral("accepted")
-            || status == QStringLiteral("rejected")) ++succeeded;
+        if (status == QStringLiteral("rejected")) {
+            ++succeeded;
+            ++rejectedCandidates;
+        } else if (status == QStringLiteral("succeeded") || status == QStringLiteral("accepted")) {
+            ++succeeded;
+        }
         else if (status == QStringLiteral("failed") || status == QStringLiteral("interrupted")) ++failed;
         else if (status == QStringLiteral("cancelled")) ++cancelled;
         else ++pending;
@@ -886,8 +891,8 @@ void AiVideoGenerationController::refreshBatchStatusForChild(const QString& chil
     else if (failed == 0 && cancelled > 0) status = QStringLiteral("cancelled");
     else status = QStringLiteral("failed");
     m_projectController->updateAiVideoBatchStatus(childMetadata.parentTaskId, status,
-        QStringLiteral("镜头结果：成功 %1，失败 %2，取消 %3。")
-            .arg(succeeded).arg(failed).arg(cancelled));
+        QStringLiteral("镜头结果：生成成功 %1，服务失败 %2，取消 %3；候选被拒绝 %4。")
+            .arg(succeeded).arg(failed).arg(cancelled).arg(rejectedCandidates));
 }
 
 void AiVideoGenerationController::cleanWorker(const QString& taskId)
