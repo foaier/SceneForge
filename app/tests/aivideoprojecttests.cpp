@@ -3,9 +3,12 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
+#include <QImage>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QUuid>
 
 #include <iostream>
@@ -258,6 +261,61 @@ void verifyCandidateLifecycle()
             QStringLiteral("拒绝无效任务快照时改写了作品数据。"));
 }
 
+void verifyCrossEpisodeReferencePreview()
+{
+    QTemporaryDir temporary;
+    require(temporary.isValid(), QStringLiteral("无法创建跨集参考预览测试目录。"));
+    QImage image(32, 24, QImage::Format_RGB32);
+    image.fill(Qt::darkBlue);
+    const QString imageFile = temporary.filePath(QStringLiteral("角色参考.png"));
+    require(image.save(imageFile), QStringLiteral("无法创建参考图片样例。"));
+    ProjectController controller;
+    require(controller.setLibraryRoot(temporary.filePath(QStringLiteral("作品库")))
+                && controller.createProject(QStringLiteral("跨集参考"), {}, QStringLiteral("series"))
+                && controller.createScene(), controller.errorMessage());
+    const QString sceneId = controller.scenes().first().toMap().value(QStringLiteral("id")).toString();
+    require(controller.createVisualReference(sceneId), controller.errorMessage());
+    const QString referenceId = controller.visualReferences().first().toMap()
+                                    .value(QStringLiteral("id")).toString();
+    require(controller.importVisualImage(controller.visualReferenceSnapshot(referenceId),
+                                          QUrl::fromLocalFile(imageFile), {}), controller.errorMessage());
+    const QVariantMap sourceSnapshot = controller.visualReferenceSnapshot(referenceId);
+    const QString assetId = sourceSnapshot.value(QStringLiteral("reference")).toMap()
+        .value(QStringLiteral("assets")).toList().first().toMap().value(QStringLiteral("id")).toString();
+    const QUrl firstPreview = controller.visualImageUrl(referenceId, assetId);
+    require(!firstPreview.isEmpty() && controller.createEpisode(QStringLiteral("第二集")),
+            controller.errorMessage());
+    const QString secondEpisodeId = controller.currentEpisodeId();
+    const QVariantList choices = controller.videoGenerationReferenceOptions();
+    require(choices.size() == 1 && choices.first().toMap().value(QStringLiteral("id")).toString() == assetId
+                && controller.visualImageUrl(referenceId, assetId) == firstPreview
+                && controller.currentEpisodeId() == secondEpisodeId,
+            QStringLiteral("跨集图片可选却不能预览，或预览切换了用户正在编辑的剧集。"));
+    require(controller.visualImageUrl(newId(), assetId).isEmpty()
+                && controller.visualImageUrl(referenceId, newId()).isEmpty()
+                && !controller.updateVisualImage(sourceSnapshot, assetId,
+                    {{QStringLiteral("status"), QStringLiteral("accepted")}}),
+            QStringLiteral("跨集只读预览放宽了身份校验或允许旧编辑窗口写入。"));
+    const QString projectPath = controller.currentProjectPath();
+    QEventLoop saveLoop;
+    QObject::connect(&controller, &ProjectController::saveStatusChanged, &saveLoop, [&] {
+        if (controller.saveStatus() == QStringLiteral("saved")
+            || controller.saveStatus() == QStringLiteral("failed")) saveLoop.quit();
+    });
+    QTimer::singleShot(5000, &saveLoop, &QEventLoop::quit);
+    controller.retrySave();
+    if (controller.saveStatus() != QStringLiteral("saved")) saveLoop.exec();
+    require(controller.saveStatus() == QStringLiteral("saved"), controller.errorMessage());
+    require(controller.closeProject() && controller.openProject(projectPath)
+                && controller.selectEpisode(secondEpisodeId)
+                && controller.visualImageUrl(referenceId, assetId) == firstPreview,
+            controller.errorMessage());
+    require(controller.closeProject()
+                && controller.createProject(QStringLiteral("另一作品"), {})
+                && controller.visualImageUrl(referenceId, assetId).isEmpty(),
+            QStringLiteral("切换作品后仍可解析上一作品的图片身份。"));
+}
+
 void verifyAtomicBatchLifecycle()
 {
     QTemporaryDir temporary;
@@ -408,6 +466,7 @@ int main(int argc, char* argv[])
     QCoreApplication application(argc, argv);
     try {
         verifyCandidateLifecycle();
+        verifyCrossEpisodeReferencePreview();
         verifyAtomicBatchLifecycle();
         verifyInterruptedBatchRecovery();
         std::cout << "PASS: generated video candidates remain separate and recoverable\n";

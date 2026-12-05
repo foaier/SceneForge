@@ -170,6 +170,41 @@ TestCase {
         dialog.close()
     }
 
+    function test_referenceImageFromAnotherEpisodeCanBePreviewed() {
+        projectController.retrySave()
+        tryCompare(projectController, "saveStatus", "saved", 5000)
+        verify(projectController.closeProject())
+        verify(projectController.createProject("跨集参考预览", "", "series"))
+        verify(projectController.createScene())
+        verify(projectController.createVisualReference(projectController.scenes[0].id))
+        const reference = projectController.visualReferences[0]
+        verify(projectController.importVisualImage(
+            projectController.visualReferenceSnapshot(reference.id), visualImageFixture, {}))
+        verify(projectController.createEpisode("第二集"))
+        verify(projectController.createScene())
+        verify(projectController.createShot(projectController.scenes[0].id))
+        const secondEpisodeId = projectController.currentEpisodeId
+        const dialog = findChild(appWindow, "videoGenerationDialog")
+        dialog.showShot(projectController.shots[0])
+        tryCompare(dialog, "opened", true)
+        const index = dialog.referenceOptions.findIndex(item => item.referenceId === reference.id)
+        verify(index >= 0)
+        const repeater = findChild(dialog, "videoGenerationReferenceRepeater")
+        tryVerify(function() { return repeater.itemAt(index) !== null })
+        const button = findVisualChild(repeater.itemAt(index),
+            "previewVideoReference_" + dialog.referenceOptions[index].id)
+        verify(button)
+        button.clicked()
+        compare(dialog.localError, "")
+        const previewDialog = findChild(dialog, "videoReferenceImagePreviewDialog")
+        tryCompare(previewDialog, "opened", true)
+        tryCompare(findChild(previewDialog, "videoReferenceImagePreview"), "status", Image.Ready, 5000)
+        compare(projectController.currentEpisodeId, secondEpisodeId)
+        previewDialog.close()
+        dialog.close()
+        compare(projectController.aiGenerationTasks.length, 0)
+    }
+
     function test_individualContextExclusionSurvivesPreviewAndRegeneration() {
         verify(projectController.createBibleItem("character", "保留角色", "保留设定内容"))
         const keepId = projectController.bibleItems[0].id

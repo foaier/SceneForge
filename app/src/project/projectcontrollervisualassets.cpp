@@ -489,12 +489,18 @@ bool ProjectController::adoptVisualImage(const QVariantMap& baseline, const QStr
 }
 QUrl ProjectController::visualImageUrl(const QString& referenceId, const QString& assetId) const
 {
-    const auto ref = visualReferenceSnapshot(referenceId).value("reference").toMap();
-    for (const auto& value : ref.value("assets").toList()) {
-        const auto asset = value.toMap();
-        if (asset.value("id") != assetId) continue;
-        const auto file = visualAssetFile(currentProjectPath(), asset);
-        return file.isEmpty() ? QUrl() : QUrl::fromLocalFile(file);
+    // 视频参考可以跨集复用；只读预览按稳定身份查作品，不改变当前剧集或编辑快照。
+    for (const EpisodeDraft& episode : m_draft.episodes) {
+        for (const VisualReferenceDraft& reference : episode.visualReferences) {
+            if (reference.id != referenceId) continue;
+            for (const QVariant& value : reference.assets) {
+                const QVariantMap asset = value.toMap();
+                if (asset.value(QStringLiteral("id")).toString() != assetId) continue;
+                const QString file = visualAssetFile(currentProjectPath(), asset);
+                return file.isEmpty() ? QUrl() : QUrl::fromLocalFile(file);
+            }
+            return {};
+        }
     }
     return {};
 }
