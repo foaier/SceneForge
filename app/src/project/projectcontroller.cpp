@@ -9,6 +9,7 @@
 #include "projectlifecycleservice.h"
 #include "scriptcatalog.h"
 #include "scriptcandidatecodec.h"
+#include "../ai/aivideotaskrecordcodec.h"
 
 #include <QDateTime>
 #include <QCryptographicHash>
@@ -904,12 +905,39 @@ bool ProjectController::openProject(const QString& projectPath)
 
     bool recoveredTask = false;
     for (AiGenerationTaskDraft& task : m_draft.aiGenerationTasks) {
-        if (task.status == QStringLiteral("running")) {
+        if (task.status == QStringLiteral("running")
+            || (task.operation == QStringLiteral("video_generate")
+                && task.status == QStringLiteral("queued"))) {
             task.status = QStringLiteral("interrupted");
             task.errorCategory = QStringLiteral("interrupted");
             task.errorMessage = QStringLiteral(
                 "应用关闭前任务未完成；服务端是否已处理请求无法确认。可在复核后创建新尝试。");
             task.updatedAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+            recoveredTask = true;
+        }
+    }
+    // 批次排队项没有独立网络请求；应用关闭后不能留在待确认状态冒充可自动续跑。
+    for (const AiGenerationTaskDraft& parent : std::as_const(m_draft.aiGenerationTasks)) {
+        if (parent.operation != QStringLiteral("video_generate")
+            || parent.status != QStringLiteral("interrupted")) continue;
+        const QJsonObject manifest = QJsonDocument::fromJson(
+            parent.contextManifestJson.toUtf8()).object();
+        ai::AiVideoTaskMetadata metadata;
+        if (!ai::AiVideoTaskRecordCodec::decodeTaskMetadata(
+                manifest.value(QStringLiteral("videoTask")).toObject(), parent.targetType,
+                parent.targetId, &metadata) || metadata.kind != QStringLiteral("batch")) continue;
+        for (const QString& childId : metadata.childTaskIds) {
+            auto child = std::find_if(m_draft.aiGenerationTasks.begin(),
+                m_draft.aiGenerationTasks.end(), [&childId](const AiGenerationTaskDraft& value) {
+                    return value.id == childId;
+                });
+            if (child == m_draft.aiGenerationTasks.end()
+                || child->status != QStringLiteral("awaiting_confirmation")) continue;
+            child->status = QStringLiteral("interrupted");
+            child->errorCategory = QStringLiteral("batch_interrupted");
+            child->errorMessage = QStringLiteral(
+                "所属批次在应用关闭时中断；此镜头尚未确认已发送，请单独复核后重试。");
+            child->updatedAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
             recoveredTask = true;
         }
     }
@@ -2947,7 +2975,7 @@ QString ProjectController::prepareAiTask(const QVariantMap& values)
         QStringLiteral("script_compress"), QStringLiteral("script_expand"),
         QStringLiteral("script_polish"), QStringLiteral("script_style_adjust"),
         QStringLiteral("script_analysis"), QStringLiteral("storyboard_generate"),
-        QStringLiteral("image_generate")};
+        QStringLiteral("image_generate"), QStringLiteral("video_generate")};
     const bool storyOperation = task.operation == QStringLiteral("story_development");
     const bool bibleOperation = task.operation == QStringLiteral("bible_suggest");
     const bool bibleUpdateOperation = task.operation == QStringLiteral("bible_update_suggest");
@@ -2956,6 +2984,7 @@ QString ProjectController::prepareAiTask(const QVariantMap& values)
     const bool projectScriptContinue = task.operation == QStringLiteral("script_continue");
     const bool storyboardGenerate = task.operation == QStringLiteral("storyboard_generate");
     const bool imageGenerate = task.operation == QStringLiteral("image_generate");
+    const bool videoGenerate = task.operation == QStringLiteral("video_generate");
     const bool validTarget = bibleUpdateOperation
                                  ? task.targetType == QStringLiteral("bible_item")
                              : storyOperation || bibleOperation
@@ -2982,6 +3011,9 @@ QString ProjectController::prepareAiTask(const QVariantMap& values)
                                        || task.targetType == QStringLiteral("shot")
                              : imageGenerate
                                  ? task.targetType == QStringLiteral("visual_reference")
+                             : videoGenerate
+                                 ? task.targetType == QStringLiteral("episode")
+                                       || task.targetType == QStringLiteral("shot")
                              : isScriptRewriteOperation(task.operation)
                                  ? task.targetType == QStringLiteral("script_block")
                                        || task.targetType == QStringLiteral("project")
@@ -2999,6 +3031,20 @@ QString ProjectController::prepareAiTask(const QVariantMap& values)
         return {};
     }
     QJsonDocument manifestDocument = QJsonDocument::fromJson(task.contextManifestJson.toUtf8());
+    if (videoGenerate) {
+        ai::AiVideoTaskMetadata videoMetadata;
+        QString videoMetadataError;
+        const QJsonObject manifest = manifestDocument.object();
+        if (!ai::AiVideoTaskRecordCodec::decodeTaskMetadata(
+                manifest.value(QStringLiteral("videoTask")).toObject(), task.targetType,
+                task.targetId, &videoMetadata, &videoMetadataError)) {
+            setError(videoMetadataError.isEmpty()
+                         ? QStringLiteral("视频任务必须包含有效的稳定目标和任务类型快照。")
+                         : videoMetadataError);
+            return {};
+        }
+        task.candidateText = QStringLiteral("[]");
+    }
     if (isScriptRewriteOperation(task.operation)
         && task.targetType != QStringLiteral("script_block")
         && manifestDocument.object().value(QStringLiteral("targetScriptBlocks"))
@@ -3065,6 +3111,45 @@ bool ProjectController::updateAiTaskRequest(const QString& taskId,
     markDraftChanged();
     if (!persistDraftImmediately()) {
         *task = previous;
+        emit aiGenerationTasksChanged();
+        emit draftChanged();
+        return false;
+    }
+    clearError();
+    return true;
+}
+
+bool ProjectController::updateVideoTaskManifest(const QString& taskId,
+                                                const QJsonObject& manifest)
+{
+    AiGenerationTaskDraft* task = findAiTask(taskId);
+    if (task == nullptr || task->operation != QStringLiteral("video_generate")
+        || task->status != QStringLiteral("awaiting_confirmation")
+        || manifest.size() > 128 || QJsonDocument(manifest).toJson().size() > 1000000) {
+        setError(QStringLiteral("待确认的视频任务不存在，或发送范围记录无效。"));
+        return false;
+    }
+    ai::AiVideoTaskMetadata metadata;
+    QString validationError;
+    if (!ai::AiVideoTaskRecordCodec::decodeTaskMetadata(
+            manifest.value(QStringLiteral("videoTask")).toObject(), task->targetType,
+            task->targetId, &metadata, &validationError)
+        || !manifest.value(QStringLiteral("generationBaseline")).isObject()
+        || !manifest.value(QStringLiteral("request")).isObject()) {
+        setError(validationError.isEmpty()
+                     ? QStringLiteral("视频任务的镜头、上下文或请求快照无效。")
+                     : validationError);
+        return false;
+    }
+    const QString previous = task->contextManifestJson;
+    task->contextManifestJson = QString::fromUtf8(QJsonDocument(manifest)
+                                                       .toJson(QJsonDocument::Compact));
+    task->updatedAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+    emit aiGenerationTasksChanged();
+    markDraftChanged();
+    if (!persistDraftImmediately()) {
+        task = findAiTask(taskId);
+        if (task) task->contextManifestJson = previous;
         emit aiGenerationTasksChanged();
         emit draftChanged();
         return false;

@@ -495,6 +495,22 @@ ApplicationWindow {
         projects: projectController
     }
 
+    VideoCandidateReviewDialog {
+        id: videoCandidateReviewDialog
+        projects: projectController
+        onRedraftRequested: (shot, sourceTaskId) =>
+            videoGenerationDialog.showShotFromTask(shot, sourceTaskId)
+    }
+
+    VideoGenerationDialog {
+        id: videoGenerationDialog
+        projects: projectController
+        generationController: aiVideoGenerationController
+        settingsController: aiSettingsController
+        onRequestSettings: aiServiceSettingsDialog.open()
+        onReviewShotRequested: shot => videoCandidateReviewDialog.showShot(shot)
+    }
+
     Dialog {
         id: removeEpisodeDialog
         title: qsTr("移除剧集")
@@ -2261,6 +2277,13 @@ ApplicationWindow {
                                         onClicked: sceneDetailsDialog.showScene(modelData.id)
                                     }
                                     Button {
+                                        objectName: "generateVideosForScene_" + modelData.id
+                                        text: qsTr("批量生成本场镜头")
+                                        enabled: projectController.shots.some(
+                                            shot => shot.sceneId === modelData.id)
+                                        onClicked: videoGenerationDialog.showScene(modelData)
+                                    }
+                                    Button {
                                         text: qsTr("拆合场次…")
                                         onClicked: sceneStructureMenu.popup()
                                         Menu {
@@ -2825,6 +2848,19 @@ ApplicationWindow {
                                             objectName: "editShotDesign_" + shotCard.shotInfo.id
                                             text: qsTr("镜头设计…")
                                             onClicked: shotDesignDialog.showShot(shotCard.shotInfo)
+                                        }
+                                        Button {
+                                            objectName: "reviewVideoCandidates_" + shotCard.shotInfo.id
+                                            Accessible.name: qsTr("审核镜头 %1 的视频候选")
+                                                .arg(shotCard.shotInfo.title)
+                                            text: qsTr("视频候选…")
+                                            onClicked: videoCandidateReviewDialog.showShot(shotCard.shotInfo)
+                                        }
+                                        Button {
+                                            objectName: "generateVideoForShot_" + shotCard.shotInfo.id
+                                            Accessible.name: qsTr("为镜头 %1 生成视频").arg(shotCard.shotInfo.title)
+                                            text: qsTr("生成视频…")
+                                            onClicked: videoGenerationDialog.showShot(shotCard.shotInfo)
                                         }
                                         Button {
                                             text: qsTr("复制/拆合…")

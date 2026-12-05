@@ -36,6 +36,9 @@ add_library(sceneforge_core STATIC
     src/project/shotmediaasset.cpp
     src/project/shotmediaasset.h
     src/project/projectcontrollermediaassets.cpp
+    src/project/projectcontrollervideocandidates.cpp
+    src/project/projectcontrollervideocontext.cpp
+    src/project/projectcontrollervideotasks.cpp
     src/project/projectcontrollervisualassets.cpp
     src/project/storystructureedit.cpp
     src/project/storyimpactlocations.cpp
@@ -103,6 +106,9 @@ add_library(sceneforge_core STATIC
     src/ai/aigenerationcontroller.h
     src/ai/aiimagegenerationcontroller.cpp
     src/ai/aiimagegenerationcontroller.h
+    src/ai/aivideogenerationcontroller.cpp
+    src/ai/aivideobatchcontroller.cpp
+    src/ai/aivideogenerationcontroller.h
     src/ai/aiimageserviceadapter.cpp
     src/ai/aiimageserviceadapter.h
     src/ai/aiserviceprofile.cpp
@@ -190,6 +196,9 @@ qt_add_qml_module(SceneForge
         qml/VisualAssetsDialog.qml
         qml/VisualReferenceSplitDialog.qml
         qml/ImageGenerationDialog.qml
+        qml/VideoGenerationDialog.qml
+        qml/VideoContextSources.qml
+        qml/VideoCandidateReviewDialog.qml
         qml/SceneBibleReferences.qml
         qml/StoryboardDurationReport.qml
         qml/StoryboardCheckControls.qml
@@ -417,6 +426,20 @@ if(BUILD_TESTING)
     qt_add_executable(AiVideoContractTests tests/aivideocontracttests.cpp)
     target_link_libraries(AiVideoContractTests PRIVATE sceneforge_core Qt6::Core)
     add_test(NAME AiVideoContractTests COMMAND AiVideoContractTests)
+
+    qt_add_executable(AiVideoProjectTests tests/aivideoprojecttests.cpp)
+    target_link_libraries(AiVideoProjectTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME AiVideoProjectTests COMMAND AiVideoProjectTests)
+    set_tests_properties(AiVideoProjectTests PROPERTIES TIMEOUT 90
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+
+    qt_add_executable(AiVideoGenerationControllerTests
+        tests/aivideogenerationcontrollertests.cpp)
+    target_link_libraries(AiVideoGenerationControllerTests
+        PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME AiVideoGenerationControllerTests COMMAND AiVideoGenerationControllerTests)
+    set_tests_properties(AiVideoGenerationControllerTests PROPERTIES TIMEOUT 45
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 
     qt_add_executable(AiBatchScriptCandidateTests
         tests/aibatchscriptcandidate_tests.cpp

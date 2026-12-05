@@ -4,6 +4,7 @@
 #include "shotmediaasset.h"
 #include "shotworkflow.h"
 #include "qualityreviewstore.h"
+#include "../ai/aivideotaskrecordcodec.h"
 #include "../documents/documentimportstore.h"
 
 #include "biblecatalog.h"
@@ -35,6 +36,12 @@
 namespace sceneforge::project {
 namespace {
 
+using ai::AiVideoCandidateRecord;
+using ai::AiVideoTaskMetadata;
+using ai::AiVideoTaskRecordCodec;
+
+void assignError(QString* destination, const QString& message);
+
 QString shotWorkflowMigration()
 {
     return QStringLiteral("ALTER TABLE shots ADD COLUMN workflow_status TEXT NOT NULL DEFAULT 'to_design' "
@@ -54,7 +61,7 @@ QString createMediaAssetsTable()
         "media_type TEXT NOT NULL CHECK(media_type IN ('video','audio','subtitle')), "
         "source_name TEXT NOT NULL, relative_path TEXT NOT NULL UNIQUE, format TEXT NOT NULL, "
         "sha256 TEXT NOT NULL, file_size INTEGER NOT NULL CHECK(file_size > 0), "
-        "source_type TEXT NOT NULL CHECK(source_type IN ('imported')), "
+        "source_type TEXT NOT NULL CHECK(source_type IN ('imported','generated')), "
         "rights_status TEXT NOT NULL CHECK(rights_status IN "
         "('unknown','pending','authorized','restricted','unusable')), "
         "created_at TEXT NOT NULL)");
@@ -67,10 +74,154 @@ QString createShotMediaAssetsTable()
         "shot_id TEXT NOT NULL REFERENCES shots(shot_id) ON DELETE CASCADE, "
         "asset_id TEXT NOT NULL REFERENCES media_assets(asset_id) ON DELETE CASCADE, "
         "usage TEXT NOT NULL CHECK(usage IN "
-        "('picture','video_reference','dialogue','narration','sound_effect','music',"
+        "('picture','video_reference','video_candidate','dialogue','narration','sound_effect','music',"
         "'ambience','audio_other','subtitle','subtitle_reference')), "
         "position INTEGER NOT NULL CHECK(position >= 0), "
         "PRIMARY KEY(shot_id, asset_id), UNIQUE(shot_id, position))");
+}
+
+bool validateAiVideoTaskRecords(const QList<AiGenerationTaskDraft>& tasks,
+                                const QList<MediaAssetDraft>& assets,
+                                const QList<EpisodeDraft>& episodes,
+                                QString* errorMessage)
+{
+    QHash<QString, AiVideoTaskMetadata> metadataById;
+    QHash<QString, const AiGenerationTaskDraft*> taskById;
+    for (const AiGenerationTaskDraft& task : tasks) taskById.insert(task.id, &task);
+
+    for (const AiGenerationTaskDraft& task : tasks) {
+        if (task.operation != QStringLiteral("video_generate")) continue;
+        const QJsonDocument manifest = QJsonDocument::fromJson(task.contextManifestJson.toUtf8());
+        const QJsonValue videoTaskValue = manifest.object().value(QStringLiteral("videoTask"));
+        AiVideoTaskMetadata metadata;
+        QList<AiVideoCandidateRecord> candidates;
+        QJsonParseError candidateParseError;
+        const QJsonDocument candidateDocument = QJsonDocument::fromJson(
+            task.candidateText.toUtf8(), &candidateParseError);
+        if (!videoTaskValue.isObject()
+            || !AiVideoTaskRecordCodec::decodeTaskMetadata(videoTaskValue.toObject(),
+                    task.targetType, task.targetId, &metadata, errorMessage)
+            || candidateParseError.error != QJsonParseError::NoError
+            || !candidateDocument.isArray()
+            || !AiVideoTaskRecordCodec::decodeCandidates(candidateDocument.array(),
+                                                         &candidates, errorMessage)
+            || (metadata.kind == QStringLiteral("batch") && !candidates.isEmpty())) {
+            if (errorMessage != nullptr && errorMessage->isEmpty()) {
+                *errorMessage = QStringLiteral("视频任务或候选快照无效，作品数据已保留。");
+            }
+            return false;
+        }
+        if ((metadata.kind == QStringLiteral("batch")
+             && task.status != QStringLiteral("awaiting_confirmation")
+             && task.status != QStringLiteral("queued")
+             && task.status != QStringLiteral("running")
+             && task.status != QStringLiteral("partial_success")
+             && task.status != QStringLiteral("succeeded")
+             && task.status != QStringLiteral("failed")
+             && task.status != QStringLiteral("cancelled")
+             && task.status != QStringLiteral("interrupted"))
+            || (metadata.kind != QStringLiteral("batch")
+                && (task.targetType != QStringLiteral("shot")
+                    || (task.status != QStringLiteral("awaiting_confirmation")
+                        && task.status != QStringLiteral("queued")
+                        && task.status != QStringLiteral("running")
+                        && task.status != QStringLiteral("succeeded")
+                        && task.status != QStringLiteral("failed")
+                        && task.status != QStringLiteral("cancelled")
+                        && task.status != QStringLiteral("interrupted")
+                        && task.status != QStringLiteral("accepted")
+                        && task.status != QStringLiteral("rejected"))))) {
+            assignError(errorMessage, QStringLiteral("视频任务状态与单项或批次任务类型不匹配。"));
+            return false;
+        }
+        const bool targetExists = metadata.kind == QStringLiteral("batch")
+            ? std::any_of(episodes.cbegin(), episodes.cend(), [&task](const EpisodeDraft& episode) {
+                  return episode.id == task.targetId;
+              })
+            : std::any_of(episodes.cbegin(), episodes.cend(), [&task](const EpisodeDraft& episode) {
+                  return std::any_of(episode.shots.cbegin(), episode.shots.cend(),
+                      [&task](const ShotDraft& shot) { return shot.id == task.targetId; });
+              });
+        if (!targetExists) {
+            assignError(errorMessage, QStringLiteral("视频任务目标已不存在，作品数据已保留。"));
+            return false;
+        }
+
+        for (const AiVideoCandidateRecord& candidate : candidates) {
+            const auto asset = std::find_if(assets.cbegin(), assets.cend(),
+                [&candidate](const MediaAssetDraft& item) {
+                    return item.id == candidate.mediaAssetId;
+                });
+            const bool linkedToTarget = std::any_of(episodes.cbegin(), episodes.cend(),
+                [&task, &candidate](const EpisodeDraft& episode) {
+                    return std::any_of(episode.shots.cbegin(), episode.shots.cend(),
+                        [&task, &candidate](const ShotDraft& shot) {
+                            return shot.id == task.targetId
+                                && std::any_of(shot.mediaAssets.cbegin(), shot.mediaAssets.cend(),
+                                    [&candidate](const ShotMediaLinkDraft& link) {
+                                        return link.assetId == candidate.mediaAssetId
+                                            && link.usage == QStringLiteral("video_candidate");
+                                    });
+                        });
+                });
+            if (asset == assets.cend() || asset->mediaType != QStringLiteral("video")
+                || asset->sourceType != QStringLiteral("generated") || !linkedToTarget) {
+                assignError(errorMessage,
+                            QStringLiteral("视频候选必须关联同一镜头的生成视频素材，作品数据已保留。"));
+                return false;
+            }
+        }
+        metadataById.insert(task.id, metadata);
+    }
+
+    for (auto it = metadataById.cbegin(); it != metadataById.cend(); ++it) {
+        const AiVideoTaskMetadata& metadata = it.value();
+        const AiGenerationTaskDraft* task = taskById.value(it.key(), nullptr);
+        if (task == nullptr) {
+            assignError(errorMessage, QStringLiteral("视频任务身份索引无效。"));
+            return false;
+        }
+        if (metadata.kind != QStringLiteral("batch")) {
+            if (metadata.kind == QStringLiteral("shot")) {
+                const AiGenerationTaskDraft* parent = taskById.value(metadata.parentTaskId, nullptr);
+                const auto parentMetadata = metadataById.constFind(metadata.parentTaskId);
+                if (parent == nullptr || parentMetadata == metadataById.cend()
+                    || parentMetadata->kind != QStringLiteral("batch")
+                    || parentMetadata->batchId != metadata.batchId) {
+                    assignError(errorMessage, QStringLiteral("视频子任务引用的批次不存在或不匹配。"));
+                    return false;
+                }
+                const bool shotInEpisode = std::any_of(episodes.cbegin(), episodes.cend(),
+                    [&task, parent](const EpisodeDraft& episode) {
+                        return episode.id == parent->targetId
+                            && std::any_of(episode.shots.cbegin(), episode.shots.cend(),
+                                [&task](const ShotDraft& shot) { return shot.id == task->targetId; });
+                    });
+                if (!shotInEpisode) {
+                    assignError(errorMessage, QStringLiteral("视频子任务镜头不属于其批次剧集。"));
+                    return false;
+                }
+            }
+            continue;
+        }
+
+        QSet<QString> childShotIds;
+        for (const QString& childId : metadata.childTaskIds) {
+            const AiGenerationTaskDraft* child = taskById.value(childId, nullptr);
+            const auto childMetadata = metadataById.constFind(childId);
+            if (child == nullptr || childMetadata == metadataById.cend()
+                || childMetadata->kind != QStringLiteral("shot")
+                || childMetadata->parentTaskId != task->id
+                || childMetadata->batchId != metadata.batchId
+                || childShotIds.contains(child->targetId)) {
+                assignError(errorMessage, QStringLiteral("视频批次子任务缺失、重复或引用错误。"));
+                return false;
+            }
+            childShotIds.insert(child->targetId);
+        }
+    }
+    if (errorMessage) errorMessage->clear();
+    return true;
 }
 
 void assignError(QString* destination, const QString& message)
@@ -107,7 +258,8 @@ std::unique_ptr<QLockFile> lockProjectAccess(const QString& projectPath, QString
 bool isAiTaskStatus(const QString& status)
 {
     static const QSet<QString> statuses{
-        QStringLiteral("awaiting_confirmation"), QStringLiteral("running"),
+        QStringLiteral("awaiting_confirmation"), QStringLiteral("queued"),
+        QStringLiteral("running"), QStringLiteral("partial_success"),
         QStringLiteral("succeeded"), QStringLiteral("failed"),
         QStringLiteral("cancelled"), QStringLiteral("interrupted"),
         QStringLiteral("accepted"), QStringLiteral("rejected")};
@@ -124,7 +276,7 @@ bool isAiTaskOperation(const QString& operation)
         QStringLiteral("script_compress"), QStringLiteral("script_expand"),
         QStringLiteral("script_polish"), QStringLiteral("script_style_adjust"),
         QStringLiteral("script_analysis"), QStringLiteral("storyboard_generate"),
-        QStringLiteral("image_generate")};
+        QStringLiteral("image_generate"), QStringLiteral("video_generate")};
     return operations.contains(operation);
 }
 
@@ -1458,6 +1610,9 @@ bool ProjectRepository::loadDraft(ProjectDraft* draft,
                                     ? task.targetType == QStringLiteral("visual_reference")
                                  : task.operation == QStringLiteral("bible_update_suggest")
                                     ? task.targetType == QStringLiteral("bible_item")
+                                 : task.operation == QStringLiteral("video_generate")
+                                     ? task.targetType == QStringLiteral("shot")
+                                           || task.targetType == QStringLiteral("episode")
                                  : task.operation == QStringLiteral("storyboard_generate")
                                      ? task.targetType == QStringLiteral("episode")
                                            || task.targetType == QStringLiteral("scene")
@@ -1480,6 +1635,10 @@ bool ProjectRepository::loadDraft(ProjectDraft* draft,
         }
         aiTaskIds.insert(task.id);
         loaded.aiGenerationTasks.append(task);
+    }
+    if (!validateAiVideoTaskRecords(loaded.aiGenerationTasks, loaded.mediaAssets,
+                                    loaded.episodes, errorMessage)) {
+        return false;
     }
     if (loaded.episodes.isEmpty()) {
         assignError(errorMessage, QStringLiteral("作品至少需要保留一个剧集或短片内容单元。"));
@@ -1547,6 +1706,9 @@ bool ProjectRepository::saveDraft(const ProjectDraft& inputDraft,
                                     ? task.targetType == QStringLiteral("visual_reference")
                                  : task.operation == QStringLiteral("bible_update_suggest")
                                     ? task.targetType == QStringLiteral("bible_item")
+                                 : task.operation == QStringLiteral("video_generate")
+                                     ? task.targetType == QStringLiteral("shot")
+                                           || task.targetType == QStringLiteral("episode")
                                  : task.operation == QStringLiteral("storyboard_generate")
                                      ? task.targetType == QStringLiteral("episode")
                                            || task.targetType == QStringLiteral("scene")
@@ -1798,6 +1960,11 @@ bool ProjectRepository::saveDraft(const ProjectDraft& inputDraft,
             }
         }
 
+    }
+
+    if (!validateAiVideoTaskRecords(draft.aiGenerationTasks, draft.mediaAssets,
+                                    draft.episodes, errorMessage)) {
+        return false;
     }
 
     ProjectDraft previousDraft;
@@ -3206,10 +3373,10 @@ bool ProjectRepository::migrateProjectDatabase(QSqlDatabase& database,
                     &schemaVersion, errorMessage)) {
         return false;
     }
-    if (schemaVersion.toInt() == 22) {
+    if (schemaVersion.toInt() == 23) {
         return true;
     }
-    if (schemaVersion.toInt() < 1 || schemaVersion.toInt() > 22) {
+    if (schemaVersion.toInt() < 1 || schemaVersion.toInt() > 23) {
         assignError(errorMessage, QStringLiteral("作品数据库版本不受当前应用支持。"));
         return false;
     }
@@ -3280,6 +3447,53 @@ bool ProjectRepository::migrateProjectDatabase(QSqlDatabase& database,
         }
     };
 
+    if (schemaVersion.toInt() == 22) {
+        if (!execute(QStringLiteral(
+                "CREATE TABLE media_assets_v23("
+                "asset_id TEXT PRIMARY KEY, "
+                "media_type TEXT NOT NULL CHECK(media_type IN ('video','audio','subtitle')), "
+                "source_name TEXT NOT NULL, relative_path TEXT NOT NULL UNIQUE, format TEXT NOT NULL, "
+                "sha256 TEXT NOT NULL, file_size INTEGER NOT NULL CHECK(file_size > 0), "
+                "source_type TEXT NOT NULL CHECK(source_type IN ('imported','generated')), "
+                "rights_status TEXT NOT NULL CHECK(rights_status IN "
+                "('unknown','pending','authorized','restricted','unusable')), "
+                "created_at TEXT NOT NULL)"))
+            || !execute(QStringLiteral(
+                "INSERT INTO media_assets_v23 SELECT asset_id, media_type, source_name, "
+                "relative_path, format, sha256, file_size, source_type, rights_status, created_at "
+                "FROM media_assets"))
+            || !execute(QStringLiteral(
+                "CREATE TABLE shot_media_assets_v23("
+                "shot_id TEXT NOT NULL REFERENCES shots(shot_id) ON DELETE CASCADE, "
+                "asset_id TEXT NOT NULL REFERENCES media_assets_v23(asset_id) ON DELETE CASCADE, "
+                "usage TEXT NOT NULL CHECK(usage IN "
+                "('picture','video_reference','video_candidate','dialogue','narration','sound_effect','music',"
+                "'ambience','audio_other','subtitle','subtitle_reference')), "
+                "position INTEGER NOT NULL CHECK(position >= 0), "
+                "PRIMARY KEY(shot_id, asset_id), UNIQUE(shot_id, position))"))
+            || !execute(QStringLiteral(
+                "INSERT INTO shot_media_assets_v23 SELECT shot_id, asset_id, usage, position "
+                "FROM shot_media_assets"))
+            || !execute(QStringLiteral("DROP TABLE shot_media_assets"))
+            || !execute(QStringLiteral("DROP TABLE media_assets"))
+            || !execute(QStringLiteral("ALTER TABLE media_assets_v23 RENAME TO media_assets"))
+            || !execute(QStringLiteral("ALTER TABLE shot_media_assets_v23 RENAME TO shot_media_assets"))
+            || !execute(QStringLiteral(
+                "CREATE INDEX media_assets_type ON media_assets(media_type, asset_id)"))
+            || !execute(QStringLiteral(
+                "CREATE INDEX shot_media_assets_asset ON shot_media_assets(asset_id, shot_id)"))
+            || !execute(QStringLiteral("PRAGMA user_version=23"))) {
+            rollback();
+            return false;
+        }
+        if (!database.commit()) {
+            assignError(errorMessage, QStringLiteral("生成媒体素材迁移提交失败。"));
+            rollback();
+            return false;
+        }
+        return true;
+    }
+
     if (schemaVersion.toInt() == 21) {
         if (!execute(createMediaAssetsTable())
             || !execute(createShotMediaAssetsTable())
@@ -3294,7 +3508,7 @@ bool ProjectRepository::migrateProjectDatabase(QSqlDatabase& database,
             rollback();
             return false;
         }
-        return true;
+        return migrateProjectDatabase(database, projectPath, errorMessage);
     }
 
     if (schemaVersion.toInt() == 20) {
@@ -4544,7 +4758,7 @@ bool ProjectRepository::initializeProjectDatabase(QSqlDatabase& database,
         || !execute(createShotMediaAssetsTable())
         || !execute(QStringLiteral("CREATE INDEX media_assets_type ON media_assets(media_type, asset_id)"))
         || !execute(QStringLiteral("CREATE INDEX shot_media_assets_asset ON shot_media_assets(asset_id, shot_id)"))
-        || !execute(QStringLiteral("PRAGMA user_version=22"))) {
+        || !execute(QStringLiteral("PRAGMA user_version=23"))) {
         rollback();
         return false;
     }
@@ -4578,7 +4792,7 @@ bool ProjectRepository::readProjectInfo(QSqlDatabase& database,
                     &schemaVersion, errorMessage)) {
         return false;
     }
-    if (schemaVersion.toInt() < 1 || schemaVersion.toInt() > 22) {
+    if (schemaVersion.toInt() < 1 || schemaVersion.toInt() > 23) {
         assignError(errorMessage, QStringLiteral("作品数据库版本不受当前应用支持。"));
         return false;
     }

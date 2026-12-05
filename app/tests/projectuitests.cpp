@@ -5,6 +5,7 @@
 #include "../src/ai/aicredentialstore.h"
 #include "../src/ai/aigenerationcontroller.h"
 #include "../src/ai/aiimagegenerationcontroller.h"
+#include "../src/ai/aivideogenerationcontroller.h"
 #include "projectremovaltestbackend.h"
 #include "nativefiledialogdriver.h"
 #include "nativeaccessibilityprobe.h"
@@ -136,6 +137,8 @@ public:
             m_controller.get(), m_aiSettingsController.get(), m_credentialStore.get());
         m_aiImageGenerationController = std::make_unique<sceneforge::ai::AiImageGenerationController>(
             m_controller.get(), m_aiSettingsController.get(), m_credentialStore.get());
+        m_aiVideoGenerationController = std::make_unique<sceneforge::ai::AiVideoGenerationController>(
+            m_controller.get(), m_aiSettingsController.get(), m_credentialStore.get());
         QString errorMessage;
         if (!m_controller->setLibraryRoot(m_libraryDirectory->path())) {
             errorMessage = m_controller->errorMessage();
@@ -169,6 +172,8 @@ public:
                                                   m_aiGenerationController.get());
         engine->rootContext()->setContextProperty("aiImageGenerationController",
                                                   m_aiImageGenerationController.get());
+        engine->rootContext()->setContextProperty("aiVideoGenerationController",
+                                                  m_aiVideoGenerationController.get());
     }
 
 private:
@@ -185,6 +190,7 @@ private:
     std::unique_ptr<sceneforge::ai::AiSettingsController> m_aiSettingsController;
     std::unique_ptr<sceneforge::ai::AiGenerationController> m_aiGenerationController;
     std::unique_ptr<sceneforge::ai::AiImageGenerationController> m_aiImageGenerationController;
+    std::unique_ptr<sceneforge::ai::AiVideoGenerationController> m_aiVideoGenerationController;
 };
 
 QUICK_TEST_MAIN_WITH_SETUP(SceneForgeProjectUi, ProjectUiTestSetup)

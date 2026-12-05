@@ -7,6 +7,7 @@
 #include "ai/aisettingscontroller.h"
 #include "ai/aigenerationcontroller.h"
 #include "ai/aiimagegenerationcontroller.h"
+#include "ai/aivideogenerationcontroller.h"
 #include "platform/windowscredentialstore.h"
 #include "project/projectcontroller.h"
 #include "documents/documentimportcontroller.h"
@@ -27,6 +28,8 @@ int main(int argc, char* argv[])
         &projectController, &aiSettingsController, &credentialStore);
     sceneforge::ai::AiImageGenerationController aiImageGenerationController(
         &projectController, &aiSettingsController, &credentialStore);
+    sceneforge::ai::AiVideoGenerationController aiVideoGenerationController(
+        &projectController, &aiSettingsController, &credentialStore);
 
     engine.rootContext()->setContextProperty("projectController", &projectController);
     engine.rootContext()->setContextProperty("documentImportController", &documentImportController);
@@ -36,6 +39,8 @@ int main(int argc, char* argv[])
                                              &aiGenerationController);
     engine.rootContext()->setContextProperty("aiImageGenerationController",
                                              &aiImageGenerationController);
+    engine.rootContext()->setContextProperty("aiVideoGenerationController",
+                                             &aiVideoGenerationController);
     QObject::connect(&engine, &QQmlApplicationEngine::warnings, &application,
                      [](const QList<QQmlError>& warnings) {
                          for (const QQmlError& warning : warnings) {

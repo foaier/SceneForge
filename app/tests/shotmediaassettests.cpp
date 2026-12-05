@@ -15,6 +15,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 
+#include <algorithm>
 #include <iostream>
 #include <stdexcept>
 
@@ -311,6 +312,73 @@ void verifySchemaMigration(const QString& libraryName, int sourceVersion)
     repository.closeProject();
 }
 
+void verifySchemaTwentyTwoUpgradePreservesMedia()
+{
+    QTemporaryDir temporary;
+    const QString sourcePath = temporary.filePath(QStringLiteral("already-imported.mp4"));
+    QFile source(sourcePath);
+    require(source.open(QIODevice::WriteOnly)
+                && source.write(QByteArrayLiteral("mp4-fixture")) > 0,
+            QStringLiteral("无法创建视频媒体迁移样本。"));
+    source.close();
+
+    const QString library = temporary.filePath(QStringLiteral("库22"));
+    ProjectController controller;
+    require(controller.setLibraryRoot(library)
+                && controller.createProject(QStringLiteral("schema 22 媒体升级"), QString())
+                && controller.createScene(), controller.errorMessage());
+    const QString sceneId = controller.scenes().first().toMap()
+                                .value(QStringLiteral("id")).toString();
+    require(controller.createShot(sceneId), controller.errorMessage());
+    const QString shotId = controller.shots().first().toMap()
+                               .value(QStringLiteral("id")).toString();
+    require(controller.importShotMediaAsset(shotId, QStringLiteral("video"),
+                QUrl::fromLocalFile(sourcePath), QStringLiteral("video_reference")),
+            controller.errorMessage());
+    const QString projectPath = controller.currentProjectPath();
+    require(controller.closeProject(), controller.errorMessage());
+
+    const QString connectionName = QStringLiteral("schema-22-media-upgrade-")
+                                   + QUuid::createUuid().toString(QUuid::WithoutBraces);
+    {
+        QSqlDatabase database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connectionName);
+        database.setDatabaseName(QDir(projectPath).filePath(QStringLiteral("project.sqlite")));
+        require(database.open(), database.lastError().text());
+        QSqlQuery query(database);
+        require(query.exec(QStringLiteral("PRAGMA user_version=22")), query.lastError().text());
+        database.close();
+    }
+    QSqlDatabase::removeDatabase(connectionName);
+
+    ProjectRepository repository;
+    QString error;
+    require(repository.setLibraryRoot(library, &error), error);
+    ProjectInfo project;
+    require(repository.openProject(projectPath, &project, &error), error);
+    ProjectDraft draft;
+    require(repository.loadDraft(&draft, &error), error);
+    const auto shot = std::find_if(draft.episodes.first().shots.cbegin(),
+        draft.episodes.first().shots.cend(), [&shotId](const ShotDraft& item) {
+            return item.id == shotId;
+        });
+    require(draft.mediaAssets.size() == 1 && shot != draft.episodes.first().shots.cend()
+                && shot->mediaAssets.size() == 1
+                && shot->mediaAssets.first().usage == QStringLiteral("video_reference"),
+            QStringLiteral("schema 22 到 23 迁移丢失了既有媒体或镜头关系。"));
+    const QString checkConnectionName = QStringLiteral("schema-23-media-foreign-keys-")
+                                        + QUuid::createUuid().toString(QUuid::WithoutBraces);
+    QSqlDatabase check = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), checkConnectionName);
+    check.setDatabaseName(QDir(projectPath).filePath(QStringLiteral("project.sqlite")));
+    require(check.open(), check.lastError().text());
+    QSqlQuery foreignKeys(check);
+    require(foreignKeys.exec(QStringLiteral("PRAGMA foreign_key_check"))
+                && !foreignKeys.next(),
+            QStringLiteral("schema 23 媒体关系迁移后外键校验失败。"));
+    check.close();
+    QSqlDatabase::removeDatabase(checkConnectionName);
+    repository.closeProject();
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -321,6 +389,7 @@ int main(int argc, char* argv[])
         verifyAudioUsageCanBeChangedAndRestored();
         verifySchemaMigration(QStringLiteral("迁移库21"), 21);
         verifySchemaMigration(QStringLiteral("迁移库20"), 20);
+        verifySchemaTwentyTwoUpgradePreservesMedia();
         std::cout << "Shot media asset tests passed.\n";
         return 0;
     } catch (const std::exception& exception) {

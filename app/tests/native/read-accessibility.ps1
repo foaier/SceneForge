@@ -49,7 +49,31 @@ foreach ($requestedName in $requestedNames) {
     if ($null -eq $element) {
         throw "Accessible element not found for role: $requestedRole"
     }
+
+    $waitForFocus = ($requestedName -isnot [string]) -and ($null -ne $requestedName.PSObject.Properties['waitForFocus']) -and [bool]$requestedName.waitForFocus
+    if ($waitForFocus) {
+        # UIA 焦点传播可能落后于 Qt 的 activeFocus 信号；在独立进程中等待系统属性收敛。
+        $focusDeadline = [DateTime]::UtcNow.AddSeconds(2)
+        do {
+            $current = $element.Current
+            if ($current.HasKeyboardFocus) { break }
+            Start-Sleep -Milliseconds 50
+        } while ([DateTime]::UtcNow -lt $focusDeadline)
+    }
+
     $current = $element.Current
+    $focusOwnerName = ''
+    $focusOwnerRole = ''
+    $focusOwnerProcessId = 0
+    try {
+        $focusOwner = [System.Windows.Automation.AutomationElement]::FocusedElement
+        if ($null -ne $focusOwner) {
+            $focusOwnerCurrent = $focusOwner.Current
+            $focusOwnerName = $focusOwnerCurrent.Name
+            $focusOwnerRole = $focusOwnerCurrent.ControlType.ProgrammaticName
+            $focusOwnerProcessId = $focusOwnerCurrent.ProcessId
+        }
+    } catch { }
     $observation = [ordered]@{
         name = $current.Name
         role = $current.ControlType.ProgrammaticName
@@ -59,6 +83,9 @@ foreach ($requestedName in $requestedNames) {
         offscreen = $current.IsOffscreen
         password = $current.IsPassword
         labelledBy = if ($null -ne $current.LabeledBy) { $current.LabeledBy.Current.Name } else { '' }
+        focusOwnerName = $focusOwnerName
+        focusOwnerRole = $focusOwnerRole
+        focusOwnerProcessId = $focusOwnerProcessId
     }
     $togglePattern = $null
     $hasTogglePattern = $element.TryGetCurrentPattern(

@@ -917,6 +917,17 @@ TestCase {
         findChild(appWindow, "createShotButton").clicked()
         tryVerify(function() { return projectController.shots.length === 1 })
         var shotId = projectController.shots[0].id
+        var shotCardForVideoReview = appWindow.shotsView.itemAt(0)
+        var videoReviewButton = findVisualChild(
+                    shotCardForVideoReview, "reviewVideoCandidates_" + shotId)
+        verify(videoReviewButton !== null)
+        videoReviewButton.clicked()
+        var videoReviewDialog = findChild(appWindow, "videoCandidateReviewDialog")
+        tryVerify(function() { return videoReviewDialog.opened })
+        verify(findChild(appWindow, "videoCandidateList") !== null)
+        verify(findChild(appWindow, "closeVideoCandidateReview") !== null)
+        findChild(appWindow, "closeVideoCandidateReview").clicked()
+        tryVerify(function() { return !videoReviewDialog.opened })
         verify(projectController.importShotMediaAsset(shotId, "audio", localAudioFixture,
                                                       "sound_effect"))
         var shotCard = appWindow.shotsView.itemAt(0)
@@ -997,7 +1008,7 @@ TestCase {
                 "记录希望保持的角色外观、色彩、光线或构图特点")
     }
 
-    function test_aiServicesUseSeparateTextAndImageDefaults() {
+    function test_aiServicesUseSeparateTextImageAndVideoDefaults() {
         var openButton = findChild(appWindow, "openAiServiceSettingsButton")
         verify(openButton !== null)
         openButton.clicked()
@@ -1050,8 +1061,23 @@ TestCase {
         revokeButton.clicked()
         tryVerify(function() { return !dialog.selectedProfile.authorized })
 
+        newButton.clicked()
+        nameField.text = "测试外部视频 " + Date.now()
+        capabilityBox.currentIndex = 2
+        endpointField.text = "https://videos.example/v1"
+        modelField.text = "test-video-model"
+        saveButton.clicked()
+        var videoServiceId = aiSettingsController.lastProfileId
+        verify(videoServiceId.length > 0 && videoServiceId !== imageServiceId)
+        defaultButton.clicked()
+        compare(aiSettingsController.defaultVideoServiceId, videoServiceId)
+        compare(aiSettingsController.profiles.find(function(profile) {
+            return profile.id === videoServiceId
+        }).capability, "video")
+
         verify(aiSettingsController.removeProfile(textServiceId))
         verify(aiSettingsController.removeProfile(imageServiceId))
+        verify(aiSettingsController.removeProfile(videoServiceId))
         dialog.close()
     }
 

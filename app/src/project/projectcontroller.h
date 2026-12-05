@@ -3,9 +3,11 @@
 #include "projectinfo.h"
 #include "projectdraft.h"
 #include "projectrepository.h"
+#include "../ai/aivideogenerationcontract.h"
 
 #include <QObject>
 #include <QByteArray>
+#include <QJsonObject>
 #include <QStringList>
 #include <QUrl>
 #include <QVariantList>
@@ -294,6 +296,28 @@ public:
                                                       QString* error) const;
     bool saveAiImageCandidates(const QString& taskId, const QList<QByteArray>& images,
                                const QVariantMap& usage, QString* error);
+    bool saveAiVideoCandidates(const QString& taskId,
+                               const QList<ai::AiVideoCandidatePayload>& candidates,
+                               QString* error);
+    Q_INVOKABLE QVariantList aiVideoCandidates(const QString& taskId) const;
+    Q_INVOKABLE QVariantMap aiVideoCandidateContextFreshness(const QString& taskId) const;
+    Q_INVOKABLE QVariantMap videoGenerationSnapshot(const QString& shotId,
+                                                     const QVariantMap& options) const;
+    Q_INVOKABLE QVariantList videoGenerationReferenceOptions() const;
+    QList<ai::AiVideoReference> videoGenerationReferences(const QStringList& assetIds,
+                                                         QString* error) const;
+    Q_INVOKABLE QUrl aiVideoCandidateUrl(const QString& taskId,
+                                         const QString& candidateId) const;
+    Q_INVOKABLE bool setAiVideoCandidateReviewStatus(const QString& taskId,
+                                                     const QString& candidateId,
+                                                     const QString& reviewStatus);
+    Q_INVOKABLE bool setAiVideoCandidatePartialReference(const QString& taskId,
+                                                         const QString& candidateId,
+                                                         const QStringList& aspectKeys,
+                                                         const QString& guidance);
+    Q_INVOKABLE bool setAiVideoCandidateContinuityReview(const QString& taskId,
+                                                         const QString& candidateId,
+                                                         const QString& reason);
     Q_INVOKABLE bool updateVisualReference(const QString& referenceId,
                                            const QString& title,
                                            const QString& description,
@@ -353,10 +377,16 @@ public:
                                                        const QString& targetId) const;
     Q_INVOKABLE QVariantList aiStoryboardTargetOptions() const;
     Q_INVOKABLE QString prepareAiTask(const QVariantMap& values);
+    Q_INVOKABLE QVariantList prepareAiVideoTaskBatch(const QVariantList& taskValues);
+    Q_INVOKABLE bool updateAiVideoBatchStatus(const QString& batchTaskId,
+                                               const QString& status,
+                                               const QString& message = QString());
     Q_INVOKABLE QVariantMap aiTask(const QString& taskId) const;
     Q_INVOKABLE bool updateAiTaskRequest(const QString& taskId,
                                          const QString& systemInstruction,
                                          const QString& requestText);
+    Q_INVOKABLE bool updateVideoTaskManifest(const QString& taskId,
+                                              const QJsonObject& manifest);
     Q_INVOKABLE bool setAiTaskRunning(const QString& taskId);
     Q_INVOKABLE bool completeAiTask(const QString& taskId,
                                     const QString& candidateText,

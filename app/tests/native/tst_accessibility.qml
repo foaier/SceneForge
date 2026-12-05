@@ -44,11 +44,23 @@ TestCase {
         }
         return nativeAccessibilityProbe.results
     }
+    function findVisualChild(item, name) {
+        if (!item) return null
+        if (item.objectName === name) return item
+        for (const child of item.children || []) {
+            const found = findVisualChild(child, name)
+            if (found) return found
+        }
+        return null
+    }
     function test_creationAndAiThroughWindowsProvider() {
         const idea = findChild(appWindow, "initialIdeaField")
         idea.forceActiveFocus(Qt.TabFocusReason)
         wait(100)
-        let rows = readNames(["最初的故事想法", "新作品名称"])
+        let rows = readNames([
+            { name: "最初的故事想法", role: "ControlType.Edit", waitForFocus: true },
+            "新作品名称"
+        ])
         compare(rows[0].role, "ControlType.Edit")
         verify(rows[0].focused)
         compare(rows[0].readOnly, false)
@@ -83,7 +95,10 @@ TestCase {
         const request = findChild(dialog, "aiRequestPreview")
         request.forceActiveFocus(Qt.TabFocusReason)
         wait(100)
-        rows = readNames(["实际发送的系统指令，只读", "实际发送的用户消息，可编辑"])
+        rows = readNames([
+            "实际发送的系统指令，只读",
+            { name: "实际发送的用户消息，可编辑", role: "ControlType.Edit", waitForFocus: true }
+        ])
         compare(rows[0].readOnly, true)
         compare(rows[1].readOnly, false)
         verify(rows[1].focused)
@@ -125,8 +140,13 @@ TestCase {
         handling.forceActiveFocus(Qt.TabFocusReason)
         tryCompare(handling, "activeFocus", true, 1500)
         wait(80)
-        rows = readNames(["数据处理说明，将在外部服务任务确认前展示"])
-        verify(rows[0].focused)
+        rows = readNames([{
+            name: "数据处理说明，将在外部服务任务确认前展示",
+            role: "ControlType.Edit", waitForFocus: true
+        }])
+        verify(rows[0].focused,
+               "Windows UI Automation did not report focus for image selection state: "
+                   + JSON.stringify(rows[0]))
         handling.text = "外部服务处理范围测试；不触发网络请求。"
         keyClick(Qt.Key_Tab)
         compare(handling.text, "外部服务处理范围测试；不触发网络请求。")
@@ -152,12 +172,15 @@ TestCase {
         tryCompare(shotDialog, "opened", true)
         const description = findChild(shotDialog, "shotDesignDescription")
         description.forceActiveFocus(Qt.TabFocusReason)
+        tryCompare(description, "activeFocus", true)
         wait(100)
         let rows = readNames([
-            { name: "画面描述", role: "ControlType.Edit" },
+            { name: "画面描述", role: "ControlType.Edit", waitForFocus: true },
             { name: "预计时长，单位秒", role: "ControlType.Edit" }
         ])
-        verify(rows[0].focused)
+        verify(rows[0].focused,
+               "Windows UI Automation did not report focus for shot description: "
+                   + JSON.stringify(rows[0]))
         compare(rows[0].readOnly, false)
         compare(rows[1].readOnly, false)
         shotDialog.close()
@@ -165,27 +188,36 @@ TestCase {
         const assetsDialog = findChild(appWindow, "visualAssetsDialog")
         assetsDialog.showReference(referenceId)
         tryCompare(assetsDialog, "opened", true)
+        appWindow.requestActivate()
+        tryCompare(appWindow, "active", true)
         assetsDialog.acceptImage(visualImageFixture)
         verify(assetsDialog.selectedId.length > 0)
         const rightsNote = findChild(assetsDialog, "visualAssetRightsNote")
+        appWindow.requestActivate()
+        tryCompare(appWindow, "active", true)
         rightsNote.forceActiveFocus(Qt.TabFocusReason)
+        tryCompare(rightsNote, "activeFocus", true)
         wait(100)
         rows = readNames([
             { name: "图片来源或作者", role: "ControlType.Edit" },
             { name: "图片授权状态", role: "ControlType.ComboBox" },
-            { name: "授权依据与使用范围", role: "ControlType.Edit" },
+            { name: "授权依据与使用范围", role: "ControlType.Edit", waitForFocus: true },
             { name: "图片选择状态", role: "ControlType.ComboBox" }
         ])
         compare(rows[0].readOnly, false)
         compare(rows[1].role, "ControlType.ComboBox")
-        verify(rows[2].focused)
+        verify(rows[2].focused,
+               "Windows UI Automation did not report focus for image rights note: "
+                   + JSON.stringify(rows[2]))
         compare(rows[2].readOnly, false)
         compare(rows[3].role, "ControlType.ComboBox")
         keyClick(Qt.Key_Tab)
         const status = findChild(assetsDialog, "visualAssetStatus")
         tryCompare(status, "activeFocus", true)
         wait(100)
-        rows = readNames([{ name: "图片选择状态", role: "ControlType.ComboBox" }])
+        rows = readNames([{
+            name: "图片选择状态", role: "ControlType.ComboBox", waitForFocus: true
+        }])
         verify(rows[0].focused)
 
         const generator = findChild(assetsDialog, "imageGenerationDialog")
@@ -208,10 +240,11 @@ TestCase {
         const prompt = findChild(generator, "imageGenerationPrompt")
         prompt.text = "画面显示雨夜车站的暖色灯光。"
         prompt.forceActiveFocus(Qt.TabFocusReason)
+        tryCompare(prompt, "activeFocus", true)
         wait(100)
         rows = readNames([
             { name: "图片生成服务", role: "ControlType.ComboBox" },
-            { name: "图片生成要求", role: "ControlType.Edit" },
+            { name: "图片生成要求", role: "ControlType.Edit", waitForFocus: true },
             { name: "发送视觉参考说明与用途", role: "ControlType.CheckBox" },
             { name: "发送关联场次信息", role: "ControlType.CheckBox" },
             { name: "发送关联镜头设计", role: "ControlType.CheckBox" },
@@ -221,7 +254,9 @@ TestCase {
             { name: "图片画幅", role: "ControlType.ComboBox" },
             { name: "候选图片数量", role: "ControlType.ComboBox" }
         ])
-        verify(rows[1].focused)
+        verify(rows[1].focused,
+               "Windows UI Automation did not report focus for image generation prompt: "
+                   + JSON.stringify(rows[1]))
         compare(rows[1].readOnly, false)
         compare(rows[2].checkable, true)
         compare(rows[2].checked, true)
@@ -245,6 +280,7 @@ TestCase {
         compare(imageInput.objectName,
                 "imageGenerationReferenceAsset_" + assetsDialog.selectedId)
         imageInput.forceActiveFocus(Qt.TabFocusReason)
+        tryCompare(imageInput, "activeFocus", true)
         keyClick(Qt.Key_Space)
         tryVerify(function() { return imageInput.checked })
         rows = readNames([
@@ -254,6 +290,10 @@ TestCase {
         ])
         compare(rows[0].checked, true)
         compare(rows[1].enabled, false)
+        appWindow.requestActivate()
+        tryCompare(appWindow, "active", true)
+        imageInput.forceActiveFocus(Qt.TabFocusReason)
+        tryCompare(imageInput, "activeFocus", true)
         keyClick(Qt.Key_Space)
         tryVerify(function() { return !imageInput.checked })
         rows = readNames([
@@ -265,6 +305,7 @@ TestCase {
         compare(projectController.aiGenerationTasks.length, 0)
 
         imageInput.forceActiveFocus(Qt.TabFocusReason)
+        tryCompare(imageInput, "activeFocus", true)
         keyClick(Qt.Key_Space)
         tryVerify(function() { return imageInput.checked })
         const preview = findChild(generator, "previewImageGenerationRequest")
@@ -297,5 +338,177 @@ TestCase {
         compare(aiImageGenerationController.busy, false)
         generator.close()
         assetsDialog.close()
+    }
+
+    function test_videoCandidatePartialReferenceControlsThroughWindowsProvider() {
+        verify(projectController.createProject("视频候选辅助技术验收", ""))
+        verify(projectController.createScene())
+        const sceneId = projectController.scenes[0].id
+        verify(projectController.createShot(sceneId))
+        const shot = projectController.shots[0]
+        const reviewDialog = findChild(appWindow, "videoCandidateReviewDialog")
+        reviewDialog.showShot(shot)
+        tryCompare(reviewDialog, "opened", true)
+        reviewDialog.candidates = [{
+            id: "accessibility-candidate", taskId: "accessibility-task",
+            format: "mp4", durationMilliseconds: 5000, audioStatus: "unknown",
+            reviewStatus: "pending_review", generatedAt: "2026-12-04T00:00:00Z",
+            targetTitle: shot.title, serviceName: "本机界面样例", model: "未调用",
+            requestText: "只用于控件名称检查", contextSourceSummary: "",
+            referenceSummary: "", networkScope: "local",
+            authorizationState: "not_required", rightsStatus: "unknown", metadata: {}
+        }]
+        const candidateList = findChild(reviewDialog, "videoCandidateList")
+        tryVerify(function() { return candidateList.itemAtIndex(0) !== null })
+        const partialButton = findVisualChild(candidateList.itemAtIndex(0),
+            "partialReferenceVideoCandidate_accessibility-candidate")
+        verify(partialButton)
+        partialButton.clicked()
+        const partialDialog = findChild(reviewDialog, "partialVideoReferenceDialog")
+        tryCompare(partialDialog, "opened", true)
+        const aspects = findChild(partialDialog, "partialReferenceAspectRepeater")
+        tryVerify(function() { return aspects.itemAt(0) !== null })
+        const character = findVisualChild(aspects.itemAt(0), "partialReferenceAspect_character")
+        verify(character)
+        character.forceActiveFocus(Qt.TabFocusReason)
+        tryCompare(character, "activeFocus", true)
+        wait(100)
+        const rows = readNames([
+            { name: "局部参考要素：角色", role: "ControlType.CheckBox", waitForFocus: true },
+            { name: "局部参考补充说明", role: "ControlType.Edit" },
+            { name: "保存为局部参考", role: "ControlType.Button",
+              enabled: false, focusable: false }
+        ])
+        compare(rows[0].checkable, true)
+        verify(rows[0].focused)
+        compare(rows[1].role, "ControlType.Edit")
+        compare(rows[1].readOnly, false)
+        compare(rows[2].enabled, false)
+        partialDialog.close()
+        reviewDialog.close()
+        compare(projectController.aiGenerationTasks.length, 0)
+    }
+
+    function test_videoGenerationControlsThroughWindowsProvider() {
+        verify(projectController.createProject("视频生成控件辅助技术验收", ""))
+        verify(projectController.createScene())
+        const sceneId = projectController.scenes[0].id
+        verify(projectController.createShot(sceneId))
+        const shot = projectController.shots[0]
+        const generationDialog = findChild(appWindow, "videoGenerationDialog")
+        generationDialog.showShot(shot)
+        tryCompare(generationDialog, "opened", true)
+        appWindow.requestActivate()
+        tryCompare(appWindow, "active", true)
+
+        const cameraAngle = findChild(generationDialog, "videoCameraAngle")
+        verify(cameraAngle)
+        cameraAngle.forceActiveFocus(Qt.TabFocusReason)
+        tryCompare(cameraAngle, "activeFocus", true)
+        const continuityIntent = findChild(generationDialog, "videoContinuityIntent")
+        verify(continuityIntent)
+        continuityIntent.currentIndex = 1
+        verify(findChild(generationDialog, "videoContinuityChangeNote").visible)
+        wait(100)
+        const rows = readNames([
+            { name: "视频生成要求", role: "ControlType.Edit" },
+            { name: "主体", role: "ControlType.Edit" },
+            { name: "动作", role: "ControlType.Edit" },
+            { name: "表情姿态", role: "ControlType.Edit" },
+            { name: "场景环境", role: "ControlType.Edit" },
+            { name: "景别构图", role: "ControlType.Edit" },
+            { name: "机位", role: "ControlType.Edit" },
+            { name: "镜头运动", role: "ControlType.Edit" },
+            { name: "情绪", role: "ControlType.Edit" },
+            { name: "节奏", role: "ControlType.Edit" },
+            { name: "视觉风格", role: "ControlType.Edit" },
+            { name: "保留元素", role: "ControlType.Edit" },
+            { name: "避免元素", role: "ControlType.Edit" },
+            { name: "运动元素", role: "ControlType.Edit" },
+            { name: "静止元素", role: "ControlType.Edit" },
+            { name: "连续性意图", role: "ControlType.ComboBox" },
+            { name: "有意变化说明", role: "ControlType.Edit" }
+        ])
+        compare(rows[6].readOnly, false)
+        verify(rows[6].focusable)
+        compare(findChild(generationDialog, "prepareVideoGeneration").enabled, false)
+        generationDialog.close()
+        compare(projectController.aiGenerationTasks.length, 0)
+    }
+
+    function test_videoContextSelectionThroughWindowsProvider() {
+        verify(projectController.createProject("视频上下文选择辅助技术验收", ""))
+        verify(projectController.createScene())
+        verify(projectController.createShot(projectController.scenes[0].id))
+        verify(projectController.createBibleItem("character", "林岚", "穿深色外套"))
+        const bibleId = projectController.bibleItems[0].id
+        verify(projectController.setShotBibleReference(projectController.shots[0].id, bibleId, true))
+        const generationDialog = findChild(appWindow, "videoGenerationDialog")
+        generationDialog.showShot(projectController.shots[0])
+        tryCompare(generationDialog, "opened", true)
+        findChild(generationDialog, "videoIncludeBible").checked = true
+        const repeater = findChild(generationDialog, "videoContextSourceRepeater")
+        const sourceIndex = generationDialog.contextSourceOptions().findIndex(
+            source => source.id === bibleId)
+        verify(sourceIndex >= 0)
+        tryVerify(function() { return repeater.itemAt(sourceIndex) !== null })
+        const choice = repeater.itemAt(sourceIndex)
+        choice.forceActiveFocus(Qt.TabFocusReason)
+        tryCompare(choice, "activeFocus", true)
+        const rows = readNames([{ name: choice.text, role: "ControlType.CheckBox" }])
+        compare(rows[0].checkable, true)
+        keyClick(Qt.Key_Space)
+        compare(choice.checked, false)
+        compare(generationDialog.inputValues().contextOptions.excludedSourceIds, [bibleId])
+        generationDialog.close()
+        compare(projectController.aiGenerationTasks.length, 0)
+    }
+
+    function test_videoCandidateContinuityReviewThroughWindowsProvider() {
+        verify(projectController.createProject("视频连续性复核辅助技术验收", ""))
+        verify(projectController.createScene())
+        const sceneId = projectController.scenes[0].id
+        verify(projectController.createShot(sceneId))
+        const shot = projectController.shots[0]
+        const reviewDialog = findChild(appWindow, "videoCandidateReviewDialog")
+        reviewDialog.showShot(shot)
+        tryCompare(reviewDialog, "opened", true)
+        reviewDialog.candidates = [{
+            id: "continuity-accessibility-candidate", taskId: "continuity-accessibility-task",
+            format: "mp4", durationMilliseconds: 5000, audioStatus: "unknown",
+            reviewStatus: "pending_review", generatedAt: "2026-12-04T00:00:00Z",
+            targetTitle: shot.title, serviceName: "本机界面样例", model: "未调用",
+            requestText: "只用于控件名称检查", contextSourceSummary: "", referenceSummary: "",
+            networkScope: "local", authorizationState: "not_required", rightsStatus: "unknown",
+            metadata: {}
+        }]
+        const list = findChild(reviewDialog, "videoCandidateList")
+        tryVerify(function() { return list.itemAtIndex(0) !== null })
+        const markIntentional = findVisualChild(list.itemAtIndex(0),
+            "intentionalContinuityVideoCandidate_continuity-accessibility-candidate")
+        verify(markIntentional)
+        markIntentional.clicked()
+        const continuityDialog = findChild(reviewDialog,
+            "videoCandidateContinuityReviewDialog")
+        tryCompare(continuityDialog, "opened", true)
+        const reason = findChild(continuityDialog, "videoCandidateContinuityReason")
+        const save = findChild(continuityDialog, "saveVideoCandidateContinuityReview")
+        verify(reason)
+        verify(save)
+        compare(save.enabled, false)
+        reason.forceActiveFocus(Qt.TabFocusReason)
+        tryCompare(reason, "activeFocus", true)
+        keyClick(Qt.Key_X)
+        wait(100)
+        const rows = readNames([
+            { name: "有意变化原因", role: "ControlType.Edit", waitForFocus: true },
+            { name: "保存有意变化", role: "ControlType.Button", enabled: true }
+        ])
+        compare(rows[0].value, "x")
+        verify(rows[0].focused)
+        compare(save.enabled, true)
+        continuityDialog.close()
+        reviewDialog.close()
+        compare(projectController.aiGenerationTasks.length, 0)
     }
 }

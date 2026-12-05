@@ -51,7 +51,8 @@ bool isShotMediaUsage(const QString& mediaType, const QString& usage)
 {
     if (mediaType == QStringLiteral("video")) {
         return usage == QStringLiteral("picture")
-               || usage == QStringLiteral("video_reference");
+               || usage == QStringLiteral("video_reference")
+               || usage == QStringLiteral("video_candidate");
     }
     if (mediaType == QStringLiteral("audio")) {
         return usage == QStringLiteral("dialogue")
@@ -87,7 +88,8 @@ bool validateMediaAsset(const MediaAssetDraft& asset, QString* error)
                       || (value >= QLatin1Char('a') && value <= QLatin1Char('f'));
            })
         || asset.fileSize <= 0 || asset.fileSize > maximumAssetSize
-        || asset.sourceType != QStringLiteral("imported")
+        || (asset.sourceType != QStringLiteral("imported")
+            && asset.sourceType != QStringLiteral("generated"))
         || !validRights || asset.createdAt.isEmpty()) {
         assignError(error, QStringLiteral("镜头媒体素材记录无效。"));
         return false;
