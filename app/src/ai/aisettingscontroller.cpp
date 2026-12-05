@@ -34,7 +34,9 @@ QVariantList AiSettingsController::profiles() const
         profileMap.insert(QStringLiteral("isDefault"),
                           profile.capability == QStringLiteral("text")
                               ? profile.id == m_defaultTextServiceId
-                              : profile.id == m_defaultImageServiceId);
+                              : profile.capability == QStringLiteral("image")
+                                  ? profile.id == m_defaultImageServiceId
+                                  : profile.id == m_defaultVideoServiceId);
         profileMap.insert(QStringLiteral("requiresAuthorization"),
                           !profile.usesLoopbackEndpoint());
         profileMap.insert(QStringLiteral("authorized"), isServiceAuthorized(profile.id));
@@ -53,6 +55,11 @@ QString AiSettingsController::defaultImageServiceId() const
     return m_defaultImageServiceId;
 }
 
+QString AiSettingsController::defaultVideoServiceId() const
+{
+    return m_defaultVideoServiceId;
+}
+
 QString AiSettingsController::lastProfileId() const
 {
     return m_lastProfileId;
@@ -68,6 +75,7 @@ QString AiSettingsController::upsertProfile(const QVariantMap& values)
     const QVariantList previousProfiles = m_profiles;
     const QString previousTextDefault = m_defaultTextServiceId;
     const QString previousImageDefault = m_defaultImageServiceId;
+    const QString previousVideoDefault = m_defaultVideoServiceId;
     const QString previousLastProfileId = m_lastProfileId;
     AiServiceProfile profile = AiServiceProfile::fromVariantMap(values);
     if (profile.id.isEmpty()) {
@@ -91,6 +99,9 @@ QString AiSettingsController::upsertProfile(const QVariantMap& values)
             if (m_defaultImageServiceId == profile.id) {
                 m_defaultImageServiceId.clear();
             }
+            if (m_defaultVideoServiceId == profile.id) {
+                m_defaultVideoServiceId.clear();
+            }
         }
         m_profiles[existingIndex] = profileValues(profile);
     } else {
@@ -103,6 +114,7 @@ QString AiSettingsController::upsertProfile(const QVariantMap& values)
         m_profiles = previousProfiles;
         m_defaultTextServiceId = previousTextDefault;
         m_defaultImageServiceId = previousImageDefault;
+        m_defaultVideoServiceId = previousVideoDefault;
         m_lastProfileId = previousLastProfileId;
         setError(persistenceError);
         emit profilesChanged();
@@ -124,6 +136,7 @@ bool AiSettingsController::removeProfile(const QString& profileId)
     const QVariantList previousProfiles = m_profiles;
     const QString previousTextDefault = m_defaultTextServiceId;
     const QString previousImageDefault = m_defaultImageServiceId;
+    const QString previousVideoDefault = m_defaultVideoServiceId;
     const QString previousLastProfileId = m_lastProfileId;
     const bool hadCredential = m_credentialStore
                                && m_credentialStore->contains(profileId);
@@ -146,6 +159,9 @@ bool AiSettingsController::removeProfile(const QString& profileId)
     if (m_defaultImageServiceId == profileId) {
         m_defaultImageServiceId.clear();
     }
+    if (m_defaultVideoServiceId == profileId) {
+        m_defaultVideoServiceId.clear();
+    }
     if (m_lastProfileId == profileId) {
         m_lastProfileId.clear();
     }
@@ -154,6 +170,7 @@ bool AiSettingsController::removeProfile(const QString& profileId)
         m_profiles = previousProfiles;
         m_defaultTextServiceId = previousTextDefault;
         m_defaultImageServiceId = previousImageDefault;
+        m_defaultVideoServiceId = previousVideoDefault;
         m_lastProfileId = previousLastProfileId;
         if (hadCredential
             && !m_credentialStore->store(profileId, previousSecret, &credentialError)) {
@@ -173,8 +190,10 @@ bool AiSettingsController::setDefaultService(const QString& capability,
 {
     const QString previousTextDefault = m_defaultTextServiceId;
     const QString previousImageDefault = m_defaultImageServiceId;
-    if (capability != QStringLiteral("text") && capability != QStringLiteral("image")) {
-        setError(QStringLiteral("默认服务能力必须是文本或图片。"));
+    const QString previousVideoDefault = m_defaultVideoServiceId;
+    if (capability != QStringLiteral("text") && capability != QStringLiteral("image")
+        && capability != QStringLiteral("video")) {
+        setError(QStringLiteral("默认服务能力必须是文本、图片或视频。"));
         return false;
     }
     if (!profileId.isEmpty()) {
@@ -190,12 +209,17 @@ bool AiSettingsController::setDefaultService(const QString& capability,
     if (capability == QStringLiteral("text")) {
         m_defaultTextServiceId = profileId;
     } else {
-        m_defaultImageServiceId = profileId;
+        if (capability == QStringLiteral("image")) {
+            m_defaultImageServiceId = profileId;
+        } else {
+            m_defaultVideoServiceId = profileId;
+        }
     }
     QString persistenceError;
     if (!saveProfiles(&persistenceError)) {
         m_defaultTextServiceId = previousTextDefault;
         m_defaultImageServiceId = previousImageDefault;
+        m_defaultVideoServiceId = previousVideoDefault;
         setError(persistenceError);
         emit profilesChanged();
         return false;
@@ -328,6 +352,7 @@ void AiSettingsController::loadProfiles()
     QSettings settings;
     m_defaultTextServiceId = settings.value(QStringLiteral("ai/default/text")).toString();
     m_defaultImageServiceId = settings.value(QStringLiteral("ai/default/image")).toString();
+    m_defaultVideoServiceId = settings.value(QStringLiteral("ai/default/video")).toString();
 
     const int count = settings.beginReadArray(QStringLiteral("ai/services"));
     for (int index = 0; index < count; ++index) {
@@ -366,6 +391,7 @@ bool AiSettingsController::saveProfiles(QString* errorMessage) const
     settings.endArray();
     settings.setValue(QStringLiteral("ai/default/text"), m_defaultTextServiceId);
     settings.setValue(QStringLiteral("ai/default/image"), m_defaultImageServiceId);
+    settings.setValue(QStringLiteral("ai/default/video"), m_defaultVideoServiceId);
     settings.sync();
     if (settings.status() != QSettings::NoError) {
         if (errorMessage) {

@@ -44,10 +44,20 @@ Dialog {
         return ({})
     }
 
+    function capabilityLabel(capability) {
+        if (capability === "image") return qsTr("图片")
+        if (capability === "video") return qsTr("视频")
+        return qsTr("文本")
+    }
+
+    function capabilityIndex(capability) {
+        return ["text", "image", "video"].indexOf(capability)
+    }
+
     function loadProfile(profile) {
         selectedProfileId = profile.id
         serviceNameField.text = profile.name
-        capabilityBox.currentIndex = profile.capability === "image" ? 1 : 0
+        capabilityBox.currentIndex = capabilityIndex(profile.capability)
         endpointField.text = profile.endpoint
         modelField.text = profile.model
         handlingNoteField.text = profile.dataHandlingNote
@@ -120,11 +130,11 @@ Dialog {
                     highlighted: modelData.id === dialog.selectedProfileId
                     Accessible.name: qsTr("服务：%1；%2；%3%4")
                         .arg(modelData.name)
-                        .arg(modelData.capability === "image" ? qsTr("图片") : qsTr("文本"))
+                        .arg(dialog.capabilityLabel(modelData.capability))
                         .arg(modelData.networkScope === "local" ? qsTr("本机") : qsTr("外部"))
                         .arg(modelData.isDefault ? qsTr("；当前默认服务") : "")
                     text: modelData.name + " · "
-                          + (modelData.capability === "image" ? qsTr("图片") : qsTr("文本"))
+                          + dialog.capabilityLabel(modelData.capability)
                           + (modelData.networkScope === "local" ? qsTr(" · 本地") : qsTr(" · 外部"))
                           + (modelData.isDefault ? qsTr(" · 默认") : "")
                     onClicked: dialog.loadProfile(modelData)
@@ -188,7 +198,7 @@ Dialog {
                     objectName: "aiServiceCapabilityBox"
                     Accessible.name: qsTr("服务能力")
                     Layout.fillWidth: true
-                    model: [qsTr("文本生成"), qsTr("图片生成")]
+                    model: [qsTr("文本生成"), qsTr("图片生成"), qsTr("视频生成")]
                 }
 
                 Label {
@@ -196,9 +206,11 @@ Dialog {
                     color: "#A5A8AE"
                 }
                 TextField {
-                    Accessible.name: qsTr("兼容协议，只读")
+                    Accessible.name: qsTr("服务协议状态，只读")
                     Layout.fillWidth: true
-                    text: qsTr("OpenAI 兼容接口")
+                    text: capabilityBox.currentIndex === 2
+                              ? qsTr("视频接口（尚未选定或核验）")
+                              : qsTr("OpenAI 兼容接口")
                     readOnly: true
                 }
 
@@ -330,8 +342,9 @@ Dialog {
                             const profileId = dialog.settingsController.upsertProfile({
                                 id: dialog.selectedProfileId,
                                 name: serviceNameField.text,
-                                capability: capabilityBox.currentIndex === 1 ? "image" : "text",
-                                protocol: "openai_compatible",
+                                capability: ["text", "image", "video"][capabilityBox.currentIndex],
+                                protocol: capabilityBox.currentIndex === 2
+                                             ? "video_unverified" : "openai_compatible",
                                 endpoint: endpointField.text,
                                 model: modelField.text,
                                 dataHandlingNote: handlingNoteField.text
@@ -353,7 +366,7 @@ Dialog {
                         text: qsTr("设为此能力的默认服务")
                         enabled: dialog.selectedProfileId.length > 0
                         onClicked: dialog.settingsController.setDefaultService(
-                                       capabilityBox.currentIndex === 1 ? "image" : "text",
+                                       ["text", "image", "video"][capabilityBox.currentIndex],
                                        dialog.selectedProfileId)
                     }
 

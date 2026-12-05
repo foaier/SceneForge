@@ -23,11 +23,17 @@ bool AiServiceProfile::isValid(QString* errorMessage) const
         return fail(QStringLiteral("服务配置身份无效。"));
     }
     if (capability != QStringLiteral("text")
-        && capability != QStringLiteral("image")) {
-        return fail(QStringLiteral("服务能力必须是文本或图片。"));
+        && capability != QStringLiteral("image")
+        && capability != QStringLiteral("video")) {
+        return fail(QStringLiteral("服务能力必须是文本、图片或视频。"));
     }
-    if (protocol != QStringLiteral("openai_compatible")) {
-        return fail(QStringLiteral("当前仅支持 OpenAI 兼容协议配置。"));
+    const QString expectedProtocol = capability == QStringLiteral("video")
+                                         ? QStringLiteral("video_unverified")
+                                         : QStringLiteral("openai_compatible");
+    if (protocol != expectedProtocol) {
+        return fail(capability == QStringLiteral("video")
+                        ? QStringLiteral("视频服务协议尚未选定或核验。")
+                        : QStringLiteral("当前文本/图片服务仅支持 OpenAI 兼容协议配置。"));
     }
     if (model.trimmed().isEmpty()) {
         return fail(QStringLiteral("请填写模型标识。"));

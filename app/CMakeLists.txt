@@ -111,6 +111,10 @@ add_library(sceneforge_core STATIC
     src/ai/aitextserviceadapter.h
     src/ai/aisettingscontroller.cpp
     src/ai/aisettingscontroller.h
+    src/ai/aivideogenerationcontract.cpp
+    src/ai/aivideogenerationcontract.h
+    src/ai/aivideotaskrecordcodec.cpp
+    src/ai/aivideotaskrecordcodec.h
     src/ai/aicredentialstore.h
     src/project/biblecatalog.cpp
     src/project/biblecatalog.h
@@ -409,6 +413,10 @@ if(BUILD_TESTING)
     add_test(NAME AiImageGenerationTests COMMAND AiImageGenerationTests)
     set_tests_properties(AiImageGenerationTests PROPERTIES TIMEOUT 45
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+
+    qt_add_executable(AiVideoContractTests tests/aivideocontracttests.cpp)
+    target_link_libraries(AiVideoContractTests PRIVATE sceneforge_core Qt6::Core)
+    add_test(NAME AiVideoContractTests COMMAND AiVideoContractTests)
 
     qt_add_executable(AiBatchScriptCandidateTests
         tests/aibatchscriptcandidate_tests.cpp

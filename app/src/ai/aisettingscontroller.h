@@ -12,6 +12,7 @@ class AiSettingsController final : public QObject {
     Q_PROPERTY(QVariantList profiles READ profiles NOTIFY profilesChanged)
     Q_PROPERTY(QString defaultTextServiceId READ defaultTextServiceId NOTIFY profilesChanged)
     Q_PROPERTY(QString defaultImageServiceId READ defaultImageServiceId NOTIFY profilesChanged)
+    Q_PROPERTY(QString defaultVideoServiceId READ defaultVideoServiceId NOTIFY profilesChanged)
     Q_PROPERTY(QString lastProfileId READ lastProfileId NOTIFY profilesChanged)
     Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY errorMessageChanged)
 
@@ -22,6 +23,7 @@ public:
     QVariantList profiles() const;
     QString defaultTextServiceId() const;
     QString defaultImageServiceId() const;
+    QString defaultVideoServiceId() const;
     QString lastProfileId() const;
     QString errorMessage() const;
 
@@ -50,6 +52,7 @@ private:
     QVariantList m_profiles;
     QString m_defaultTextServiceId;
     QString m_defaultImageServiceId;
+    QString m_defaultVideoServiceId;
     QString m_lastProfileId;
     QString m_errorMessage;
 };

@@ -73,7 +73,8 @@ QVariantMap serviceValues(const QString& name,
     return {
         {QStringLiteral("name"), name},
         {QStringLiteral("capability"), capability},
-        {QStringLiteral("protocol"), QStringLiteral("openai_compatible")},
+        {QStringLiteral("protocol"), capability == QStringLiteral("video")
+             ? QStringLiteral("video_unverified") : QStringLiteral("openai_compatible")},
         {QStringLiteral("endpoint"), endpoint},
         {QStringLiteral("model"), model},
         {QStringLiteral("dataHandlingNote"), QStringLiteral("测试服务的数据处理说明。")}
@@ -104,6 +105,15 @@ void verifyProfileValidation()
     require(!profile.isValid(&error)
                 && error.contains(QStringLiteral("查询参数")),
             QStringLiteral("服务地址中的查询参数没有被拒绝。"));
+
+    profile = sceneforge::ai::AiServiceProfile::fromVariantMap(serviceValues(
+        QStringLiteral("视频服务"), QStringLiteral("video"),
+        QStringLiteral("https://video.example/v1"), QStringLiteral("video-model")));
+    require(profile.isValid(&error),
+            QStringLiteral("视频服务配置没有通过基础校验：") + error);
+    profile.protocol = QStringLiteral("openai_compatible");
+    require(!profile.isValid(&error),
+            QStringLiteral("尚未核验的视频服务被误标为 OpenAI 兼容协议。"));
 }
 
 void verifySettingsAndCredentialSeparation()
@@ -119,6 +129,7 @@ void verifySettingsAndCredentialSeparation()
     MemoryCredentialStore credentials;
     QString textServiceId;
     QString imageServiceId;
+    QString videoServiceId;
     {
         sceneforge::ai::AiSettingsController controller(&credentials);
         textServiceId = controller.upsertProfile(serviceValues(
@@ -127,14 +138,22 @@ void verifySettingsAndCredentialSeparation()
         imageServiceId = controller.upsertProfile(serviceValues(
             QStringLiteral("云端图片"), QStringLiteral("image"),
             QStringLiteral("https://images.example/v1"), QStringLiteral("image-model")));
-        require(!textServiceId.isEmpty() && !imageServiceId.isEmpty(),
+        videoServiceId = controller.upsertProfile(serviceValues(
+            QStringLiteral("云端视频"), QStringLiteral("video"),
+            QStringLiteral("https://videos.example/v1"), QStringLiteral("video-model")));
+        require(!textServiceId.isEmpty() && !imageServiceId.isEmpty()
+                    && !videoServiceId.isEmpty(),
                 controller.errorMessage());
         require(controller.setDefaultService(QStringLiteral("text"), textServiceId),
                 controller.errorMessage());
         require(controller.setDefaultService(QStringLiteral("image"), imageServiceId),
                 controller.errorMessage());
+        require(controller.setDefaultService(QStringLiteral("video"), videoServiceId),
+                controller.errorMessage());
         require(!controller.setDefaultService(QStringLiteral("text"), imageServiceId),
                 QStringLiteral("错误能力的服务被设为默认。"));
+        require(!controller.setDefaultService(QStringLiteral("image"), videoServiceId),
+                QStringLiteral("视频服务被错误设为图片默认服务。"));
 
         const QString secret = QStringLiteral("test-secret-never-in-settings");
         require(controller.saveCredential(imageServiceId, secret), controller.errorMessage());
@@ -159,13 +178,16 @@ void verifySettingsAndCredentialSeparation()
 
     {
         sceneforge::ai::AiSettingsController reloaded(&credentials);
-        require(reloaded.profiles().size() == 2,
+        require(reloaded.profiles().size() == 3,
                 QStringLiteral("服务配置重启后没有恢复。"));
         require(reloaded.defaultTextServiceId() == textServiceId
-                    && reloaded.defaultImageServiceId() == imageServiceId,
+                    && reloaded.defaultImageServiceId() == imageServiceId
+                    && reloaded.defaultVideoServiceId() == videoServiceId,
                 QStringLiteral("按能力设置的默认服务没有持久化。"));
         require(reloaded.profiles().at(0).toMap().value(QStringLiteral("isDefault")).toBool()
                     && reloaded.profiles().at(1).toMap()
+                           .value(QStringLiteral("isDefault")).toBool()
+                    && reloaded.profiles().at(2).toMap()
                            .value(QStringLiteral("isDefault")).toBool(),
                 QStringLiteral("服务列表没有标记默认路由。"));
         require(reloaded.profiles().at(0).toMap()
@@ -203,13 +225,17 @@ void verifySettingsAndCredentialSeparation()
         credentials.failRemoval = true;
         require(!reloaded.removeProfile(imageServiceId)
                     && reloaded.defaultImageServiceId() == imageServiceId
-                    && reloaded.profiles().size() == 2,
+                    && reloaded.profiles().size() == 3,
                 QStringLiteral("删除凭据失败后，服务配置未能保留。"));
         credentials.failRemoval = false;
         require(reloaded.removeProfile(imageServiceId), reloaded.errorMessage());
         require(!credentials.contains(imageServiceId)
                     && reloaded.defaultImageServiceId().isEmpty(),
                 QStringLiteral("删除服务后凭据或默认路由仍被保留。"));
+        require(reloaded.defaultVideoServiceId() == videoServiceId
+                    && reloaded.removeProfile(videoServiceId)
+                    && reloaded.defaultVideoServiceId().isEmpty(),
+                QStringLiteral("删除视频服务后默认视频路由仍被保留。"));
     }
 }
 
