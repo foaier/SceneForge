@@ -4,7 +4,7 @@ doc_id: TASK-R003
 rfc_id: RFC-003
 version: 0.1-draft
 date_created: 2026-12-02
-last_updated: 2026-12-03
+last_updated: 2026-12-04
 status: implementation-complete-pending-external-acceptance
 ---
 
@@ -49,8 +49,8 @@ status: implementation-complete-pending-external-acceptance
 | REQ-VIS-007 | 候选以新资产追加，不覆盖采用图；失败/取消不保存候选，目标变更或迟到响应拒绝落盘，拒绝不删原图；完整回归通过 | 006、009 |
 | REQ-VIS-008 | 已有按稳定关联定位上游剧本、设定、镜头和视觉基调/偏离变化的参考复核提示；图片生成任务保留实际来源清单，具体服务语义仍受来源数据限制 | 007、008、009 |
 | REQ-CONT-001 | 已新增八类规则型可能冲突提示（角色、地点、道具、服装、时间、环境、关系、风格），显示双方镜头、词语线索与证据；仅匹配受限词表 | 008、009 |
-| REQ-CONT-002 | 已对结构化场次角色/地点/道具名称与创作圣经进行类别匹配，并提示未登记、未关联；镜头动作无可核对剧本来源或出现明确反向动作词时提示。自由文本别名和复杂事件语义不作自动判定 | 008、009 |
-| REQ-CONT-003 | 已有动作、主体、场次及必要声音的规则检查；StoryboardAnalysisTests | 001、008 |
+| REQ-CONT-002 | 已对结构化场次角色/地点/道具名称进行类别匹配；镜头提及已登记但未关联的角色/地点/道具时提示，镜头主体中的未登记名称单独提示；镜头动作缺来源时提示待确认，受限动作词表提示镜头动作中未在关联剧本动作出现的动作类别，明确反向动作另行提示。自由文本中的未知实体、别名、词表外动作和复杂事件语义仍须人工判断 | 008、009 |
+| REQ-CONT-003 | 已有动作、主体、场次及必要声音的规则检查；对白/旁白按素材用途匹配有效音频，缺失本地文件不会消除声音提示；StoryboardAnalysisTests、QualityReviewTests | 001、008、009 |
 | REQ-CONT-004 | 已有时长比较和未知项；StoryboardAnalysisTests | 001、009 |
 | REQ-CONT-005 | 已有定位、依据、忽略及有意变化理由；QualityReviewTests | 001、008 |
 | REQ-CONT-006 | 连续性检查只生成报告；不会改动正文、镜头或设定；ContinuityAnalyzerTests 覆盖只读结果及人工复核 | 008、009 |
@@ -69,7 +69,7 @@ status: implementation-complete-pending-external-acceptance
 - [x] **TASK-R003-005 AI 分镜草案与重写**（依赖 003、004）：按集/场/单镜头生成，展示/排除上下文、补充资料，逐镜头审核采用，保留剧本来源和创作状态；取消、失败和过期目标不覆盖正式内容。当前切片及专项验收完成，最终需求回归留给 009。
 - [x] **TASK-R003-006 图片生成闭环**（依赖 004、005）：按配置选择图片服务，支持文字、可选场次/镜头/剧本/圣经输入和最多 4 张既有 PNG/JPEG 图片输入；发送前确认实际内容/来源/服务/模型/数据处理说明/画幅/候选数。OpenAI 兼容 generations/edits 请求仅接受内嵌 b64 JSON，不自动抓取远端 URL。候选图安全落入既有视觉资产存储并关联任务、提示词、模型、时间、权利状态和用量；提供失败重试、取消、候选预览、手工采用及旧图归档。并排比较、跨镜头替换和复用由 007 补齐；服务商条款和输出权利保留为用户需核验的信息。
 - [x] **TASK-R003-007 视觉基调与参考使用**（依赖 004；生成部分依赖 006）：补齐九类用途、作品视觉基调和镜头有意偏离理由、并排比较、跨镜头复用及镜头专用拆分；保留旧图和选择状态，按关联变化提示参考复核。当前切片专项验收通过，跨模块回归留给 009。
-- [x] **TASK-R003-008 连续性分析**（依赖 005、007）：八类规则型可能冲突提示、结构化未登记/未关联名称、镜头动作来源缺项及明确反向动作提示；附双方证据，接入四范围复查与忽略/有意变化。规则不能识别的语义和图片内容在报告中明确说明；完整需求追踪回归留给 009。
+- [x] **TASK-R003-008 连续性分析**（依赖 005、007）：八类规则型可能冲突提示、场次结构字段未登记/未关联名称、镜头主体未知名称及画面中已登记但未关联的名称、镜头动作来源缺项、受限动作词对照提示和明确反向动作提示；附双方证据，接入四范围复查与忽略/有意变化。规则不能识别的自由文本实体语义和图片内容在报告中明确说明；完整需求追踪回归留给 009。
 - [x] **TASK-R003-009 首阶段集成与交付验收**（依赖 002–008）：逐条复核首阶段需求与 AC、跨集关系、生成失败保护、离线编辑、备份/迁移/恢复、导出范围及键盘/缩放/辅助技术自动化覆盖，并运行全量回归。真实商业服务/权利核验和人工辅助技术设备验收单独列出；本地文件关联与后续媒体生成/处理能力分别按其实际范围验收。
 
 实施时可以在 006 的外部服务验证等待期间推进不依赖其结果的 007；不得跨过尚未稳定的数据及候选关联契约。
@@ -127,3 +127,62 @@ status: implementation-complete-pending-external-acceptance
 **2026-12-03：TASK-R003-009 首阶段集成与交付验收**：按需求矩阵和 AC-BOARD-001–007 复查本机实现。全目标 `cmake --build app/build --parallel 6` 通过；全量 CTest 34/34 通过（375.90 秒）。新增用途行内 UI 回归后再次构建通过，`ProjectUiTests` 164/164 通过（42.42 秒）；媒体及结构专项通过；`git diff --check` 通过。AC-BOARD-006 已覆盖导入视频及视觉参考的稳定镜头关联；这不包含视频生成、探测或播放。当前无本机实现待办。真实图片服务协议互操作、服务条款/生成物权利核验及人工辅助技术设备体验留作明确外部验收，需用户选定服务或提供适用环境后完成；视频/声音生成和媒体处理属于后续 RFC/阶段，不计作 RFC-003 未完成实现。
 
 2026-12-03 发送前预览与最终回归复核：修复图片生成界面无可用服务时将 `undefined` 绑定到按钮 `enabled` 的 QML 警告，改为严格布尔判断；Qt Quick 回归现对该警告失败，并核对无服务时预览不可用。Windows UI Automation 读取实际发送指令及完整请求、验证只读属性、已勾选输入入选、未勾选创作设定未入请求、任务仍待确认且取消时无网络发送；测试凭据存于进程内，临时服务配置在清理时移除。全目标构建通过；`ProjectUiTests` 166/166、Windows 原生辅助技术查询在 100% 和 150% 缩放均 5/5、全量 CTest 34/34（367.15 秒）、`git diff --check` 全部通过。当前 RFC-003 范围内没有本机实现或自动验收待办；真实供应商互操作及条款/权利核验须由用户先选定服务，讲述人/NVDA 体验须由人工完成，仍列为外部验收。
+
+2026-12-04 恢复后需求审计：从 RFC 正文提取的 32 项 REQ 全部出现在任务追踪矩阵；7 项 AC-BOARD 均有第 5 节验收记录；依赖任务 TASK-R003-001–009 为 9 项完成、0 项开放。核对现存全量 CTest 日志确认 34/34 通过，`ProjectUiTests` 记录 166/166，Windows UI Automation 原生证据在 100% 与 150% 缩放均为 5/5；本次 `git diff --check` 通过。重新检查当前用户设置仍没有已配置图片服务。外部验收单已列明真实服务与人工屏幕阅读器的步骤和通过条件；这两项不能由本机模拟或自动化替代，等待用户选择服务并执行人工体验验收。
+
+2026-12-04 外部可访问性执行准备：确认本机 Windows 自带 `Narrator.exe`，且 `app/build/SceneForge.exe` 可用；外部验收单新增无需安装软件的启动快捷键、键盘操作顺序、缩放检查记录方法及“不配置服务、不发送请求”的图片预览检查。人工朗读仍未执行，不能以此环境检查替代用户体验结论。
+2026-12-04 目标恢复后的回归复跑：全目标 `cmake --build app/build` 通过；全量 `ctest --test-dir app/build --output-on-failure` 34/34 通过（429.78 秒），包含 `ProjectUiTests`；`git diff --check` 通过。复查本机 SceneForge 用户级 AI 服务配置仍为空，未发现图片生成服务进程。此轮自动回归确认本机任务仍无新缺口；真实服务协议/条款/权利验收及屏幕阅读器人工体验仍未完成，继续等待对应外部条件。
+
+2026-12-04 交互式 Windows 复核：100% 下 `WindowsAccessibility` 完整专项 5/5 通过。150% 下单独运行 RFC-003 分镜/视觉参考用例三次均通过（每次包含初始化、目标用例和清理共 3/3）；完整辅助技术文件在同一会话出现非 RFC-003 的焦点/CheckBox 查询失败，故外部验收执行单和复现文档改为指向 RFC-003 单项命令，避免把其他窗口的焦点结果误记为此 RFC 的证据。系统 UI Automation 结果仍不替代 Windows 讲述人/NVDA 人工朗读；真实图片服务仍未配置。本轮 UI Automation 子结果：100% 全文件 5/5；150% RFC-003 单项连续三次各 3/3。
+
+2026-12-04 150% 辅助技术失败定位：将完整 WindowsAccessibility 文件中的非 RFC-003 AI 请求焦点用例单独运行，`test_creationAndAiThroughWindowsProvider` 3/3 通过；结合 RFC-003 分镜/视觉控件单项 150% 连续三次各 3/3 通过，未能在单项运行中重现完整套件偶发的焦点/CheckBox 查询失败。该结果说明需将整文件失败和专项通过分别记录，不能据整文件单次失败推断 RFC-003 控件缺陷。服务配置仍不存在；Narrator/NVDA 人工朗读仍无记录，需用户提供服务/授权并进行实际听读验收。
+
+2026-12-04 验收单可执行性与自动化复核：补充仅用虚构资料建立场次/镜头/参考的逐步操作、可复现的服装连续性提示、候选/路线预览准备方法及 100%/150% 逐路径记录表；图像服务保持未配置，不发送请求。需求再核对为 32/32 REQ、7/7 AC 均在矩阵追踪。再次复跑 Windows UI Automation 专项：100% 3/3 通过；150% 首次运行在图像参考勾选前未检测到焦点（测试已补 `activeFocus` 就绪等待），之后一次目标专项通过；后续150%重复中有一次焦点查询失败于镜头描述控件，同一目标再运行通过。首次失败和复跑结果均保留于本地 `app/build/rfc003-accessibility-*-results.txt`，说明仍有系统焦点查询间歇性，不记成稳定全通过；外部验收单要求保存首次结果并独立登记重跑。文档和测试改动 `git diff --check` 通过；最近一次全量 CTest 证据仍为 34/34，因本轮未改产品实现未重复运行全套。真实服务互操作/条款与人工讲述人验收仍依赖用户选择服务及实际朗读，尚未完成。
+
+2026-12-04 自动焦点断言修正与复核：针对前轮观察到的 UI Automation 偶发焦点未读到，在镜头描述、图片授权说明和图片生成提示词的系统焦点查询前增加 `activeFocus` 状态等待，并在失败消息中输出 Windows UI Automation 实际观察值；图片输入复选框也先等待 `activeFocus` 再按空格。保留 Windows UI Automation 的 `HasKeyboardFocus` 断言，没有降级验证。目标专项当前结果：100% 3/3 通过；150% 连续三次各 3/3 通过（诊断运行一次、重复运行两次）。此前首次/间歇失败结果仍保留，不从记录中删除。`git diff --check` 通过。此项仅调整自动化测试同步与诊断，不修改产品功能；人工讲述人体验及真实图片服务/条款验收仍未执行。
+
+2026-12-04 活跃目标复核：重新读取当前 RFC、任务矩阵和外部验收单，确认 32 项 REQ、7 项 AC 全部有追踪；TASK-R003-001–009 均标记完成，依赖关系无未完成本机前置任务。按当前测试源再次运行 100% 专项 3/3 通过、150% 专项连续三次各 3/3 通过；全量 CTest 的当前仓库最近记录为 34/34，本轮没有改动产品实现，因此未重复运行耗时全套。`git diff --check` 通过。当前工作树改动限定于验收执行说明、台账和 Windows 辅助技术测试诊断。图片服务协议/条款的真实互操作需用户选定服务并在本机配置；屏幕阅读器语音和键盘体验需人工实际操作，仍无可替代的本机自动证据。
+
+2026-12-04 跨文档需求审计：检查存储决策时发现 DEV-002 第 5 节仍把已实现的 RFC-003 图像文件、来源/授权清单、视觉资产关系及缺失恢复标作待办；而其 schema v19 和 `.sfpackage` v2 后文已记录实现。已将 [存储与数据模型](../../docs/development/storage-and-data.md) 的过期结论改为当前行为，并明确 TASK-R002-019 仍待真实断电/卷空间耗尽和大包性能验收，避免把 RFC-003 已交付内容和 RFC-002 尚未完成的系统级存储验收混为一谈。
+
+2026-12-04 资料包回归核验：针对 DEV-002 文档修订，重跑视觉资产与资料包创建、范围预览、恢复和恢复预览专项 CTest，6/6 通过；源码与用例已核实清单写入 `visualSources`、图片目录按选项纳入/排除、缺失图片提示及恢复核验。RFC-003 内部 Markdown 链接检查无缺失目标，需求追踪仍为 32 项 REQ、7 项 AC，开发任务无开放项；差异空白检查通过。该结果只证明本机已实现包路径，不能替代 R002-019 仍待的断电、真实卷空间耗尽和大包性能验收。
+
+2026-12-04 目标恢复后的核心回归：重新运行 RFC-003 相关 CTest 19/19 通过，覆盖场次抽取/结构/复核/详情、时长与质量检查、范围分析、连续性、镜头设计/媒体关系、视觉资产、资料包创建/预览/恢复、AI 分镜候选及完整 ProjectUiTests（110.21 秒）。随后补跑 ProjectStorageTests 与 AiImageGenerationTests 2/2 通过，验证上游影响证据及图片生成模拟协议/失败保护。该组共 21 项通过；AI 服务请求使用模拟端点，不视作真实服务商互操作。此前全量 CTest 最近结果仍为 34/34；本轮未改产品实现，未重复完整套件。
+
+2026-12-04 辅助技术验收命令审阅：发现外部验收单只展示一条 Qt 缩放命令，并把 100% 移除环境变量写在行内注释，容易导致结果文件被覆盖，也可能将 `QT_SCALE_FACTOR=1.5` 误当作 Windows 系统 150% 显示设置。现提供 100%/150% 两条独立命令和不同输出文件，注明失败须保留记录，且 Qt 缩放模拟不替代 Windows 显示缩放下的人工屏幕阅读器验收；native README 同步澄清。文档 `git diff --check` 后复核。
+
+2026-12-04 独立缩放命令复跑与全量回归：按外部验收单命令分别运行 RFC-003 Windows UI Automation 专项，100% 与 150% Qt 界面缩放均 3/3 通过，输出分别写入 `rfc003-accessibility-qt-100-percent.txt` 和 `rfc003-accessibility-qt-150-percent.txt`。全目标 `cmake --build app/build --parallel 6` 通过；全量 `ctest --test-dir app/build --output-on-failure` 34/34 通过（413.00 秒），其中完整 ProjectUiTests 54.54 秒、ProjectStorageTests 43.46 秒。`git diff --check` 通过。Qt 缩放测试仍只证明 Windows UI Automation 接口及控件状态，不替代系统显示缩放下的 Narrator/NVDA 人工朗读。真实图片服务互操作/条款核验和人工辅助技术体验仍待外部执行。
+
+2026-12-04 恢复后外部条件复核：按程序实际使用的 Windows QSettings 位置检查 `HKCU\Software\SceneForge\SceneForge`，图片服务配置数组为 0；未发现 SceneForge、图片生成服务或读屏软件进程。系统可调用 Windows Narrator，但没有可用 NVDA 命令；本轮未启动 Narrator，也未产生人工朗读观察记录。外部验收表仍为空，真实服务供应商/模型尚未由用户选定。RFC-003 本机实现任务及自动化验收无新缺口，真实服务条款/互操作和人工读屏体验仍须外部执行，不能用模拟端点或 UI Automation 替代。
+
+2026-12-04 需求覆盖复审与事件差异补强：对照 REQ-CONT-002 发现已有检查能提示缺失剧本动作来源及少量明确反向词，但关联了剧本后仍可能漏掉镜头新增的常见动作。新增受限动作类别词表对照：若镜头动作含某已识别类别，而关联剧本动作没有同类词，产生带剧本/镜头双方证据的只读风险提示；词表内同义表达视为同类，明显反向动作继续使用原冲突提示。专项测试覆盖新增动作提示、同类近义动作不误报和相反动作既有提示；`ContinuityAnalyzerTests` 通过。此规则只提供候选线索，词表外动作、别名与复杂语义仍须人工复核。全目标 `cmake --build app/build --parallel 6` 通过。首次全量 CTest 中其余 33 项通过，`ProjectUiTests` 有 165 项通过、1 项 Escape 关闭断言失败；单独重跑 `SceneExtractionWorkflow` 为 4/4 通过，随后完整 `ProjectUiTests` 重跑 166/166 通过（CTest 1/1）。首轮失败保留为未复现的 UI 自动化焦点/快捷键波动，不记作全量单次通过。全量运行时长 500.75 秒，主要长项为 `AiTextAdapterTests` 285.45 秒。差异空白检查通过。
+
+2026-12-04 第二轮完整回归：针对上一轮全量 CTest 中唯一未复现的 UI 自动化失败，再次运行全量测试；`cmake --build app/build --parallel 6` 已通过，CTest **34/34 通过**（481.76 秒），其中 `ContinuityAnalyzerTests` 通过、完整 `ProjectUiTests` 166/166 通过（51.34 秒）。首次失败、单项复跑和两次完整 UI 结果均保留，第二轮全套结果通过。当前实现审计仍为 32/32 需求、7/7 AC 有追踪，TASK-R003-001–009 均完成；图片服务真实互操作/条款与权利验收、Windows Narrator 人工体验仍须外部执行。
+
+2026-12-04 需求覆盖复审：发现未登记项检查只覆盖场次结构字段，镜头可能直接提到已登记但未关联的角色/地点/道具，或在结构化主体字段写入不在创作圣经中的名称。新增镜头文本与已登记条目名称匹配、稳定关联核验，以及主体字段未知名称提示；场次字段上已覆盖的同一未登记项不重复生成主体提示。ContinuityAnalyzerTests 新增已登记未关联角色、道具、未知主体和补齐关联后的不再提示用例，专项通过。规则不会从任意描述中抽取所有未知实体，受限能力在矩阵中明示。全目标构建与全量 CTest 待本轮回归。
+
+2026-12-04 连续性实体提示补强回归：全目标 `cmake --build app/build --parallel 6` 通过；包含镜头主体/名称关联提示的全量 CTest **34/34 通过**（494.60 秒），其中 `ContinuityAnalyzerTests` 通过，`ProjectUiTests` 166/166 通过（63.17 秒）。`git diff --check` 和修改文档内部链接检查通过。受限词面匹配及任意自由文本中的未知实体识别边界仍按本矩阵说明；真实图片服务互操作/条款核验和 Narrator 人工朗读仍为待外部验收。
+
+2026-12-04 恢复后验收接口复跑：重新检查 Windows QSettings 图片服务数组为 0，外部验收表仍为空。按当前构建运行 RFC-003 Windows UI Automation 专项，Qt 100% 与 150% 缩放分别 3/3 通过，结果保存在 `app/build/rfc003-accessibility-qt-100-percent-current.txt` 与 `app/build/rfc003-accessibility-qt-150-percent-current.txt`。检查原生测试 README 时发现人工流程误链至 RFC-002 执行单，已改为 RFC-003 外部验收单；`git diff --check` 通过。此自动化结果不替代 100%/150% Windows 显示缩放下的 Narrator 实际朗读和键盘体验。
+
+2026-12-04 REQ-CONT-003 声音素材复核：发现声音完整性提示只查看镜头“声音提示”字段，未识别已关联对白/旁白音频。现按每种已关联的对白、旁白/画外音分别要求相应用途的已登记音频；音乐、音效、错误用途、悬空素材 ID 和缺少对应用途的混合台词不消除提示。作品级分析还校验素材文件仍存在且大小符合记录，外部删除/缺失的音频不会误作有效来源。StoryboardAnalysisTests 覆盖用途匹配、音乐、悬空关联、错配和混合台词；QualityReviewTests 覆盖导入可用文件后提示消失、删除原文件后分镜检查及综合检查重新提示。
+
+2026-12-04 REQ-CONT-003 修复后完整回归：`cmake --build app/build --parallel 6` 通过；全量 CTest **34/34 通过**（580.12 秒），含 QualityReviewTests、StoryboardAnalysisTests 和 ProjectUiTests；`git diff --check` 通过。复审需求矩阵为 32/32 REQ、7/7 AC 均有追踪，TASK-R003-001–009 全部关闭；无开放本机实现任务。Windows UI Automation 专项修改末次图像参考键盘操作，确保 Qt `activeFocus` 建立后再发送空格；100% 和 150% 各有最新 3/3 通过结果。100% 最初发现测试漏等复选框焦点，补上等待后 Windows UIA 又两次在“画面描述”报告 `focused=false`（Qt `activeFocus` 已为真），之后重跑通过。失败记录分别保留在 `app/build/rfc003-accessibility-qt-100-percent-final.txt`、`app/build/rfc003-accessibility-qt-100-percent-final-retry.txt`、`app/build/rfc003-accessibility-qt-100-percent-verified.txt`；当前通过记录为 `app/build/rfc003-accessibility-qt-100-percent-final-retry2.txt`，150% 通过记录为 `app/build/rfc003-accessibility-qt-150-percent-final.txt`。该自动查询不替代 Narrator 人工朗读。当前用户设置仍未配置图片服务，真实服务协议/条款/输出权利及 Windows Narrator 100%/150% 手工体验继续列为外部验收；不会把它们计作本机实现缺项或伪报通过。
+
+2026-12-04 恢复后独立复核：针对性 CTest `QualityReviewTests`、`ContinuityAnalyzerTests`、`StoryboardAnalysisTests`、`ProjectStorageTests` **4/4 通过**（67.02 秒）；RFC-003 三份 Markdown 共检查本地链接 0 个断链，`git diff --check` 通过。用户确认暂时无法配置实际图片服务或完成人工读屏，要求保留为待外部验收；已在 [外部验收单](external-acceptance.md) 结果表记录“暂缓，待条件具备”，本机设置未发现图片服务配置。此决定不改变未验收状态；条件具备后继续执行，不把暂缓记为通过。
+
+2026-12-04 REQ-CTX-003 镜头变更路径复审：矩阵已包含镜头描述变化，但此前直接持久化回归只覆盖剧本段落、创作圣经和场次变化。新增 `ProjectStorageTests`：编辑镜头描述后，验证影响记录仍指向稳定镜头 ID、关联视觉参考收到待复核记录，并确认媒体证据包含原文件名、待复核标记和新描述。`ProjectStorageTests` 构建通过，CTest 专项 1/1 通过（56.87 秒）；无生产代码变化，最终 `git diff --check` 通过。其余实现任务及 AC 仍有覆盖；真实图片服务/条款核验及人工 Narrator 体验依用户决定继续暂缓，未标记为通过。
+
+2026-12-04 RFC-003 独立实现复审：复核本轮连续性实体/动作提示、对白与旁白素材有效性过滤、媒体来源证据及场景/镜头变更追踪，没有发现新的可复现实现缺陷；受限词面匹配与人工判断边界继续在矩阵中披露。重新运行 `QualityReviewTests`、`ContinuityAnalyzerTests`、`StoryboardAnalysisTests`、`ProjectStorageTests`，4/4 通过（114.52 秒）；全目标 `cmake --build app/build --parallel 6` 通过；RFC-003/相关说明五份 Markdown 的本地链接检查无断链。REQ 32/32、AC 7/7、任务 9/9 关闭，0 项本机待办。真实图片服务与条款/权利核验、Windows Narrator 人工验收仍按用户决定暂缓，不能由本机测试代替。
+
+2026-12-04 恢复后辅助技术复查：当前 Windows UI Automation 初次 150% 测试在复选框取消时失败，单独重跑通过；后续复测还观察到主窗口未处于前台时的焦点/键盘操作间歇失败。测试现会在视觉资产弹窗及键盘操作前请求并等待主窗口激活，再聚焦控件；保留失败证据 `rfc003-accessibility-resumed-150-percent.txt`、`rfc003-accessibility-focused-150-percent-repeat1.txt`、`rfc003-accessibility-focused-150-percent-retry2.txt` 及此前独立重跑结果。修正后 100% 专项通过（3/3），150% 连续两次通过（各 3/3），完整 `ProjectUiTests` CTest 1/1 通过（78.32 秒）。这只确认本机 UI Automation 与键盘测试，不代表 Narrator 人工朗读；外部图片服务核验和 Narrator 体验仍待用户条件具备。
+
+2026-12-04 外部图片服务状态复查：只读取 Windows QSettings 配置结构，不读取任何密钥或配置值；用户级 `HKCU\Software\SceneForge\SceneForge` 无值和子键，系统级对应配置不存在。本机仍没有可用于互操作验收的图片服务；人工 Narrator 操作也仍由用户暂缓。除这两项外，任务矩阵和本机测试无开放项，需待外部条件变化后继续验收。
+
+2026-12-04 声音用途边界复核：补充 `voice_over` 段落由 `narration` 音频满足、以及错误标记为 `dialogue` 用途的视频素材不能消除对白声音提示的回归。全目标无生产代码变化；`StoryboardAnalysisTests` 和 `QualityReviewTests` **2/2 通过**（4.90 秒），`git diff --check` 通过。
+
+2026-12-04 UIA 焦点同步复核：Windows UI Automation 偶发晚于 Qt `activeFocus` 更新 `HasKeyboardFocus`，并发现 Tab 到图片选择状态控件后 UIA 焦点状态亦需等待。外部只读查询客户端现可针对指定控件轮询系统 `HasKeyboardFocus` 最多两秒；最终仍必须为真实 UIA 焦点，超时失败，并把当前系统焦点所有者加入诊断，不发送额外按键或改系统状态。RFC-003 分镜/视觉专项 100% 连续最终通过两次（各 3/3，结果 `app/build/rfc003-accessibility-qt-100-percent-focus-diagnostic.txt`、`app/build/rfc003-accessibility-qt-100-percent-focus-poll-repeat2.txt`）；150% 通过（3/3，`app/build/rfc003-accessibility-qt-150-percent-focus-poll.txt`）；完整 `ProjectUiTests` 通过（CTest 1/1，68.96 秒）；`git diff --check` 通过。开发任务仍无开放项；真实服务和人工 Narrator 验收按用户暂缓决定继续待执行。
+
+2026-12-04 REQ-CTX-003 场次变更路径复核：补充 `ProjectStorageTests` 端到端测试，修改场次地点资料后断言影响记录能定位关联镜头和共享视觉参考，并在镜头影响证据中保留关联视频文件名及待复核标记。此前同一测试仅直接覆盖剧本和创作圣经变更，本次补齐场次资料变更的直接证据；`ProjectStorageTests` 通过（CTest 1/1，47.69 秒），`git diff --check` 通过。无生产代码变化。
+
+2026-12-04 最新全量集成回归：针对上述测试变更重新运行全工程 `cmake --build app/build --parallel 6`，通过；随后全量 `ctest --test-dir app/build --output-on-failure` **34/34 通过**（574.42 秒），包含 ProjectStorageTests、AI 适配器/生成、连续性、分镜和完整 ProjectUiTests。`git diff --check` 通过；开发任务清单 0 项开放。真实图片服务互操作及 Windows Narrator 人工验收仍按用户决定暂缓，未计为通过。
