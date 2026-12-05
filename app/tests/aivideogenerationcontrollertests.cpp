@@ -119,6 +119,12 @@ public:
             if (error) *error = QStringLiteral("模拟单镜头失败。");
             return false;
         }
+        if (m_shots.value(providerTaskId) == heldShotId && !releaseHeldShot.load()) {
+            ++heldPollCount;
+            snapshot->normalizedStatus = QStringLiteral("running");
+            snapshot->progress = 0.5;
+            return true;
+        }
         if (remainRunning && !cancelled) {
             snapshot->normalizedStatus = QStringLiteral("running");
             snapshot->progress = 0.25;
@@ -164,6 +170,9 @@ public:
     std::atomic_bool sawIntentionalChange = false;
     std::atomic_int includedContextCount = 0;
     std::atomic_int excludedContextCount = 0;
+    std::atomic_int heldPollCount = 0;
+    std::atomic_bool releaseHeldShot = false;
+    QString heldShotId;
     bool failNextPoll = false;
     bool remainRunning = false;
     bool cancelled = false;
@@ -640,6 +649,87 @@ void verifySelectiveContextAcrossRetryAndBatch()
             QStringLiteral("单项、重试或批量实际发送了排除内容，或遗漏保留资料。"));
 }
 
+void verifyReviewDuringBatchFinalization(bool cancelRemaining)
+{
+    QTemporaryDir temporary;
+    require(temporary.isValid(), QStringLiteral("无法创建批量审核测试目录。"));
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, temporary.path());
+    QSettings::setPath(QSettings::IniFormat, QSettings::SystemScope, temporary.path());
+    MemoryCredentialStore credentials;
+    AiSettingsController settings(&credentials);
+    const QString profileId = settings.upsertProfile(videoProfile());
+    require(!profileId.isEmpty()
+                && credentials.store(profileId, QStringLiteral("fixture-secret"), nullptr)
+                && settings.authorizeExternalService(profileId), settings.errorMessage());
+    ProjectController projects;
+    require(projects.setLibraryRoot(temporary.filePath(QStringLiteral("作品库")))
+                && projects.createProject(QStringLiteral("边生成边审核"), {})
+                && projects.createScene(), projects.errorMessage());
+    const QString sceneId = projects.scenes().first().toMap().value(QStringLiteral("id")).toString();
+    require(projects.createShot(sceneId) && projects.createShot(sceneId), projects.errorMessage());
+    for (const QVariant& shot : projects.shots()) {
+        require(projects.setShotContentStatus(shot.toMap().value(QStringLiteral("id")).toString(),
+                                              QStringLiteral("confirmed")), projects.errorMessage());
+    }
+    auto adapter = std::make_shared<FixtureVideoAdapter>();
+    adapter->heldShotId = projects.shots().last().toMap().value(QStringLiteral("id")).toString();
+    AiVideoGenerationController controller(&projects, &settings, &credentials,
+        [adapter](const AiServiceProfile&) { return adapter; });
+    const QVariantMap batch = controller.prepareBatch(sceneId, profileId,
+        {{QStringLiteral("prompt"), QStringLiteral("角色停在门口")},
+         {QStringLiteral("contextOptions"), QVariantMap{}}}, {}, true);
+    require(batch.value(QStringLiteral("valid")).toBool(), controller.errorMessage());
+    const QString batchId = batch.value(QStringLiteral("taskId")).toString();
+    const QVariantList children = batch.value(QStringLiteral("children")).toList();
+    require(children.size() == 2, QStringLiteral("审核测试需要两个镜头。"));
+    const QString firstTaskId = children.first().toMap().value(QStringLiteral("taskId")).toString();
+    const QString secondTaskId = children.last().toMap().value(QStringLiteral("taskId")).toString();
+    require(controller.submitPreparedBatch(batchId), controller.errorMessage());
+    // 等待第二项真实进入模拟服务运行态，用户此时审核第一项已经保存的结果。
+    QEventLoop runningLoop;
+    QTimer pollingTimer;
+    QObject::connect(&pollingTimer, &QTimer::timeout, &runningLoop, [&] {
+        if (adapter->heldPollCount.load() > 0) runningLoop.quit();
+    });
+    pollingTimer.start(10);
+    QTimer::singleShot(10000, &runningLoop, &QEventLoop::quit);
+    runningLoop.exec();
+    pollingTimer.stop();
+    require(adapter->heldPollCount.load() > 0 && adapter->submitCount.load() == 2
+                && projects.aiTask(secondTaskId).value(QStringLiteral("status")).toString()
+                    == QStringLiteral("running"), QStringLiteral("第二个镜头未进入预期的运行态。"));
+    const QVariantList candidates = projects.aiVideoCandidates(firstTaskId);
+    require(candidates.size() == 1, QStringLiteral("批量运行期间无法查看已完成候选。"));
+    const QString candidateId = candidates.first().toMap().value(QStringLiteral("id")).toString();
+    require(projects.setAiVideoCandidateReviewStatus(firstTaskId, candidateId,
+                                                     QStringLiteral("rejected")), projects.errorMessage());
+    if (cancelRemaining) require(controller.cancelBatch(batchId), controller.errorMessage());
+    else adapter->releaseHeldShot = true;
+    waitForIdle(controller);
+    const QVariantMap completedBatch = projects.aiTask(batchId);
+    const QString expectedStatus = cancelRemaining ? QStringLiteral("partial_success")
+                                                  : QStringLiteral("succeeded");
+    require(completedBatch.value(QStringLiteral("status")).toString() == expectedStatus,
+            QStringLiteral("拒绝已完成候选被错误统计为生成失败；预期 %1，实际 %2。")
+                .arg(expectedStatus, completedBatch.value(QStringLiteral("status")).toString()));
+    require(completedBatch.value(QStringLiteral("errorMessage")).toString()
+                .contains(QStringLiteral("失败 0"))
+                && projects.aiTask(firstTaskId).value(QStringLiteral("status")).toString()
+                    == QStringLiteral("rejected")
+                && !projects.aiVideoCandidateUrl(firstTaskId, candidateId).isEmpty(),
+            QStringLiteral("批次汇总改写了审核决定、丢失候选或报告虚假服务失败。"));
+    if (cancelRemaining) {
+        require(projects.aiTask(secondTaskId).value(QStringLiteral("status")).toString()
+                    == QStringLiteral("cancelled") && adapter->cancelCount.load() == 1,
+                QStringLiteral("取消批次没有停止仍在运行的第二项。"));
+    } else {
+        const QVariantList remaining = projects.aiVideoCandidates(secondTaskId);
+        require(remaining.size() == 1 && remaining.first().toMap()
+                    .value(QStringLiteral("reviewStatus")).toString() == QStringLiteral("pending_review"),
+                QStringLiteral("批次结束后第二项没有保留为待审核候选。"));
+    }
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -648,6 +738,8 @@ int main(int argc, char* argv[])
     try {
         verifyPreviewAndLifecycle();
         verifySelectiveContextAcrossRetryAndBatch();
+        verifyReviewDuringBatchFinalization(false);
+        verifyReviewDuringBatchFinalization(true);
         std::cout << "PASS: video generation lifecycle, stale-input guard, batch queue and retry\n";
         return 0;
     } catch (const std::exception& exception) {

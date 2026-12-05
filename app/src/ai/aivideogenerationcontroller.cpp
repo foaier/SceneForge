@@ -872,9 +872,10 @@ void AiVideoGenerationController::refreshBatchStatusForChild(const QString& chil
     for (const QString& id : parentMetadata.childTaskIds) {
         const QString status = m_projectController->aiTask(id)
                                    .value(QStringLiteral("status")).toString();
-        if (status == QStringLiteral("succeeded") || status == QStringLiteral("accepted")) ++succeeded;
-        else if (status == QStringLiteral("failed") || status == QStringLiteral("rejected")
-                 || status == QStringLiteral("interrupted")) ++failed;
+        // 用户拒绝已保存的候选不改变生成完成事实；服务拒绝请求已归一为 failed。
+        if (status == QStringLiteral("succeeded") || status == QStringLiteral("accepted")
+            || status == QStringLiteral("rejected")) ++succeeded;
+        else if (status == QStringLiteral("failed") || status == QStringLiteral("interrupted")) ++failed;
         else if (status == QStringLiteral("cancelled")) ++cancelled;
         else ++pending;
     }

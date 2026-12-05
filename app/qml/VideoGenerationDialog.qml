@@ -323,7 +323,8 @@ Dialog {
             }))
     }
 
-    function taskStatusLabel(status) {
+    function taskStatusLabel(status, targetType) {
+        if (targetType === "episode" && status === "succeeded") return qsTr("已完成")
         const labels = {
             awaiting_confirmation: qsTr("待确认"), queued: qsTr("排队中"),
             running: qsTr("生成中"), succeeded: qsTr("待审核"),
@@ -1115,7 +1116,8 @@ Dialog {
                                 Label {
                                     Layout.fillWidth: true
                                     text: qsTr("%1 · %2 · 候选 %3%4")
-                                        .arg(modelData.title).arg(dialog.taskStatusLabel(modelData.status))
+                                        .arg(modelData.title).arg(dialog.taskStatusLabel(
+                                            modelData.status, modelData.targetType))
                                         .arg(modelData.candidates)
                                         .arg(modelData.error ? " · " + modelData.error : "")
                                     color: modelData.status === "failed"
