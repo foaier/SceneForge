@@ -43,6 +43,54 @@ QVariantMap finding(const ProjectController& controller, const QString& code = Q
     }
     return {};
 }
+
+void verifySoundFindingUsesAvailableAudio()
+{
+    QTemporaryDir directory;
+    require(directory.isValid(), QStringLiteral("无法创建对白声音测试目录。"));
+    ProjectController controller;
+    require(controller.setLibraryRoot(directory.path())
+        && controller.createProject(QStringLiteral("对白声音检查"), {}, QStringLiteral("single_short"))
+        && controller.createScene(), controller.errorMessage());
+    const QString sceneId = controller.scenes().first().toMap().value(QStringLiteral("id")).toString();
+    require(controller.createShot(sceneId), controller.errorMessage());
+    const QString shotId = controller.shots().first().toMap().value(QStringLiteral("id")).toString();
+    require(controller.createScriptBlock(QStringLiteral("dialogue"), sceneId), controller.errorMessage());
+    const QVariantMap block = controller.scriptBlocks().first().toMap();
+    const QString blockId = block.value(QStringLiteral("id")).toString();
+    require(controller.updateScriptBlock(blockId, QStringLiteral("dialogue"), QStringLiteral("你好？"))
+        && controller.setShotScriptBlock(shotId, blockId, true), controller.errorMessage());
+
+    const QString sourcePath = directory.filePath(QStringLiteral("对白.wav"));
+    QFile source(sourcePath);
+    const QByteArray payload("SceneForge audio fixture; codec is intentionally not probed.");
+    require(source.open(QIODevice::WriteOnly) && source.write(payload) == payload.size(), source.errorString());
+    source.close();
+    require(controller.importShotMediaAsset(shotId, QStringLiteral("audio"), QUrl::fromLocalFile(sourcePath),
+                                             QStringLiteral("dialogue")), controller.errorMessage());
+    const QVariantMap asset = controller.mediaAssets().first().toMap();
+    require(asset.value(QStringLiteral("available")).toBool(), QStringLiteral("测试对白音频未成功导入。"));
+    const QString projectFile = QDir(controller.currentProjectPath())
+        .filePath(asset.value(QStringLiteral("relativePath")).toString());
+
+    require(controller.runStoryboardCheck(controller.currentProjectId(), QStringLiteral("shot"), shotId),
+            controller.errorMessage());
+    require(finding(controller, QStringLiteral("shot_sound_missing")).isEmpty(),
+            QStringLiteral("存在可用对白音频时仍提示声音信息缺失。"));
+
+    require(QFile::remove(projectFile), QStringLiteral("无法模拟对白音频文件缺失。"));
+    require(!controller.mediaAssets().first().toMap().value(QStringLiteral("available")).toBool(),
+            QStringLiteral("缺失文件仍报告为可用。"));
+    require(controller.runStoryboardCheck(controller.currentProjectId(), QStringLiteral("shot"), shotId),
+            controller.errorMessage());
+    require(!finding(controller, QStringLiteral("shot_sound_missing")).isEmpty(),
+            QStringLiteral("关联音频文件缺失时没有恢复声音提示。"));
+
+    controller.runQualityCheck();
+    require(!finding(controller, QStringLiteral("shot_sound_missing")).isEmpty(),
+            QStringLiteral("综合质量检查忽略了缺失的对白音频文件。"));
+}
+
 void withDatabase(const QString& file, const std::function<void(QSqlDatabase&)>& work, bool readOnly = false)
 {
     const auto name = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -246,6 +294,7 @@ int main(int argc, char** argv)
     QCoreApplication::setOrganizationName(QStringLiteral("SceneForgeTests"));
     QCoreApplication::setApplicationName(QStringLiteral("QualityReviewTests"));
     try {
+        verifySoundFindingUsesAvailableAudio();
         verifyWorkflowAndPackages();
         verifyMigrationAndFailure();
         std::cout << "Quality review persistence, migration and stale confirmation checks passed.\n";

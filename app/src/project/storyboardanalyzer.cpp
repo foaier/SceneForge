@@ -131,6 +131,8 @@ QVariantMap StoryboardAnalyzer::analyze(const ProjectDraft& project, const QVari
     const bool checkWholeEpisode = scopeType == QStringLiteral("project") || scopeType == QStringLiteral("episode");
     QVariantList episodes;
     QVariantList findings;
+    QHash<QString, const MediaAssetDraft*> mediaAssetsById;
+    for (const auto& asset : project.mediaAssets) mediaAssetsById.insert(asset.id, &asset);
     for (const auto& episode : project.episodes) {
         if (scopeType != QStringLiteral("project") && scope.value("episodeId") != episode.id) continue;
         QHash<QString, const SceneDraft*> scenesById;
@@ -167,8 +169,30 @@ QVariantMap StoryboardAnalyzer::analyze(const ProjectDraft& project, const QVari
                     spokenBlocks.append(QJsonObject{{"id", id}, {"type", block->blockType}, {"text", block->text}});
                 }
             }
+            // 只有有效关联到已登记音频素材的对应用途，才视为已经具备对白/旁白声音资料。
+            QJsonArray spokenAudioLinks;
+            for (const auto& link : shot.mediaAssets) {
+                if (link.usage != QStringLiteral("dialogue") && link.usage != QStringLiteral("narration")) continue;
+                const auto* asset = mediaAssetsById.value(link.assetId, nullptr);
+                spokenAudioLinks.append(QJsonObject{{"assetId", link.assetId}, {"usage", link.usage},
+                    {"mediaType", asset ? asset->mediaType : QString()}});
+            }
+            bool spokenAudioCovered = !spokenBlocks.isEmpty();
+            for (const auto& spokenValue : spokenBlocks) {
+                const auto spoken = spokenValue.toObject();
+                const auto requiredUsage = spoken.value(QStringLiteral("type")).toString() == QStringLiteral("dialogue")
+                    ? QStringLiteral("dialogue") : QStringLiteral("narration");
+                const bool hasMatchingAudio = std::any_of(shot.mediaAssets.cbegin(), shot.mediaAssets.cend(),
+                    [&](const ShotMediaLinkDraft& link) {
+                        const auto* asset = mediaAssetsById.value(link.assetId, nullptr);
+                        return link.usage == requiredUsage && asset != nullptr
+                            && asset->mediaType == QStringLiteral("audio");
+                    });
+                spokenAudioCovered = spokenAudioCovered && hasMatchingAudio;
+            }
             const auto evidence = fingerprint({{"sceneId", shot.sceneId}, {"description", shot.description},
-                {"design", shotDesignToJson(shot.design)}, {"spokenBlocks", spokenBlocks}});
+                {"design", shotDesignToJson(shot.design)}, {"spokenBlocks", spokenBlocks},
+                {"spokenAudioLinks", spokenAudioLinks}});
             const auto add = [&](const QString& code, const QString& title, const QString& reason, const QString& suggestion) {
                 auto item = qualityFinding(code, shot.id, location, title, reason, suggestion, evidence, reviewedStatuses);
                 item.insert(QStringLiteral("episodeId"), episode.id);
@@ -184,7 +208,7 @@ QVariantMap StoryboardAnalyzer::analyze(const ProjectDraft& project, const QVari
             if (shot.design.action.trimmed().isEmpty()) add(QStringLiteral("shot_action_missing"),
                 QStringLiteral("画面动作待核对"), QStringLiteral("专业字段“画面动作”为空；静止画面也可以是有意设计。"),
                 QStringLiteral("补充可见动作、变化或静止意图；也可以保留待决定。"));
-            if (!spokenBlocks.isEmpty() && shot.design.soundNotes.trimmed().isEmpty()) add(QStringLiteral("shot_sound_missing"),
+            if (!spokenBlocks.isEmpty() && !spokenAudioCovered && shot.design.soundNotes.trimmed().isEmpty()) add(QStringLiteral("shot_sound_missing"),
                 QStringLiteral("声音提示待补充"), QStringLiteral("该镜头关联了 %1 段非空对白、旁白或画外音，但声音提示为空。")
                     .arg(spokenBlocks.size()), QStringLiteral("核对说话人物、声音来源或静音安排；不自动推断音效和配乐。"));
             if (!std::isfinite(shot.design.durationSeconds) || shot.design.durationSeconds <= 0) add(

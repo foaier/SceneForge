@@ -141,6 +141,68 @@ void verifyEightContinuityDimensionsAndUndefinedReferences()
         && eventConflict.value(QStringLiteral("reason")).toString().contains(QStringLiteral("打开"))
         && eventConflict.value(QStringLiteral("reason")).toString().contains(QStringLiteral("关闭")),
         QStringLiteral("没有根据关联剧本和镜头动作提示可能的事件方向冲突。"));
+
+    ProjectDraft unanchoredEventProject = project;
+    actionSource.text = QStringLiteral("林岚走进古宅。");
+    unanchoredEventProject.episodes[0].scriptBlocks.append(actionSource);
+    unanchoredEventProject.episodes[0].shots[1].scriptBlockIds = {actionSource.id};
+    unanchoredEventProject.episodes[0].shots[1].design.action = QStringLiteral("林岚打开盒子");
+    const QVariantMap unanchoredEventReport = StoryboardAnalyzer::analyze(
+        unanchoredEventProject, {});
+    const QVariantMap unanchoredEvent = finding(
+        unanchoredEventReport, QStringLiteral("continuity_event_unanchored"));
+    require(!unanchoredEvent.isEmpty()
+        && unanchoredEvent.value(QStringLiteral("reason")).toString().contains(QStringLiteral("打开"))
+        && unanchoredEvent.value(QStringLiteral("reason")).toString().contains(QStringLiteral("走进")),
+        QStringLiteral("没有提示镜头动作包含剧本未明确提及的已识别事件词。"));
+
+    ProjectDraft anchoredSynonymProject = unanchoredEventProject;
+    anchoredSynonymProject.episodes[0].scriptBlocks.last().text = QStringLiteral("林岚打开盒子。");
+    anchoredSynonymProject.episodes[0].shots[1].design.action = QStringLiteral("林岚推开盒子");
+    const QVariantMap anchoredSynonymReport = StoryboardAnalyzer::analyze(
+        anchoredSynonymProject, {});
+    require(finding(anchoredSynonymReport,
+                    QStringLiteral("continuity_event_unanchored")).isEmpty(),
+            QStringLiteral("剧本已有同一动作类别的近义词时仍提示事件未锚定。"));
+
+    ProjectDraft entityProject = project;
+    BibleItemDraft unlinkedCharacter;
+    unlinkedCharacter.id = QStringLiteral("character-unlinked");
+    unlinkedCharacter.itemType = QStringLiteral("character");
+    unlinkedCharacter.name = QStringLiteral("周远");
+    entityProject.bibleItems.append(unlinkedCharacter);
+    BibleItemDraft unlinkedProp;
+    unlinkedProp.id = QStringLiteral("prop-unlinked");
+    unlinkedProp.itemType = QStringLiteral("prop");
+    unlinkedProp.name = QStringLiteral("铜钥匙");
+    entityProject.bibleItems.append(unlinkedProp);
+    entityProject.episodes[0].shots[1].design.subject = QStringLiteral("周远");
+    entityProject.episodes[0].shots[1].description = QStringLiteral("周远拿起铜钥匙。");
+    const QVariantMap entityReport = StoryboardAnalyzer::analyze(entityProject, {});
+    const QVariantMap characterReference = finding(
+        entityReport, QStringLiteral("continuity_character_reference_missing"));
+    const QVariantMap propReference = finding(
+        entityReport, QStringLiteral("continuity_prop_reference_missing"));
+    require(!characterReference.isEmpty()
+        && characterReference.value(QStringLiteral("shotId")).toString() == QStringLiteral("shot-2"),
+        QStringLiteral("镜头主体提及已登记但未关联的角色时没有提示。"));
+    require(!propReference.isEmpty()
+        && propReference.value(QStringLiteral("shotId")).toString() == QStringLiteral("shot-2"),
+        QStringLiteral("镜头画面提及已登记但未关联的道具时没有提示。"));
+
+    entityProject.episodes[0].shots[1].design.subject = QStringLiteral("神秘访客");
+    const QVariantMap unknownSubjectReport = StoryboardAnalyzer::analyze(entityProject, {});
+    const QVariantMap unknownSubject = finding(
+        unknownSubjectReport, QStringLiteral("continuity_subject_unregistered"));
+    require(!unknownSubject.isEmpty()
+        && unknownSubject.value(QStringLiteral("shotId")).toString() == QStringLiteral("shot-2"),
+        QStringLiteral("镜头主体中的未知名称没有生成待人工核对提示。"));
+
+    entityProject.episodes[0].shots[1].bibleItemIds.append(unlinkedCharacter.id);
+    const QVariantMap linkedSubjectReport = StoryboardAnalyzer::analyze(entityProject, {});
+    require(finding(linkedSubjectReport,
+                    QStringLiteral("continuity_character_reference_missing")).isEmpty(),
+            QStringLiteral("镜头已关联其角色设定仍提示缺少关联。"));
 }
 
 void verifyScopeAndReviewIdentity()

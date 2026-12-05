@@ -143,6 +143,99 @@ void verifyFindings()
     auto sound = finding(report, "shot_sound_missing", "first");
     require(!sound.isEmpty() && sound.value("shotId") == "first" && sound.value("episodeId") == "episode"
         && finding(report, "shot_sound_missing", "second").isEmpty(), QStringLiteral("声音提示没有使用明确关联"));
+
+    ProjectDraft dialogueAudioDraft = draft;
+    MediaAssetDraft dialogueAudio;
+    dialogueAudio.id = QStringLiteral("dialogue-audio");
+    dialogueAudio.mediaType = QStringLiteral("audio");
+    dialogueAudioDraft.mediaAssets.append(dialogueAudio);
+    dialogueAudioDraft.episodes[0].shots[0].mediaAssets.append(
+        {dialogueAudio.id, QStringLiteral("dialogue"), 0});
+    require(finding(QualityAnalyzer::analyze(dialogueAudioDraft, {}),
+                    "shot_sound_missing", "first").isEmpty(),
+            QStringLiteral("已关联对白音频时仍提示声音信息缺失。"));
+
+    ProjectDraft narrationAudioDraft = draft;
+    narrationAudioDraft.episodes[0].scriptBlocks[0].blockType = QStringLiteral("narration");
+    MediaAssetDraft narrationAudio;
+    narrationAudio.id = QStringLiteral("narration-audio");
+    narrationAudio.mediaType = QStringLiteral("audio");
+    narrationAudioDraft.mediaAssets.append(narrationAudio);
+    narrationAudioDraft.episodes[0].shots[0].mediaAssets.append(
+        {narrationAudio.id, QStringLiteral("narration"), 0});
+    require(finding(QualityAnalyzer::analyze(narrationAudioDraft, {}),
+                    "shot_sound_missing", "first").isEmpty(),
+            QStringLiteral("已关联旁白音频时仍提示声音信息缺失。"));
+
+    ProjectDraft voiceOverAudioDraft = draft;
+    voiceOverAudioDraft.episodes[0].scriptBlocks[0].blockType = QStringLiteral("voice_over");
+    MediaAssetDraft voiceOverAudio;
+    voiceOverAudio.id = QStringLiteral("voice-over-audio");
+    voiceOverAudio.mediaType = QStringLiteral("audio");
+    voiceOverAudioDraft.mediaAssets.append(voiceOverAudio);
+    voiceOverAudioDraft.episodes[0].shots[0].mediaAssets.append(
+        {voiceOverAudio.id, QStringLiteral("narration"), 0});
+    require(finding(QualityAnalyzer::analyze(voiceOverAudioDraft, {}),
+                    "shot_sound_missing", "first").isEmpty(),
+            QStringLiteral("画外音段落没有接受旁白用途的音频关联。"));
+
+    ProjectDraft wrongTypeAudioDraft = draft;
+    MediaAssetDraft videoWithSpeechUsage;
+    videoWithSpeechUsage.id = QStringLiteral("video-with-dialogue-usage");
+    videoWithSpeechUsage.mediaType = QStringLiteral("video");
+    wrongTypeAudioDraft.mediaAssets.append(videoWithSpeechUsage);
+    wrongTypeAudioDraft.episodes[0].shots[0].mediaAssets.append(
+        {videoWithSpeechUsage.id, QStringLiteral("dialogue"), 0});
+    require(!finding(QualityAnalyzer::analyze(wrongTypeAudioDraft, {}),
+                     "shot_sound_missing", "first").isEmpty(),
+            QStringLiteral("非音频素材不能消除对白声音提示。"));
+
+    ProjectDraft musicOnlyDraft = draft;
+    MediaAssetDraft music;
+    music.id = QStringLiteral("music-audio");
+    music.mediaType = QStringLiteral("audio");
+    musicOnlyDraft.mediaAssets.append(music);
+    musicOnlyDraft.episodes[0].shots[0].mediaAssets.append(
+        {music.id, QStringLiteral("music"), 0});
+    require(!finding(QualityAnalyzer::analyze(musicOnlyDraft, {}),
+                     "shot_sound_missing", "first").isEmpty(),
+            QStringLiteral("音乐素材被误认为对白或旁白音频。"));
+
+    ProjectDraft staleAudioDraft = draft;
+    staleAudioDraft.episodes[0].shots[0].mediaAssets.append(
+        {QStringLiteral("removed-audio"), QStringLiteral("dialogue"), 0});
+    require(!finding(QualityAnalyzer::analyze(staleAudioDraft, {}),
+                     "shot_sound_missing", "first").isEmpty(),
+            QStringLiteral("失效的对白素材关联不应消除声音提示。"));
+
+    ProjectDraft mismatchedAudioDraft = draft;
+    MediaAssetDraft mismatchedAudio;
+    mismatchedAudio.id = QStringLiteral("narration-audio");
+    mismatchedAudio.mediaType = QStringLiteral("audio");
+    mismatchedAudioDraft.mediaAssets.append(mismatchedAudio);
+    mismatchedAudioDraft.episodes[0].shots[0].mediaAssets.append(
+        {mismatchedAudio.id, QStringLiteral("narration"), 0});
+    require(!finding(QualityAnalyzer::analyze(mismatchedAudioDraft, {}),
+                     "shot_sound_missing", "first").isEmpty(),
+            QStringLiteral("旁白素材不应消除对白的声音提示。"));
+
+    ProjectDraft mixedSpeechDraft = draft;
+    ScriptBlockDraft narrationBlock;
+    narrationBlock.id = QStringLiteral("narration");
+    narrationBlock.blockType = QStringLiteral("voice_over");
+    narrationBlock.text = QStringLiteral("旁白内容");
+    mixedSpeechDraft.episodes[0].scriptBlocks.append(narrationBlock);
+    mixedSpeechDraft.episodes[0].shots[0].scriptBlockIds.append(narrationBlock.id);
+    MediaAssetDraft mixedDialogueAudio;
+    mixedDialogueAudio.id = QStringLiteral("dialogue-audio");
+    mixedDialogueAudio.mediaType = QStringLiteral("audio");
+    mixedSpeechDraft.mediaAssets.append(mixedDialogueAudio);
+    mixedSpeechDraft.episodes[0].shots[0].mediaAssets.append(
+        {mixedDialogueAudio.id, QStringLiteral("dialogue"), 0});
+    require(!finding(QualityAnalyzer::analyze(mixedSpeechDraft, {}),
+                     "shot_sound_missing", "first").isEmpty(),
+            QStringLiteral("混合对白和旁白时，缺少旁白音轨仍应提示。"));
+
     require(!finding(report, "shot_subject_missing").isEmpty() && !finding(report, "shot_action_missing").isEmpty(),
         QStringLiteral("基础字段缺失未提示"));
     QVariantMap statuses{{sound.value("id").toString(), QStringLiteral("ignored")}};

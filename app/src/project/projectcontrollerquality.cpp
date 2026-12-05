@@ -2,10 +2,26 @@
 
 #include "qualityanalyzer.h"
 #include "storyboardanalyzer.h"
+#include <QDir>
+#include <QFileInfo>
 #include <QJsonObject>
 #include <algorithm>
 
 namespace sceneforge::project {
+namespace {
+
+ProjectDraft draftWithAvailableMediaFiles(const ProjectDraft& source, const QString& projectPath)
+{
+    ProjectDraft checked = source;
+    checked.mediaAssets.erase(std::remove_if(checked.mediaAssets.begin(), checked.mediaAssets.end(),
+        [&projectPath](const MediaAssetDraft& asset) {
+            const QFileInfo fileInfo(QDir(projectPath).filePath(asset.relativePath));
+            return !fileInfo.isFile() || fileInfo.size() != asset.fileSize;
+        }), checked.mediaAssets.end());
+    return checked;
+}
+
+} // namespace
 
 void ProjectController::runQualityCheck()
 {
@@ -21,7 +37,8 @@ void ProjectController::runQualityCheck()
         setError(error);
         return;
     }
-    m_qualityReport = QualityAnalyzer::analyze(m_draft, statuses);
+    const ProjectDraft checkedDraft = draftWithAvailableMediaFiles(m_draft, currentProjectPath());
+    m_qualityReport = QualityAnalyzer::analyze(checkedDraft, statuses);
     m_qualityReport.insert(QStringLiteral("kind"), QStringLiteral("combined"));
     m_qualityReport.insert(QStringLiteral("projectId"), currentProjectId());
     clearError();
@@ -98,7 +115,8 @@ bool ProjectController::runStoryboardCheck(const QString& projectId, const QStri
     QString error;
     const auto statuses = m_repository.loadQualityFindingReviews(&error);
     if (!error.isEmpty()) return reject(error);
-    const auto storyboard = StoryboardAnalyzer::analyze(m_draft, statuses, scopeType, targetId);
+    const ProjectDraft checkedDraft = draftWithAvailableMediaFiles(m_draft, currentProjectPath());
+    const auto storyboard = StoryboardAnalyzer::analyze(checkedDraft, statuses, scopeType, targetId);
     if (!storyboard.value(QStringLiteral("valid")).toBool()) {
         return reject(storyboard.value(QStringLiteral("error")).toString());
     }

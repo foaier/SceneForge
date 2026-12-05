@@ -8,6 +8,7 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QSet>
+#include <QStringList>
 #include <algorithm>
 
 namespace sceneforge::project {
@@ -203,6 +204,103 @@ void appendUnregisteredNames(const ProjectDraft& project,
     }
 }
 
+void appendShotEntityFindings(const ProjectDraft& project,
+                              const EpisodeDraft& episode,
+                              const ShotDraft& shot,
+                              const QVariantMap& reviewedStatuses,
+                              QVariantList* findings)
+{
+    const SceneDraft* scene = sceneFor(episode, shot.sceneId);
+    const QString location = episode.title + QStringLiteral(" · ")
+        + sceneLabel(episode, scene) + QStringLiteral(" · 镜头 %1：%2")
+              .arg(shot.sortOrder + 1).arg(shot.title);
+    const QString shotText = normalized(QStringList{
+        shot.title, shot.description, shot.design.subject, shot.design.action,
+        shot.design.emotion}.join(QLatin1Char('\n')));
+    const QString subject = shot.design.subject.trimmed();
+    const QString normalizedSubject = normalized(subject);
+    const QSet<QString> linkedIds = linkedBibleIds(episode, shot);
+
+    struct EntityType final {
+        QString id;
+        QString label;
+        QString sceneNames;
+    };
+    const QList<EntityType> entityTypes{
+        {QStringLiteral("character"), QStringLiteral("角色"),
+         scene == nullptr ? QString() : scene->breakdown.characters},
+        {QStringLiteral("location"), QStringLiteral("地点"),
+         scene == nullptr ? QString() : scene->breakdown.location},
+        {QStringLiteral("prop"), QStringLiteral("道具"),
+         scene == nullptr ? QString() : scene->breakdown.props}
+    };
+
+    for (const EntityType& type : entityTypes) {
+        const QString normalizedSceneNames = normalized(type.sceneNames);
+        for (const BibleItemDraft& item : project.bibleItems) {
+            if (item.itemType != type.id) continue;
+            const QString name = normalized(item.name);
+            if (name.isEmpty() || !shotText.contains(name) || linkedIds.contains(item.id)) continue;
+
+            const bool linkedInScene = scene != nullptr
+                && (scene->bibleItemIds.contains(item.id)
+                    || std::any_of(episode.shots.cbegin(), episode.shots.cend(),
+                        [&scene, &item](const ShotDraft& other) {
+                            return other.sceneId == scene->id
+                                && other.bibleItemIds.contains(item.id);
+                        }));
+            if (normalizedSceneNames.contains(name) && !linkedInScene) continue;
+
+            const QString evidence = QStringLiteral("%1=%2; shot=%3; subject=%4; action=%5; description=%6")
+                .arg(type.id, item.name, shot.id, shot.design.subject,
+                     shot.design.action, shot.description);
+            appendFinding(findings,
+                QStringLiteral("continuity_%1_reference_missing").arg(type.id),
+                shot.id, location,
+                QStringLiteral("镜头提到未关联的已登记%1").arg(type.label),
+                QStringLiteral("镜头文字包含创作圣经中已登记的%1“%2”，但该条目尚未关联此镜头或所属场次。这里只按名称匹配，不识别别名或否定语境。")
+                    .arg(type.label, item.name),
+                QStringLiteral("确认此名称是否指该设定；若是，请将条目关联到镜头或场次。若只是同名文字或有意不关联，可复核后忽略。"),
+                evidence, reviewedStatuses, episode, shot.sceneId, shot.id);
+        }
+    }
+
+    if (normalizedSubject.isEmpty()) return;
+    const QStringList subjectParts = subject.split(
+        QRegularExpression(QStringLiteral("[、,，;；/和与及]+")), Qt::SkipEmptyParts);
+    const QString sceneNames = scene == nullptr ? QString()
+        : normalized(scene->breakdown.characters + QLatin1Char('\n')
+                     + scene->breakdown.location + QLatin1Char('\n')
+                     + scene->breakdown.props);
+    for (const QString& rawPart : subjectParts) {
+        const QStringList tokens = entityTokens(rawPart);
+        for (const QString& token : tokens) {
+            const QString normalizedToken = normalized(token);
+            if (normalizedToken.isEmpty() || sceneNames.contains(normalizedToken)) continue;
+            const bool matchesBibleEntity = std::any_of(
+                project.bibleItems.cbegin(), project.bibleItems.cend(),
+                [&normalizedToken](const BibleItemDraft& item) {
+                    if (item.itemType != QStringLiteral("character")
+                        && item.itemType != QStringLiteral("location")
+                        && item.itemType != QStringLiteral("prop")) return false;
+                    const QString name = normalized(item.name);
+                    return !name.isEmpty()
+                        && (normalizedToken.contains(name) || name.contains(normalizedToken));
+                });
+            if (matchesBibleEntity) continue;
+
+            const QString evidence = QStringLiteral("subject=%1; shot=%2; scene=%3")
+                .arg(token, shot.id, shot.sceneId);
+            appendFinding(findings, QStringLiteral("continuity_subject_unregistered"),
+                shot.id, location, QStringLiteral("镜头主体可能未登记"),
+                QStringLiteral("镜头“主体”字段中的“%1”未与创作圣经中同名的角色、地点或道具匹配。它可能是新对象、别名或一般描述；仅凭词面不能确定。")
+                    .arg(token),
+                QStringLiteral("确认是否需要登记或关联角色、地点、道具；若为泛指、临时主体或有意不登记，可复核后忽略。"),
+                evidence, reviewedStatuses, episode, shot.sceneId, shot.id);
+        }
+    }
+}
+
 QList<QString> matchingLinkedTypes(const ProjectDraft& project,
                                    const EpisodeDraft& episode,
                                    const ShotDraft& first,
@@ -239,6 +337,63 @@ bool hasEitherDirection(const QString& firstText,
         }
     }
     return false;
+}
+
+QStringList unanchoredActionTerms(const QString& sourceText, const QString& actionText)
+{
+    static const QList<QStringList> actionFamilies{
+        {QStringLiteral("进入"), QStringLiteral("走进"), QStringLiteral("冲进"),
+         QStringLiteral("闯入"), QStringLiteral("跑进"), QStringLiteral("踏入")},
+        {QStringLiteral("离开"), QStringLiteral("走出"), QStringLiteral("离去"),
+         QStringLiteral("逃离"), QStringLiteral("跑出"), QStringLiteral("退出")},
+        {QStringLiteral("打开"), QStringLiteral("推开"), QStringLiteral("拉开"),
+         QStringLiteral("开启"), QStringLiteral("掀开"), QStringLiteral("拨开")},
+        {QStringLiteral("关闭"), QStringLiteral("关上"), QStringLiteral("合上"),
+         QStringLiteral("锁上"), QStringLiteral("掩上")},
+        {QStringLiteral("拿起"), QStringLiteral("拾起"), QStringLiteral("捡起"),
+         QStringLiteral("抓起"), QStringLiteral("取出")},
+        {QStringLiteral("放下"), QStringLiteral("放回"), QStringLiteral("搁下"),
+         QStringLiteral("摆下")},
+        {QStringLiteral("点亮"), QStringLiteral("点燃"), QStringLiteral("亮起")},
+        {QStringLiteral("熄灭"), QStringLiteral("扑灭"), QStringLiteral("吹灭")},
+        {QStringLiteral("出现"), QStringLiteral("现身"), QStringLiteral("露面"),
+         QStringLiteral("显现")},
+        {QStringLiteral("消失"), QStringLiteral("不见"), QStringLiteral("隐去")},
+        {QStringLiteral("启动"), QStringLiteral("开始"), QStringLiteral("发动")},
+        {QStringLiteral("停止"), QStringLiteral("停下"), QStringLiteral("终止")},
+        {QStringLiteral("发现"), QStringLiteral("找到"), QStringLiteral("看见"),
+         QStringLiteral("察觉")},
+        {QStringLiteral("撕开"), QStringLiteral("拆开"), QStringLiteral("撕碎"),
+         QStringLiteral("撕毁")},
+        {QStringLiteral("写下"), QStringLiteral("记录"), QStringLiteral("刻下")},
+        {QStringLiteral("跌倒"), QStringLiteral("摔倒"), QStringLiteral("倒下"),
+         QStringLiteral("坠落")},
+        {QStringLiteral("坐下"), QStringLiteral("落座")},
+        {QStringLiteral("站起"), QStringLiteral("起身"), QStringLiteral("站起来")},
+        {QStringLiteral("挥手"), QStringLiteral("招手")},
+        {QStringLiteral("转身"), QStringLiteral("回头"), QStringLiteral("转过身")},
+        {QStringLiteral("交给"), QStringLiteral("递给"), QStringLiteral("递出")},
+        {QStringLiteral("接过"), QStringLiteral("接住"), QStringLiteral("接下")},
+        {QStringLiteral("追赶"), QStringLiteral("追上"), QStringLiteral("追逐")},
+        {QStringLiteral("逃跑"), QStringLiteral("逃走")}
+    };
+
+    const QString normalizedSource = normalized(sourceText);
+    const QString normalizedAction = normalized(actionText);
+    QStringList result;
+    for (const QStringList& family : actionFamilies) {
+        QString actionTerm;
+        bool foundInSource = false;
+        for (const QString& term : family) {
+            const QString normalizedTerm = normalized(term);
+            if (actionTerm.isEmpty() && normalizedAction.contains(normalizedTerm)) {
+                actionTerm = term;
+            }
+            if (normalizedSource.contains(normalizedTerm)) foundInSource = true;
+        }
+        if (!actionTerm.isEmpty() && !foundInSource) result.append(actionTerm);
+    }
+    return result;
 }
 
 void appendConflict(QVariantList* findings,
@@ -437,7 +592,9 @@ QVariantList ContinuityAnalyzer::analyzeEpisode(const ProjectDraft& project,
     }
 
     for (const ShotDraft& shot : episode.shots) {
-        if (!requestedShot(shot, scopeType, targetId) || shot.design.action.trimmed().isEmpty()) continue;
+        if (!requestedShot(shot, scopeType, targetId)) continue;
+        appendShotEntityFindings(project, episode, shot, reviewedStatuses, &findings);
+        if (shot.design.action.trimmed().isEmpty()) continue;
         const SceneDraft* scene = sceneFor(episode, shot.sceneId);
         QStringList sourceLines;
         for (const QString& blockId : shot.scriptBlockIds) {
@@ -471,7 +628,9 @@ QVariantList ContinuityAnalyzer::analyzeEpisode(const ProjectDraft& project,
         const QString sourceText = sourceLines.join(QLatin1Char('\n'));
         QString sourceTerm;
         QString shotTerm;
-        if (hasEitherDirection(sourceText, shot.design.action, eventPairs, &sourceTerm, &shotTerm)) {
+        const bool hasOppositeAction = hasEitherDirection(
+            sourceText, shot.design.action, eventPairs, &sourceTerm, &shotTerm);
+        if (hasOppositeAction) {
             appendFinding(&findings, QStringLiteral("continuity_event_conflict"), shot.id,
                 location, QStringLiteral("镜头动作可能偏离剧本事件"),
                 QStringLiteral("关联剧本动作与镜头动作包含相反词线索：“%1”与“%2”。这里只比较显式文字，不能判断是否存在中间动作或有意改编。\n剧本：%3\n镜头：%4")
@@ -479,6 +638,20 @@ QVariantList ContinuityAnalyzer::analyzeEpisode(const ProjectDraft& project,
                 QStringLiteral("核对原剧本和镜头动作；若镜头有意改变事件方向，请记录理由。"),
                 sourceText + QLatin1Char('|') + shot.design.action, reviewedStatuses,
                 episode, shot.sceneId, shot.id);
+            continue;
+        }
+
+        const QStringList unanchoredTerms = unanchoredActionTerms(
+            sourceText, shot.design.action);
+        if (!unanchoredTerms.isEmpty()) {
+            const QString evidence = QStringLiteral("剧本动作：%1\n镜头动作：%2")
+                .arg(sourceText, shot.design.action);
+            appendFinding(&findings, QStringLiteral("continuity_event_unanchored"), shot.id,
+                location, QStringLiteral("镜头动作可能超出关联剧本"),
+                QStringLiteral("受限动作词表识别到“%1”，但关联剧本动作中没有同类词。此结果只提示可能的事件差异；不能判断它是镜头表现、补充动作、词语改写还是有意改编。\n%2")
+                    .arg(unanchoredTerms.join(QStringLiteral("、")), evidence),
+                QStringLiteral("核对剧本与镜头动作；如属必要的镜头表现或有意新增，请人工复核并记录理由。"),
+                evidence, reviewedStatuses, episode, shot.sceneId, shot.id);
         }
     }
 
