@@ -71,11 +71,11 @@ Dialog {
                 item.serviceName = task.serviceName
                 item.model = task.model
                 item.requestText = task.requestText || ""
-                item.contextSourceSummary = selectedContext.map(source => source.title || source.id)
+                item.contextSourceSummary = selectedContext.map(source =>
+                    dialog.contextSourceTitle(source))
                     .filter(title => !!title).join("、")
                 item.referenceSummary = references.map(reference =>
-                    (reference.title || reference.id) + "（来源/授权："
-                        + (reference.rightsStatus || "未知") + "）").join("、")
+                    dialog.referenceSummary(reference)).join("、")
                 item.networkScope = manifest.networkScope || "unknown"
                 item.authorizationState = authorization.state || "unknown"
                 item.authorizationCheckedAt = authorization.checkedAt || ""
@@ -99,6 +99,37 @@ Dialog {
         const labels = {}
         for (const item of partialReferenceAspectOptions) labels[item.key] = item.label
         return (aspectKeys || []).map(key => labels[key] || key).join("、")
+    }
+
+    function contextSourceTitle(source) {
+        const title = (source.title || "").trim()
+        if (title) return title
+        const labels = {
+            shots: qsTr("镜头资料"), scenes: qsTr("场次资料"),
+            scriptBlocks: qsTr("剧本段落"), bibleItems: qsTr("创作设定"),
+            projectBrief: qsTr("作品简报"), episodeBrief: qsTr("剧集简报")
+        }
+        return labels[source.type] || qsTr("作品资料")
+    }
+
+    function rightsStatusLabel(status) {
+        const labels = {
+            owned: qsTr("自有/原创"), licensed: qsTr("已获授权"),
+            authorized: qsTr("已确认授权"), pending: qsTr("待确认"),
+            restricted: qsTr("存在限制"), unusable: qsTr("禁止使用"),
+            unknown: qsTr("未知，需核实")
+        }
+        return labels[status] || qsTr("未知，需核实")
+    }
+
+    function referenceSummary(reference) {
+        const title = (reference.title || "").trim()
+        const mediaType = reference.mediaType === "image" ? qsTr("图片")
+            : reference.mediaType === "video" ? qsTr("视频") : qsTr("媒体")
+        return qsTr("%1（%2；来源/授权：%3）")
+            .arg(title || qsTr("未命名参考"))
+            .arg(mediaType)
+            .arg(dialog.rightsStatusLabel(reference.rightsStatus || "unknown"))
     }
 
     function beginPartialReference(candidate) {
@@ -343,7 +374,7 @@ Dialog {
                                 .arg(modelData.targetTitle).arg(modelData.serviceName)
                                 .arg(modelData.model).arg(modelData.generatedAt)
                                 .arg(scope).arg(authorization)
-                                .arg(modelData.rightsStatus || qsTr("未知"))
+                                .arg(dialog.rightsStatusLabel(modelData.rightsStatus || "unknown"))
                                 .arg(freshness.message || qsTr("状态未知"))
                         }
                         color: "#A5A8AE"

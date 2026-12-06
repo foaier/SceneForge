@@ -92,6 +92,11 @@ TestCase {
         verify(cameraAngle)
         cameraAngle.text = "低机位仰拍"
         compare(dialog.inputValues().cameraAngle, "低机位仰拍")
+        const preferredReferences = findChild(dialog, "videoPreferredReferenceElements")
+        verify(preferredReferences)
+        preferredReferences.text = "林岚的外观、深色外套与站台冷色灯光"
+        compare(dialog.inputValues().preferredReferenceElements,
+                "林岚的外观、深色外套与站台冷色灯光")
         verify(findChild(dialog, "videoMotionElements"))
         const submit = findChild(dialog, "confirmVideoGeneration")
         compare(submit.visible, false)
@@ -120,6 +125,9 @@ TestCase {
         verify(findVisualChild(firstOverride,
             "batchOverride_" + dialog.batchShots[0].id + "_continuityIntent"))
         verify(dialog.batchOverrideFields.some(field => field.key === "cameraAngle"))
+        verify(dialog.batchOverrideFields.some(field => field.key === "preferredReferenceElements"))
+        compare(dialog.taskStatusLabel("succeeded", "episode"), "已完成")
+        compare(dialog.taskStatusLabel("succeeded", "shot"), "待审核")
         compare(findChild(dialog, "prepareVideoGeneration").enabled, false)
         dialog.close()
     }
@@ -155,8 +163,11 @@ TestCase {
         dialog.preview = {
             targetTitle: "镜头一",
             sources: [
-                { title: "关联剧本", content: { paragraph: "本次已选的剧本段落。" } },
-                { title: "角色设定", content: { appearance: "本次已选的角色外观。" } }
+                { type: "scriptBlocks", title: "关联剧本", content: {
+                    paragraph: "本次已选的剧本段落。", projectId: "internal-project-id",
+                    privateCacheKey: "internal-cache-value" } },
+                { type: "bibleItems", title: "角色设定", content: {
+                    appearance: "本次已选的角色外观。" } }
             ]
         }
         const toggleDetails = findChild(dialog, "toggleVideoSelectedContextDetails")
@@ -166,7 +177,96 @@ TestCase {
         verify(details.visible)
         verify(details.text.includes("本次已选的剧本段落。"))
         verify(details.text.includes("本次已选的角色外观。"))
+        verify(details.text.includes("剧本段落：关联剧本"))
+        verify(details.text.includes("段落内容：本次已选的剧本段落。"))
+        verify(!details.text.includes("internal-project-id"))
+        verify(!details.text.includes("privateCacheKey"))
+        verify(!details.text.includes("internal-cache-value"))
+        verify(!details.text.includes("{\""))
         verify(!details.text.includes("未选择的资料"))
+        dialog.close()
+    }
+
+    function test_preflightWarningsSurviveReopenAndBatchHistory() {
+        contextTestProfileId = aiSettingsController.upsertProfile({
+            name: "预检恢复测试", capability: "video", protocol: "video_unverified",
+            endpoint: "http://127.0.0.1:12345", model: "fixture-video",
+            dataHandlingNote: "仅验证本地预览，不调用服务。"
+        })
+        verify(contextTestProfileId.length > 0)
+        const dialog = findChild(appWindow, "videoGenerationDialog")
+        dialog.showShot(projectController.shots[0])
+        tryCompare(dialog, "opened", true)
+        dialog.selectedProfileId = contextTestProfileId
+        findChild(dialog, "videoGenerationPrompt").text = "主角转身。"
+        findChild(dialog, "videoCandidateCount").value = 3
+        dialog.preparePreview()
+        verify(dialog.preview.valid, aiVideoGenerationController.errorMessage)
+        const taskId = dialog.taskId
+        compare(dialog.preview.preflight.candidateCount, 3)
+        const warnings = dialog.preview.preflight.warnings
+        verify(warnings.some(item => item.includes("取消能力")))
+        const projectPath = projectController.currentProjectPath
+        dialog.close()
+        projectController.retrySave()
+        tryCompare(projectController, "saveStatus", "saved", 5000)
+        verify(projectController.closeProject())
+        verify(projectController.openProject(projectPath))
+        verify(dialog.showPreparedTask(taskId))
+        compare(dialog.preview.preflight.warnings, warnings)
+        const summary = findChild(dialog, "videoPreflightSummary")
+        verify(summary.text.includes("取消能力"))
+        verify(summary.text.includes("候选数量：3"))
+        verify(summary.text.includes("额度或费用"))
+
+        // 同场不同画格节奏产生的提示，恢复批次后须汇总而不能只取首镜头。
+        dialog.returnToEditing()
+        const scene = projectController.scenes[0]
+        verify(projectController.createShot(scene.id))
+        const nextShot = projectController.shots.find(item => item.id !== shotId)
+        for (const shot of projectController.shots)
+            verify(projectController.setShotContentStatus(shot.id, "confirmed"))
+        const inputs = { prompt: "动态漫画", visualType: "dynamic_comic",
+            contextOptions: {},
+            desiredDurationSeconds: 5, candidateCount: 1,
+            dynamicComicFrames: [{ durationSeconds: 5, motionElements: "转头" }] }
+        const overrides = ({})
+        overrides[nextShot.id] = { candidateCount: 2,
+            dynamicComicFrames: [{ durationSeconds: 3, motionElements: "转头" }] }
+        const batch = aiVideoGenerationController.prepareBatch(scene.id,
+            contextTestProfileId, inputs, overrides, true)
+        verify(batch.valid, aiVideoGenerationController.errorMessage)
+        compare(batch.preflight.candidateCount, 3)
+        verify(batch.preflight.warnings.some(item => item.includes("画格时长")))
+        dialog.showExistingBatch(batch.taskId)
+        verify(dialog.preview.preflight.warnings.some(item => item.includes("画格时长")))
+        verify(summary.text.includes("候选数量：3"))
+        verify(summary.text.includes("画格时长"))
+        dialog.close()
+    }
+
+    function test_preflightAdjustmentIsVisibleAndLegacyWarningsRemainUnknown() {
+        const dialog = findChild(appWindow, "videoGenerationDialog")
+        dialog.showShot(projectController.shots[0])
+        tryCompare(dialog, "opened", true)
+        // 控制器的限制判断另有契约测试；此处验证失败响应在界面中可见且无法发送。
+        dialog.preview = { valid: false, targetTitle: "站台远景",
+            preflight: { valid: false, candidateCount: 2, adapterAvailable: true,
+                blockers: ["目标时长超出服务上限。"],
+                constraints: ["时长至多 30 秒", "每镜头候选至多 3 个"],
+                adjustments: ["可拆分镜头，或调整至不超过 30 秒。"] } }
+        const summary = findChild(dialog, "videoPreflightSummary")
+        verify(summary.visible)
+        verify(summary.text.includes("未通过镜头：站台远景"))
+        verify(summary.text.includes("候选数量：2"))
+        verify(summary.text.includes("服务限制：时长至多 30 秒；每镜头候选至多 3 个"))
+        verify(summary.text.includes("调整建议：可拆分镜头，或调整至不超过 30 秒。"))
+        verify(!findChild(dialog, "confirmVideoGeneration").enabled)
+        const legacy = dialog.savedTaskPreview({ id: "old-task",
+            contextManifestJson: JSON.stringify({ preflightUnknowns: [] }) })
+        verify(legacy.valid)
+        verify(legacy.preflight.unknowns.some(item => item.includes("旧任务未记录完整预检提示")))
+        compare(legacy.preflight.candidateCount, null)
         dialog.close()
     }
 
@@ -359,7 +459,7 @@ TestCase {
                 reviewStatus: "pending", generatedAt: "2026-12-04T00:00:00Z",
                 targetTitle: "镜头一", serviceName: "测试视频服务", model: "video-test",
                 requestText: "角色回头并停顿", contextSourceSummary: "角色设定",
-                referenceSummary: "角色立绘（来源/授权：unknown）",
+                referenceSummary: "角色立绘（图片；来源/授权：未知，需核实）",
                 metadata: {},
                 networkScope: "external", authorizationState: "authorized",
                 authorizationCheckedAt: "2026-12-04T00:00:00Z", rightsStatus: "unknown" },
@@ -368,7 +468,7 @@ TestCase {
                 reviewStatus: "alternate", generatedAt: "2026-12-04T00:01:00Z",
                 targetTitle: "镜头一", serviceName: "测试视频服务", model: "video-test",
                 requestText: "角色转身", contextSourceSummary: "角色设定",
-                referenceSummary: "角色立绘（来源/授权：unknown）",
+                referenceSummary: "角色立绘（图片；来源/授权：未知，需核实）",
                 metadata: {},
                 networkScope: "external", authorizationState: "authorized",
                 authorizationCheckedAt: "2026-12-04T00:00:00Z", rightsStatus: "unknown" }
@@ -380,12 +480,21 @@ TestCase {
         const firstCandidate = candidateList.itemAtIndex(0)
         const origin = findVisualChild(firstCandidate, "videoCandidateOrigin_candidate-1")
         verify(origin.text.includes("镜头一") && origin.text.includes("已授权")
-            && origin.text.includes("unknown"))
+            && origin.text.includes("未知，需核实") && !origin.text.includes("unknown"))
         verify(findVisualChild(firstCandidate, "videoCandidateRequest_candidate-1")
             .text.includes("角色回头并停顿"))
         verify(findVisualChild(firstCandidate, "videoCandidateContext_candidate-1")
             .text.includes("角色设定") && findVisualChild(firstCandidate,
                 "videoCandidateContext_candidate-1").text.includes("角色立绘"))
+        compare(reviewDialog.contextSourceTitle({ type: "bibleItems", id: "internal-bible-id" }),
+                "创作设定")
+        compare(reviewDialog.contextSourceTitle({ type: "scriptBlocks", title: "对白段落",
+                                                   id: "internal-script-id" }), "对白段落")
+        compare(reviewDialog.referenceSummary({ mediaType: "image", id: "internal-image-id",
+                                                rightsStatus: "licensed" }),
+                "未命名参考（图片；来源/授权：已获授权）")
+        verify(!reviewDialog.referenceSummary({ mediaType: "video", id: "internal-video-id" })
+            .includes("internal-video-id"))
         const start = findChild(reviewDialog, "startVideoCandidateComparison")
         verify(start.visible)
         start.clicked()

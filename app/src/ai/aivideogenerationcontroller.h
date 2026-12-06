@@ -42,6 +42,7 @@ public:
     QString errorMessage() const;
     QString statusMessage() const;
     QVariantMap preflight() const;
+    Q_INVOKABLE QString summarizeContextSources(const QVariantList& sources) const;
 
     Q_INVOKABLE QVariantMap prepareTask(const QString& shotId,
                                         const QString& profileId,

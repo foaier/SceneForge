@@ -48,6 +48,7 @@ Dialog {
         { key: "visualStyle", label: qsTr("视觉风格") },
         { key: "preserveElements", label: qsTr("保留元素") },
         { key: "avoidElements", label: qsTr("避免元素") },
+        { key: "preferredReferenceElements", label: qsTr("优先参考") },
         { key: "motionElements", label: qsTr("运动元素") },
         { key: "stillElements", label: qsTr("静止元素") },
         { key: "aspectRatio", label: qsTr("画幅") },
@@ -106,8 +107,7 @@ Dialog {
             : [{ title: dialog.preview.targetTitle || dialog.shotTitle,
                  sources: dialog.preview.sources || [] }]
         return groups.map(group => {
-            const details = group.sources.map(source => source.title + "\n"
-                + JSON.stringify(source.content || ({}), null, 2)).join("\n\n")
+            const details = dialog.generationController.summarizeContextSources(group.sources)
             return (group.title ? group.title + "\n" : "") + details
         }).filter(text => !!text).join("\n\n")
     }
@@ -166,6 +166,7 @@ Dialog {
             [cameraField, request.cameraMovement], [emotionField, request.emotion],
             [paceField, request.pace], [styleField, request.visualStyle],
             [preserveField, request.preserveElements], [avoidField, request.avoidElements],
+            [preferredReferenceField, request.preferredReferenceElements],
             [motionField, request.motionElements], [stillField, request.stillElements]
         ]
         for (const entry of fields) entry[0].text = entry[1] || ""
@@ -207,6 +208,11 @@ Dialog {
             localError = qsTr("尝试记录无法读取。")
             return { valid: false }
         }
+        const unknowns = (manifest.preflightUnknowns || []).slice()
+        if (!Array.isArray(manifest.preflightWarnings)
+            || !Array.isArray(manifest.preflightAdjustments)
+            || !Array.isArray(manifest.preflightConstraints))
+            unknowns.push(qsTr("旧任务未记录完整预检提示，请重新准备以核对当前限制。"))
         const savedPreflight = {
             valid: true,
             adapterAvailable: generationController.videoTaskAdapterAvailable(task.id),
@@ -216,8 +222,11 @@ Dialog {
             dataHandlingNote: manifest.dataHandlingNote || "",
             constraintsSource: (manifest.serviceConstraints || ({})).source || "",
             referenceCount: (manifest.references || []).length,
-            unknowns: manifest.preflightUnknowns || [],
-            warnings: []
+            candidateCount: (manifest.request || ({})).candidateCount || null,
+            constraints: manifest.preflightConstraints || [],
+            unknowns: unknowns,
+            warnings: manifest.preflightWarnings || [],
+            adjustments: manifest.preflightAdjustments || []
         }
         return { valid: true, taskId: task.id, title: task.targetTitle,
             targetTitle: task.targetTitle, shotId: task.targetId, requestText: task.requestText,
@@ -246,7 +255,8 @@ Dialog {
         // 每次打开都从当前目标开始，避免上一镜头的服务要求悄悄带入本次生成。
         for (const field of [subjectField, actionField, expressionField, environmentField,
                 framingField, cameraAngleField, cameraField, emotionField, paceField, styleField, preserveField,
-                avoidField, motionField, stillField, continuityChangeNoteField]) field.text = ""
+                avoidField, preferredReferenceField, motionField, stillField,
+                continuityChangeNoteField]) field.text = ""
         visualType.currentIndex = 0
         continuityIntent.currentIndex = 0
         duration.value = 0
@@ -354,6 +364,11 @@ Dialog {
         const references = []
         const referenceIds = new Set()
         const unknowns = new Set()
+        const warnings = new Set()
+        const constraints = new Set()
+        const adjustments = new Set()
+        let candidateCount = 0
+        let candidateCountKnown = true
         let adapterAvailable = childIds.length > 0
         for (const id of childIds) {
             const child = projects.aiTask(id)
@@ -367,12 +382,21 @@ Dialog {
                 }
             }
             for (const unknown of childPreview.preflight.unknowns) unknowns.add(unknown)
+            for (const warning of childPreview.preflight.warnings) warnings.add(warning)
+            for (const constraint of childPreview.preflight.constraints) constraints.add(constraint)
+            for (const adjustment of childPreview.preflight.adjustments) adjustments.add(adjustment)
+            if (childPreview.preflight.candidateCount > 0)
+                candidateCount += childPreview.preflight.candidateCount
+            else candidateCountKnown = false
             if (child.status === "awaiting_confirmation"
                 && !childPreview.preflight.adapterAvailable) adapterAvailable = false
         }
         const preflight = Object.assign({}, children.length ? children[0].preflight : ({}), {
             valid: true, adapterAvailable: adapterAvailable,
-            referenceCount: references.length, unknowns: Array.from(unknowns)
+            referenceCount: references.length, unknowns: Array.from(unknowns),
+            warnings: Array.from(warnings), adjustments: Array.from(adjustments),
+            constraints: Array.from(constraints),
+            candidateCount: candidateCountKnown ? candidateCount : null
         })
         preview = { valid: true, taskId: batchTaskId,
             requestText: task.requestText, children: children, references: references,
@@ -511,6 +535,7 @@ Dialog {
             visualStyle: styleField.text,
             preserveElements: preserveField.text,
             avoidElements: avoidField.text,
+            preferredReferenceElements: preferredReferenceField.text,
             motionElements: motionField.text,
             stillElements: stillField.text,
             dynamicComicFrames: dynamicComicFrames,
@@ -831,6 +856,7 @@ Dialog {
                     TextField { id: styleField; objectName: "videoStyle"; Layout.fillWidth: true; Accessible.name: qsTr("视觉风格"); placeholderText: qsTr("视觉风格") }
                     TextField { id: preserveField; objectName: "videoPreserveElements"; Layout.fillWidth: true; Accessible.name: qsTr("保留元素"); placeholderText: qsTr("保留的角色 / 服饰 / 道具") }
                     TextField { id: avoidField; objectName: "videoAvoidElements"; Layout.fillWidth: true; Accessible.name: qsTr("避免元素"); placeholderText: qsTr("避免内容") }
+                    TextField { id: preferredReferenceField; objectName: "videoPreferredReferenceElements"; Layout.fillWidth: true; Accessible.name: qsTr("优先参考"); placeholderText: qsTr("优先参考的角色、服装、道具、地点、色彩或光线"); maximumLength: 4000 }
                     TextField { id: motionField; objectName: "videoMotionElements"; Layout.fillWidth: true; Accessible.name: qsTr("运动元素"); placeholderText: qsTr("需要运动的元素") }
                     TextField { id: stillField; objectName: "videoStillElements"; Layout.fillWidth: true; Accessible.name: qsTr("静止元素"); placeholderText: qsTr("保持静止的元素") }
                 }
@@ -1185,16 +1211,23 @@ Dialog {
                                 const unknowns = check.unknowns || []
                                 const blockers = check.blockers || []
                                 const warnings = check.warnings || []
-                                return qsTr("服务：%1 / %2 · 发送范围：%3\n数据处理说明：%4\n限制来源：%5\n参考：%6 项\n未知：%7\n提示：%8\n阻止提交：%9")
+                                const adjustments = check.adjustments || []
+                                const failedTarget = dialog.preview.valid === false
+                                    && dialog.preview.targetTitle
+                                    ? qsTr("未通过镜头：%1\n").arg(dialog.preview.targetTitle) : ""
+                                return failedTarget + qsTr("服务：%1 / %2 · 发送范围：%3\n数据处理说明：%4\n限制来源：%5\n参考：%6 项\n候选数量：%7\n未知：%8\n提示：%9\n阻止提交：%10\n调整建议：%11\n服务限制：%12")
                                     .arg(check.service || "").arg(check.model || "")
                                     .arg(check.networkScope === "local" ? qsTr("本机服务")
                                         : qsTr("外部服务；确认后发送"))
                                     .arg(check.dataHandlingNote || qsTr("未提供"))
                                     .arg(check.constraintsSource || qsTr("未核验"))
                                     .arg(check.referenceCount || 0)
+                                    .arg(check.candidateCount || qsTr("未记录"))
                                     .arg(unknowns.join("；") || qsTr("无"))
                                     .arg(warnings.join("；") || qsTr("无"))
                                     .arg(blockers.join("；") || qsTr("无"))
+                                    .arg(adjustments.join("；") || qsTr("无"))
+                                    .arg((check.constraints || []).join("；") || qsTr("未取得已知限制"))
                             }
                             color: "#E2BD83"
                             wrapMode: Text.WordWrap
@@ -1213,6 +1246,15 @@ Dialog {
                                 required property var modelData
                                 Layout.fillWidth: true
                                 Label { text: modelData.title; color: "#ECEDEF" }
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: qsTr("候选数量：%1\n提示：%2\n调整建议：%3")
+                                        .arg(modelData.preflight.candidateCount || qsTr("未记录"))
+                                        .arg((modelData.preflight.warnings || []).join("；") || qsTr("无"))
+                                        .arg((modelData.preflight.adjustments || []).join("；") || qsTr("无"))
+                                    color: "#E2BD83"
+                                    wrapMode: Text.WordWrap
+                                }
                                 TextArea {
                                     Layout.fillWidth: true
                                     Layout.preferredHeight: 140

@@ -389,6 +389,47 @@ TestCase {
         compare(projectController.aiGenerationTasks.length, 0)
     }
 
+    function test_characterReferenceFieldsThroughWindowsProvider() {
+        verify(projectController.createProject("角色外观字段辅助技术验收", ""))
+        tryCompare(projectController, "hasOpenProject", true)
+        verify(projectController.createBibleItem("character", "辅助技术角色",
+                                                  "仅用于 UI Automation 检查。"))
+        const repeater = findChild(appWindow, "bibleItemRepeater")
+        verify(repeater)
+        tryVerify(function() { return repeater.itemAt(0) !== null })
+
+        const fields = [
+            { key: "costume", label: "常用服装" },
+            { key: "hairstyle", label: "发型" },
+            { key: "ageAppearance", label: "年龄感" },
+            { key: "bodyType", label: "体态" },
+            { key: "signatureFeatures", label: "标志特征" }
+        ]
+        const controls = fields.map(field => {
+            const control = findChild(repeater.itemAt(0), "bibleDetail_" + field.key)
+            verify(control, "缺少角色外观字段控件：" + field.key)
+            return control
+        })
+
+        controls[0].forceActiveFocus(Qt.TabFocusReason)
+        tryCompare(controls[0], "activeFocus", true)
+        wait(100)
+        const rows = readNames(fields.map(field => ({
+            name: "辅助技术角色 · " + field.label,
+            role: "ControlType.Edit"
+        })))
+        for (let index = 0; index < fields.length; ++index) {
+            compare(rows[index].readOnly, false, fields[index].key)
+        }
+
+        controls[0].text = "深蓝色长风衣"
+        keyClick(Qt.Key_Return)
+        tryVerify(function() {
+            return projectController.bibleItems[0].details.costume === "深蓝色长风衣"
+        })
+        compare(projectController.aiGenerationTasks.length, 0)
+    }
+
     function test_videoGenerationControlsThroughWindowsProvider() {
         verify(projectController.createProject("视频生成控件辅助技术验收", ""))
         verify(projectController.createScene())
@@ -424,6 +465,7 @@ TestCase {
             { name: "视觉风格", role: "ControlType.Edit" },
             { name: "保留元素", role: "ControlType.Edit" },
             { name: "避免元素", role: "ControlType.Edit" },
+            { name: "优先参考", role: "ControlType.Edit" },
             { name: "运动元素", role: "ControlType.Edit" },
             { name: "静止元素", role: "ControlType.Edit" },
             { name: "连续性意图", role: "ControlType.ComboBox" },

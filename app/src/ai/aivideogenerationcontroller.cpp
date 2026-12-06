@@ -3,6 +3,7 @@
 #include "aisettingscontroller.h"
 #include "aiserviceprofile.h"
 #include "aivideotaskrecordcodec.h"
+#include "aivideorequestsummary.h"
 #include "../project/projectcontroller.h"
 
 #include <QDateTime>
@@ -20,68 +21,6 @@
 namespace sceneforge::ai {
 namespace {
 
-QString buildRequestText(const AiVideoGenerationRequest& request)
-{
-    QStringList lines{
-        QStringLiteral("用户确认的视频生成要求："), request.prompt.trimmed()};
-    const auto add = [&lines](const QString& label, const QString& value) {
-        if (!value.trimmed().isEmpty()) lines.append(label + QStringLiteral("：") + value.trimmed());
-    };
-    if (request.continuityIntent == QStringLiteral("intentional_change")) {
-        lines.append(QStringLiteral("连续性意图：有意改变已确认设定"));
-        add(QStringLiteral("有意变化说明"), request.continuityChangeNote);
-    } else {
-        lines.append(QStringLiteral("连续性意图：沿用已确认设定"));
-    }
-    add(QStringLiteral("不希望出现"), request.negativePrompt);
-    add(QStringLiteral("保留内容"), request.preserveElements);
-    add(QStringLiteral("避免内容"), request.avoidElements);
-    add(QStringLiteral("优先参考"), request.preferredReferenceIds);
-    add(QStringLiteral("主体"), request.subject);
-    add(QStringLiteral("动作"), request.action);
-    add(QStringLiteral("表情"), request.expression);
-    add(QStringLiteral("环境"), request.environment);
-    add(QStringLiteral("景别与构图"), request.framing);
-    add(QStringLiteral("机位"), request.cameraAngle);
-    add(QStringLiteral("镜头运动"), request.cameraMovement);
-    add(QStringLiteral("情绪"), request.emotion);
-    add(QStringLiteral("节奏"), request.pace);
-    add(QStringLiteral("视觉风格"), request.visualStyle);
-    add(QStringLiteral("需要运动的元素"), request.motionElements);
-    add(QStringLiteral("保持静止的元素"), request.stillElements);
-    if (!request.dynamicComicFrames.isEmpty()) {
-        lines.append(QStringLiteral("动态漫画画格序列（按顺序）："));
-        int frameNumber = 0;
-        for (const QVariant& value : request.dynamicComicFrames) {
-            const QVariantMap frame = value.toMap();
-            lines.append(QStringLiteral("画格 %1 · %2 秒 · 参考画格：%3 · 运动：%4 · 静止：%5 · 台词：%6")
-                .arg(++frameNumber)
-                .arg(frame.value(QStringLiteral("durationSeconds")).toInt())
-                .arg(frame.value(QStringLiteral("referenceAssetTitle")).toString().trimmed()
-                         .isEmpty() ? QStringLiteral("未指定")
-                                    : frame.value(QStringLiteral("referenceAssetTitle")).toString().trimmed())
-                .arg(frame.value(QStringLiteral("motionElements")).toString().trimmed())
-                .arg(frame.value(QStringLiteral("stillElements")).toString().trimmed())
-                .arg(frame.value(QStringLiteral("dialogue")).toString().trimmed()));
-        }
-    }
-    add(QStringLiteral("画幅"), request.aspectRatio);
-    add(QStringLiteral("分辨率"), request.resolution);
-    if (request.desiredDurationSeconds > 0) {
-        add(QStringLiteral("目标时长（秒）"), QString::number(request.desiredDurationSeconds));
-    }
-    add(QStringLiteral("视觉类型"), request.visualType);
-    const QJsonArray context = QJsonArray::fromVariantList(
-        request.contextManifest.value(QStringLiteral("selectedContext")).toList());
-    lines.append(QStringLiteral("所选作品上下文：")
-                 + QString::fromUtf8(QJsonDocument(context).toJson(QJsonDocument::Compact)));
-    lines.append(QStringLiteral("参考素材身份：")
-                 + QString::fromUtf8(QJsonDocument::fromVariant(
-                     request.contextManifest.value(QStringLiteral("references")))
-                         .toJson(QJsonDocument::Compact)));
-    return lines.join(QLatin1Char('\n'));
-}
-
 QVariantMap requestMap(const AiVideoGenerationRequest& request)
 {
     return {{QStringLiteral("batchId"), request.batchId},
@@ -96,7 +35,7 @@ QVariantMap requestMap(const AiVideoGenerationRequest& request)
         {QStringLiteral("negativePrompt"), request.negativePrompt},
         {QStringLiteral("preserveElements"), request.preserveElements},
         {QStringLiteral("avoidElements"), request.avoidElements},
-        {QStringLiteral("preferredReferenceIds"), request.preferredReferenceIds},
+        {QStringLiteral("preferredReferenceElements"), request.preferredReferenceElements},
         {QStringLiteral("subject"), request.subject}, {QStringLiteral("action"), request.action},
         {QStringLiteral("expression"), request.expression}, {QStringLiteral("environment"), request.environment},
         {QStringLiteral("framing"), request.framing},
@@ -130,7 +69,8 @@ AiVideoGenerationRequest decodeRequest(const QVariantMap& value,
     request.negativePrompt = value.value(QStringLiteral("negativePrompt")).toString();
     request.preserveElements = value.value(QStringLiteral("preserveElements")).toString();
     request.avoidElements = value.value(QStringLiteral("avoidElements")).toString();
-    request.preferredReferenceIds = value.value(QStringLiteral("preferredReferenceIds")).toString();
+    request.preferredReferenceElements = value
+        .value(QStringLiteral("preferredReferenceElements")).toString();
     request.subject = value.value(QStringLiteral("subject")).toString();
     request.action = value.value(QStringLiteral("action")).toString();
     request.expression = value.value(QStringLiteral("expression")).toString();
@@ -243,6 +183,12 @@ QString AiVideoGenerationController::errorMessage() const { return m_errorMessag
 QString AiVideoGenerationController::statusMessage() const { return m_statusMessage; }
 QVariantMap AiVideoGenerationController::preflight() const { return m_preflight; }
 
+QString AiVideoGenerationController::summarizeContextSources(
+    const QVariantList& sources) const
+{
+    return buildAiVideoContextSummary(sources);
+}
+
 QVariantMap AiVideoGenerationController::prepareTask(const QString& shotId,
                                                       const QString& profileId,
                                                       const QVariantMap& inputs)
@@ -313,7 +259,8 @@ QVariantMap AiVideoGenerationController::buildPreparedTask(const QString& shotId
     request.negativePrompt = inputs.value(QStringLiteral("negativePrompt")).toString();
     request.preserveElements = inputs.value(QStringLiteral("preserveElements")).toString();
     request.avoidElements = inputs.value(QStringLiteral("avoidElements")).toString();
-    request.preferredReferenceIds = inputs.value(QStringLiteral("preferredReferenceIds")).toString();
+    request.preferredReferenceElements = inputs
+        .value(QStringLiteral("preferredReferenceElements")).toString();
     request.subject = inputs.value(QStringLiteral("subject")).toString();
     request.action = inputs.value(QStringLiteral("action")).toString();
     request.expression = inputs.value(QStringLiteral("expression")).toString();
@@ -352,6 +299,7 @@ QVariantMap AiVideoGenerationController::buildPreparedTask(const QString& shotId
                                    .arg(unknownRightsCount));
     }
     m_preflight = {{QStringLiteral("valid"), checks.valid},
+        {QStringLiteral("constraints"), checks.constraints},
         {QStringLiteral("blockers"), checks.blockers}, {QStringLiteral("warnings"), checks.warnings},
         {QStringLiteral("adjustments"), checks.adjustments}, {QStringLiteral("unknowns"), checks.unknowns},
         {QStringLiteral("service"), profile.name}, {QStringLiteral("model"), profile.model},
@@ -361,6 +309,7 @@ QVariantMap AiVideoGenerationController::buildPreparedTask(const QString& shotId
         {QStringLiteral("authorizationRequired"), !profile.usesLoopbackEndpoint()},
         {QStringLiteral("constraintsSource"), capabilities.constraintsSource},
         {QStringLiteral("referenceCount"), references.size()},
+        {QStringLiteral("candidateCount"), request.candidateCount},
         {QStringLiteral("adapterAvailable"), bool(adapter)}};
     if (!checks.valid) {
         setError(checks.blockers.join(QStringLiteral("\n")));
@@ -389,7 +338,10 @@ QVariantMap AiVideoGenerationController::buildPreparedTask(const QString& shotId
         ? QStringLiteral("local") : QStringLiteral("external"));
     manifest.insert(QStringLiteral("dataHandlingNote"), profile.dataHandlingNote);
     manifest.insert(QStringLiteral("preflightUnknowns"), QJsonArray::fromStringList(checks.unknowns));
-    const QString requestText = buildRequestText(request);
+    manifest.insert(QStringLiteral("preflightConstraints"), QJsonArray::fromStringList(checks.constraints));
+    manifest.insert(QStringLiteral("preflightWarnings"), QJsonArray::fromStringList(checks.warnings));
+    manifest.insert(QStringLiteral("preflightAdjustments"), QJsonArray::fromStringList(checks.adjustments));
+    const QString requestText = buildAiVideoRequestSummary(request);
     if (requestText.size() > 100000 || QJsonDocument(manifest).toJson().size() > 1000000) {
         setError(QStringLiteral("生成要求或发送范围记录过大，请缩减后重新准备。"));
         return {};
@@ -431,7 +383,7 @@ bool AiVideoGenerationController::updatePreparedPrompt(const QString& taskId, co
     request.insert(QStringLiteral("prompt"), prompt.trimmed());
     const QVariantMap context = manifest.toVariantMap();
     const AiVideoGenerationRequest decoded = decodeRequest(request, context);
-    const QString requestText = buildRequestText(decoded);
+    const QString requestText = buildAiVideoRequestSummary(decoded);
     if (requestText.size() > 100000) {
         setError(QStringLiteral("本次请求超过视频服务输入上限，请缩减内容。"));
         return false;

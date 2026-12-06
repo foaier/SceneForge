@@ -107,8 +107,10 @@ add_library(sceneforge_core STATIC
     src/ai/aiimagegenerationcontroller.cpp
     src/ai/aiimagegenerationcontroller.h
     src/ai/aivideogenerationcontroller.cpp
+    src/ai/aivideorequestsummary.cpp
     src/ai/aivideobatchcontroller.cpp
     src/ai/aivideogenerationcontroller.h
+    src/ai/aivideorequestsummary.h
     src/ai/aiimageserviceadapter.cpp
     src/ai/aiimageserviceadapter.h
     src/ai/aiserviceprofile.cpp

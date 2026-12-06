@@ -25,7 +25,7 @@ QVariantMap AiVideoGenerationController::prepareBatch(const QString& sceneId,
     static const QSet<QString> allowedOverrideFields{
         QStringLiteral("prompt"), QStringLiteral("negativePrompt"),
         QStringLiteral("preserveElements"), QStringLiteral("avoidElements"),
-        QStringLiteral("preferredReferenceIds"), QStringLiteral("subject"),
+        QStringLiteral("preferredReferenceElements"), QStringLiteral("subject"),
         QStringLiteral("continuityIntent"), QStringLiteral("continuityChangeNote"),
         QStringLiteral("action"), QStringLiteral("expression"),
         QStringLiteral("environment"), QStringLiteral("framing"),
@@ -47,6 +47,9 @@ QVariantMap AiVideoGenerationController::prepareBatch(const QString& sceneId,
     QStringList childIds;
     QStringList unknowns;
     QStringList warnings;
+    QStringList constraints;
+    QStringList adjustments;
+    int candidateCount = 0;
     bool adaptersAvailable = true;
     for (const QVariant& value : m_projectController->shots()) {
         const QVariantMap shot = value.toMap();
@@ -74,7 +77,10 @@ QVariantMap AiVideoGenerationController::prepareBatch(const QString& sceneId,
         if (!preview.value(QStringLiteral("valid")).toBool()) {
             setError(shot.value(QStringLiteral("title")).toString() + QStringLiteral("：")
                      + m_errorMessage);
-            return {{QStringLiteral("valid"), false}, {QStringLiteral("error"), m_errorMessage}};
+            preview.insert(QStringLiteral("valid"), false);
+            preview.insert(QStringLiteral("error"), m_errorMessage);
+            preview.insert(QStringLiteral("targetTitle"), shot.value(QStringLiteral("title")));
+            return preview;
         }
         QVariantMap task = preview.take(QStringLiteral("taskValues")).toMap();
         const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -115,6 +121,9 @@ QVariantMap AiVideoGenerationController::prepareBatch(const QString& sceneId,
         const QVariantMap checks = preview.value(QStringLiteral("preflight")).toMap();
         unknowns.append(checks.value(QStringLiteral("unknowns")).toStringList());
         warnings.append(checks.value(QStringLiteral("warnings")).toStringList());
+        constraints.append(checks.value(QStringLiteral("constraints")).toStringList());
+        adjustments.append(checks.value(QStringLiteral("adjustments")).toStringList());
+        candidateCount += checks.value(QStringLiteral("candidateCount")).toInt();
         adaptersAvailable = adaptersAvailable
             && checks.value(QStringLiteral("adapterAvailable")).toBool();
     }
@@ -157,6 +166,8 @@ QVariantMap AiVideoGenerationController::prepareBatch(const QString& sceneId,
     }
     unknowns.removeDuplicates();
     warnings.removeDuplicates();
+    constraints.removeDuplicates();
+    adjustments.removeDuplicates();
     const QVariantMap firstTask = childValues.first().toMap();
     const QJsonObject firstManifest = QJsonDocument::fromJson(
         firstTask.value(QStringLiteral("contextManifestJson")).toString().toUtf8()).object();
@@ -164,6 +175,9 @@ QVariantMap AiVideoGenerationController::prepareBatch(const QString& sceneId,
     m_preflight = {{QStringLiteral("valid"), true},
         {QStringLiteral("adapterAvailable"), adaptersAvailable},
         {QStringLiteral("unknowns"), unknowns}, {QStringLiteral("warnings"), warnings},
+        {QStringLiteral("constraints"), constraints},
+        {QStringLiteral("adjustments"), adjustments},
+        {QStringLiteral("candidateCount"), candidateCount},
         {QStringLiteral("service"), firstTask.value(QStringLiteral("serviceName"))},
         {QStringLiteral("model"), firstTask.value(QStringLiteral("model"))},
         {QStringLiteral("networkScope"),

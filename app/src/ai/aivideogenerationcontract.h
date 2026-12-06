@@ -32,7 +32,7 @@ struct AiVideoGenerationRequest {
     QString negativePrompt;
     QString preserveElements;
     QString avoidElements;
-    QString preferredReferenceIds;
+    QString preferredReferenceElements;
     QString subject;
     QString action;
     QString expression;
@@ -73,6 +73,7 @@ struct AiVideoServiceCapabilities {
 
 struct AiVideoPreflight {
     bool valid = false;
+    QStringList constraints;
     QStringList blockers;
     QStringList warnings;
     QStringList adjustments;

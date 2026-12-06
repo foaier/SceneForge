@@ -141,6 +141,32 @@ void verifyPreflight()
         profile, value, AiVideoServiceCapabilities{});
     require(unknown.valid && !unknown.unknowns.isEmpty(),
             QStringLiteral("未知限制必须明确呈现，但不能凭空阻止手工输入。"));
+    SimulatedVideoAdapter estimator;
+    const AiVideoPreflight withoutEstimate = preflightAiVideoRequest(
+        profile, value, estimator.capabilities(profile));
+    require(withoutEstimate.valid && withoutEstimate.unknowns.contains(
+                QStringLiteral("服务支持预估，但尚未取得本次额度或费用估算结果。")),
+            QStringLiteral("仅声明支持费用预估、没有本次报价时不应消除费用未知提示。"));
+    require(withoutEstimate.constraints.contains(QStringLiteral("时长至多 10 秒"))
+                && withoutEstimate.constraints.contains(QStringLiteral("每镜头候选至多 2 个"))
+                && withoutEstimate.constraints.contains(QStringLiteral("图片参考至多 1 项"))
+                && withoutEstimate.constraints.contains(QStringLiteral("画幅：9:16"))
+                && withoutEstimate.constraints.contains(QStringLiteral("分辨率：720p"))
+                && unknown.constraints.isEmpty(),
+            QStringLiteral("有效请求未提供已知服务限制，或把未知限制当作了已知值。"));
+
+    AiVideoGenerationRequest preferredReferences = request();
+    preferredReferences.preferredReferenceElements = QString(4000, QChar(0x53C2));
+    require(preflightAiVideoRequest(profile, preferredReferences,
+                                    AiVideoServiceCapabilities{}).valid,
+            QStringLiteral("4000 字以内的优先参考说明不应阻止请求。"));
+    preferredReferences.preferredReferenceElements.append(QChar(0x8003));
+    const AiVideoPreflight oversizedPreferredReferences = preflightAiVideoRequest(
+        profile, preferredReferences, AiVideoServiceCapabilities{});
+    require(!oversizedPreferredReferences.valid
+                && oversizedPreferredReferences.blockers.contains(
+                    QStringLiteral("优先参考说明不得超过 4000 个字符。")),
+            QStringLiteral("超过 4000 字的优先参考说明仍允许提交。"));
 
     AiVideoGenerationRequest continuity = request();
     continuity.continuityIntent = QStringLiteral("intentional_change");
@@ -183,8 +209,11 @@ void verifyPreflight()
         profile, value, limits);
     require(!unsupportedVisualType.valid
                 && unsupportedVisualType.adjustments.contains(
-                    QStringLiteral("该服务支持的视觉类型：live_action")),
-            QStringLiteral("不支持的视觉类型没有列出服务可选类型。"));
+                    QStringLiteral("该服务支持的视觉类型：实拍感")),
+            QStringLiteral("不支持的视觉类型没有列出服务可选类型。约束：%1；建议：%2；阻止项：%3")
+                .arg(unsupportedVisualType.constraints.join(QStringLiteral(" | ")),
+                     unsupportedVisualType.adjustments.join(QStringLiteral(" | ")),
+                     unsupportedVisualType.blockers.join(QStringLiteral(" | "))));
     value.visualType = QStringLiteral("live_action");
 
     const QList<AiVideoReference> twoImageReferences{

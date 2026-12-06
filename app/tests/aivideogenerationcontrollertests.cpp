@@ -229,9 +229,32 @@ void verifyPreviewAndLifecycle()
             && projects.createScene(), projects.errorMessage());
     const QString sceneId = projects.scenes().first().toMap()
                                 .value(QStringLiteral("id")).toString();
-    require(projects.createShot(sceneId), projects.errorMessage());
+    require(projects.updateSceneTitle(sceneId, QStringLiteral("旧站台·夜"))
+                && projects.createShot(sceneId), projects.errorMessage());
     const QString shotId = projects.shots().first().toMap()
                                .value(QStringLiteral("id")).toString();
+    require(projects.updateShot(shotId, QStringLiteral("门口镜头"),
+                                QStringLiteral("镜头中角色推门进入站台。")),
+            projects.errorMessage());
+    require(projects.createBibleItem(QStringLiteral("character"), QStringLiteral("林岚"),
+                                     QStringLiteral("黑色长发，右眉有浅疤。")),
+            projects.errorMessage());
+    const QString characterId = projects.bibleItems().first().toMap()
+                                    .value(QStringLiteral("id")).toString();
+    require(projects.updateBibleItemDetail(characterId, QStringLiteral("appearance"),
+                                           QStringLiteral("黑色长发，右眉有浅疤。"))
+                && projects.updateBibleItemDetail(characterId, QStringLiteral("costume"),
+                                                  QStringLiteral("深蓝色长风衣"))
+                && projects.updateBibleItemDetail(characterId, QStringLiteral("hairstyle"),
+                                                  QStringLiteral("齐肩微卷发"))
+                && projects.updateBibleItemDetail(characterId, QStringLiteral("ageAppearance"),
+                                                  QStringLiteral("约三十岁"))
+                && projects.updateBibleItemDetail(characterId, QStringLiteral("bodyType"),
+                                                  QStringLiteral("高挑偏瘦"))
+                && projects.updateBibleItemDetail(characterId, QStringLiteral("signatureFeatures"),
+                                                  QStringLiteral("右眉尾有一道浅疤"))
+                && projects.setShotBibleReference(shotId, characterId, true),
+            projects.errorMessage());
     require(projects.createShot(sceneId), projects.errorMessage());
     const QVariantList initialShots = projects.shots();
     const QString secondShotId = initialShots.last().toMap()
@@ -249,6 +272,8 @@ void verifyPreviewAndLifecycle()
         {QStringLiteral("visualType"), QStringLiteral("live_action")},
         {QStringLiteral("continuityIntent"), QStringLiteral("intentional_change")},
         {QStringLiteral("continuityChangeNote"), QStringLiteral("主角本场换上深色外套。")},
+        {QStringLiteral("preferredReferenceElements"),
+         QStringLiteral("林岚的外观、深色外套与站台冷色灯光。")},
         {QStringLiteral("action"), QStringLiteral("推門並回頭")},
         {QStringLiteral("cameraAngle"), QStringLiteral("低机位仰拍")},
         {QStringLiteral("motionElements"), QStringLiteral("角色與門")},
@@ -260,7 +285,7 @@ void verifyPreviewAndLifecycle()
         {QStringLiteral("contextOptions"), QVariantMap{
             {QStringLiteral("includeBrief"), false}, {QStringLiteral("includeScene"), true},
             {QStringLiteral("includeShot"), true}, {QStringLiteral("includeScript"), false},
-            {QStringLiteral("includeBible"), false}}}};
+            {QStringLiteral("includeBible"), true}}}};
     AiVideoGenerationController previewOnly(&projects, &settings, &credentials);
     const QVariantMap offlinePreview = previewOnly.prepareTask(shotId, profileId, inputs);
     const QString offlineTaskId = offlinePreview.value(QStringLiteral("taskId")).toString();
@@ -271,9 +296,26 @@ void verifyPreviewAndLifecycle()
                 && projects.aiTask(offlineTaskId).value(QStringLiteral("status")).toString()
                        == QStringLiteral("awaiting_confirmation"),
             QStringLiteral("没有视频协议适配器时仍发送了预览任务。"));
+    const QVariantMap offlineChecks = offlinePreview.value(QStringLiteral("preflight")).toMap();
+    const QJsonObject offlineManifest = QJsonDocument::fromJson(projects.aiTask(offlineTaskId)
+        .value(QStringLiteral("contextManifestJson")).toString().toUtf8()).object();
+    require(offlineChecks.value(QStringLiteral("candidateCount")).toInt() == 1
+                && !offlineChecks.value(QStringLiteral("warnings")).toStringList().isEmpty()
+                && offlineManifest.value(QStringLiteral("preflightWarnings")).toVariant()
+                       .toStringList() == offlineChecks.value(QStringLiteral("warnings")).toStringList()
+                && offlineManifest.value(QStringLiteral("preflightAdjustments")).isArray(),
+            QStringLiteral("单镜头预检未保存提示和调整建议，或未暴露候选数量。"));
     require(previewOnly.cancelTask(offlineTaskId), projects.errorMessage());
     const QVariantMap prepared = controller.prepareTask(shotId, profileId, inputs);
     const QString firstTaskId = prepared.value(QStringLiteral("taskId")).toString();
+    const QJsonObject preparedManifest = QJsonDocument::fromJson(projects.aiTask(firstTaskId)
+        .value(QStringLiteral("contextManifestJson")).toString().toUtf8()).object();
+    require(prepared.value(QStringLiteral("preflight")).toMap()
+                .value(QStringLiteral("constraints")).toStringList()
+                    .contains(QStringLiteral("时长至多 30 秒"))
+                && preparedManifest.value(QStringLiteral("preflightConstraints")).toVariant()
+                       .toStringList().contains(QStringLiteral("时长至多 30 秒")),
+            QStringLiteral("服务已知时长限制未提供给预览或未保存至历史任务。"));
     require(prepared.value(QStringLiteral("valid")).toBool() && !firstTaskId.isEmpty()
                 && prepared.value(QStringLiteral("requestText")).toString()
                        .contains(QStringLiteral("走廊背景"))
@@ -282,9 +324,48 @@ void verifyPreviewAndLifecycle()
                 && prepared.value(QStringLiteral("requestText")).toString()
                        .contains(QStringLiteral("连续性意图：有意改变已确认设定"))
                 && prepared.value(QStringLiteral("requestText")).toString()
-                       .contains(QStringLiteral("有意变化说明：主角本场换上深色外套。")),
-            controller.errorMessage().isEmpty() ? QStringLiteral("预览没有包括动画运动/静止表达。")
-                                                 : controller.errorMessage());
+                       .contains(QStringLiteral("有意变化说明：主角本场换上深色外套。"))
+                && prepared.value(QStringLiteral("requestText")).toString()
+                       .contains(QStringLiteral("优先参考：林岚的外观、深色外套与站台冷色灯光。"))
+                && prepared.value(QStringLiteral("requestText")).toString()
+                       .contains(QStringLiteral("场次：旧站台·夜"))
+                && prepared.value(QStringLiteral("requestText")).toString()
+                       .contains(QStringLiteral("镜头：门口镜头"))
+                && prepared.value(QStringLiteral("requestText")).toString()
+                       .contains(QStringLiteral("描述：镜头中角色推门进入站台。"))
+                && prepared.value(QStringLiteral("requestText")).toString()
+                       .contains(QStringLiteral("创作设定：林岚"))
+                && prepared.value(QStringLiteral("requestText")).toString()
+                       .contains(QStringLiteral("设定类别：角色"))
+                && prepared.value(QStringLiteral("requestText")).toString()
+                       .contains(QStringLiteral("确定程度：暂定"))
+                && prepared.value(QStringLiteral("requestText")).toString()
+                       .contains(QStringLiteral("补充设定："))
+                && prepared.value(QStringLiteral("requestText")).toString()
+                       .contains(QStringLiteral("外观：黑色长发，右眉有浅疤。"))
+                && prepared.value(QStringLiteral("requestText")).toString()
+                       .contains(QStringLiteral("常用服装：深蓝色长风衣"))
+                && prepared.value(QStringLiteral("requestText")).toString()
+                       .contains(QStringLiteral("发型：齐肩微卷发"))
+                && prepared.value(QStringLiteral("requestText")).toString()
+                       .contains(QStringLiteral("年龄感：约三十岁"))
+                && prepared.value(QStringLiteral("requestText")).toString()
+                       .contains(QStringLiteral("体态：高挑偏瘦"))
+                && prepared.value(QStringLiteral("requestText")).toString()
+                       .contains(QStringLiteral("标志特征：右眉尾有一道浅疤"))
+                && prepared.value(QStringLiteral("requestText")).toString()
+                       .contains(QStringLiteral("视觉类型：实拍感"))
+                && !prepared.value(QStringLiteral("requestText")).toString()
+                        .contains(QStringLiteral("live_action"))
+                && !prepared.value(QStringLiteral("requestText")).toString()
+                        .contains(QStringLiteral("provisional"))
+                && !prepared.value(QStringLiteral("requestText")).toString()
+                        .contains(QStringLiteral("certaintyStatus"))
+                && !prepared.value(QStringLiteral("requestText")).toString()
+                        .contains(QStringLiteral("{\"")),
+            QStringLiteral("预览没有包括预期的生成要求或上下文。\n错误：%1\n摘要：%2")
+                .arg(controller.errorMessage(),
+                     prepared.value(QStringLiteral("requestText")).toString()));
 
     QVariantMap externalValues = videoProfile();
     externalValues.insert(QStringLiteral("name"), QStringLiteral("模拟外部视频服务"));
@@ -416,8 +497,12 @@ void verifyPreviewAndLifecycle()
     batchInputs.insert(QStringLiteral("prompt"), QStringLiteral("本场公共要求：自然电影质感。"));
     batchInputs.insert(QStringLiteral("continuityIntent"), QStringLiteral("maintain"));
     batchInputs.insert(QStringLiteral("continuityChangeNote"), QString());
+    batchInputs.insert(QStringLiteral("preferredReferenceElements"),
+                       QStringLiteral("全场优先参考自然肤色和中性光线。"));
     QVariantMap overrides{{secondShotId, QVariantMap{
         {QStringLiteral("prompt"), QStringLiteral("本镜头专属要求：角色回头。")},
+        {QStringLiteral("preferredReferenceElements"),
+         QStringLiteral("角色外套和车站蓝光。")},
         {QStringLiteral("cameraAngle"), QStringLiteral("高机位俯拍")},
         {QStringLiteral("continuityIntent"), QStringLiteral("intentional_change")},
         {QStringLiteral("continuityChangeNote"), QStringLiteral("本镜头主角换装。")},
@@ -437,12 +522,28 @@ void verifyPreviewAndLifecycle()
     require(!unconfirmed.value(QStringLiteral("valid")).toBool()
                 && projects.aiGenerationTasks().size() == taskCountBeforeBatch,
             QStringLiteral("未确认分镜时创建了批次任务。"));
+    const QVariantMap invalidOverrides{{secondShotId, QVariantMap{
+        {QStringLiteral("desiredDurationSeconds"), 31}}}};
+    const int submitsBeforePreflight = adapter->submitCount.load();
+    const QVariantMap rejectedBatch = controller.prepareBatch(sceneId, profileId, batchInputs,
+                                                                 invalidOverrides, true);
+    const QVariantMap rejectedChecks = rejectedBatch.value(QStringLiteral("preflight")).toMap();
+    require(!rejectedBatch.value(QStringLiteral("valid")).toBool()
+                && !rejectedBatch.value(QStringLiteral("targetTitle")).toString().isEmpty()
+                && !rejectedChecks.value(QStringLiteral("valid")).toBool()
+                && rejectedChecks.value(QStringLiteral("adjustments")).toStringList()
+                       .contains(QStringLiteral("可拆分镜头，或调整至不超过 30 秒。"))
+                && projects.aiGenerationTasks().size() == taskCountBeforeBatch
+                && adapter->submitCount.load() == submitsBeforePreflight,
+            QStringLiteral("后续镜头预检失败丢失调整建议，或留下了半批次/发送了请求。"));
     const QVariantMap batch = controller.prepareBatch(sceneId, profileId, batchInputs,
                                                        overrides, true);
     const QString batchId = batch.value(QStringLiteral("taskId")).toString();
     const QVariantList childPreviews = batch.value(QStringLiteral("children")).toList();
     require(batch.value(QStringLiteral("valid")).toBool() && !batchId.isEmpty()
-                && childPreviews.size() == 2,
+                && childPreviews.size() == 2
+                && batch.value(QStringLiteral("preflight")).toMap()
+                       .value(QStringLiteral("candidateCount")).toInt() == 2,
             controller.errorMessage().isEmpty() ? QStringLiteral("批次预览缺少场次镜头。")
                                                  : controller.errorMessage());
     QString retriableTask;
@@ -466,6 +567,11 @@ void verifyPreviewAndLifecycle()
                             == QStringLiteral("高机位俯拍")
                         && child.value(QStringLiteral("requestText")).toString()
                             .contains(QStringLiteral("机位：高机位俯拍"))
+                        && child.value(QStringLiteral("requestText")).toString()
+                            .contains(QStringLiteral("优先参考：角色外套和车站蓝光。"))
+                        && childManifest.value(QStringLiteral("request")).toObject()
+                            .value(QStringLiteral("preferredReferenceElements")).toString()
+                                == QStringLiteral("角色外套和车站蓝光。")
                         && child.value(QStringLiteral("requestText")).toString()
                             .contains(QStringLiteral("有意变化说明：本镜头主角换装。"))
                         && childManifest.value(QStringLiteral("request")).toObject()

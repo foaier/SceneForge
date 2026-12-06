@@ -56,6 +56,9 @@ AiVideoPreflight preflightAiVideoRequest(
     if (request.continuityChangeNote.size() > 2000) {
         result.blockers.append(QStringLiteral("连续性变化说明不得超过 2000 个字符。"));
     }
+    if (request.preferredReferenceElements.size() > 4000) {
+        result.blockers.append(QStringLiteral("优先参考说明不得超过 4000 个字符。"));
+    }
     if (request.desiredDurationSeconds < 0 || request.desiredDurationSeconds > 600) {
         result.blockers.append(QStringLiteral("目标时长必须为 0（未指定）或 1–600 秒。"));
     }
@@ -121,11 +124,54 @@ AiVideoPreflight preflightAiVideoRequest(
         }
     }
 
+    const QHash<QString, QString> visualTypeNames{
+        {QStringLiteral("live_action"), QStringLiteral("实拍感")},
+        {QStringLiteral("animation_2d"), QStringLiteral("2D 动画")},
+        {QStringLiteral("animation_3d"), QStringLiteral("3D 动画")},
+        {QStringLiteral("dynamic_comic"), QStringLiteral("动态漫画")}};
+    QStringList supportedTypes;
+    for (const QString& type : capabilities.visualTypes) {
+        if (visualTypeNames.contains(type)) supportedTypes.append(visualTypeNames.value(type));
+    }
+    if (!supportedTypes.isEmpty()) {
+        result.constraints.append(QStringLiteral("视觉类型：%1")
+                                      .arg(supportedTypes.join(QStringLiteral("、"))));
+    }
+    if (!capabilities.aspectRatios.isEmpty()) {
+        result.constraints.append(QStringLiteral("画幅：%1")
+                                      .arg(capabilities.aspectRatios.join(QStringLiteral("、"))));
+    }
+    if (!capabilities.resolutions.isEmpty()) {
+        result.constraints.append(QStringLiteral("分辨率：%1")
+                                      .arg(capabilities.resolutions.join(QStringLiteral("、"))));
+    }
+    if (capabilities.minimumDurationSeconds > 0) {
+        result.constraints.append(QStringLiteral("时长至少 %1 秒").arg(capabilities.minimumDurationSeconds));
+    }
+    if (capabilities.maximumDurationSeconds > 0) {
+        result.constraints.append(QStringLiteral("时长至多 %1 秒").arg(capabilities.maximumDurationSeconds));
+    }
+    if (capabilities.maximumCandidates > 0) {
+        result.constraints.append(QStringLiteral("每镜头候选至多 %1 个").arg(capabilities.maximumCandidates));
+    }
+    if (capabilities.maximumImageReferences > 0) {
+        result.constraints.append(QStringLiteral("图片参考至多 %1 项").arg(capabilities.maximumImageReferences));
+    }
+    if (capabilities.videoReferenceSupportKnown) {
+        if (!capabilities.supportsVideoReferences) {
+            result.constraints.append(QStringLiteral("不支持视频参考"));
+        } else if (capabilities.maximumVideoReferences > 0) {
+            result.constraints.append(QStringLiteral("视频参考至多 %1 项")
+                                          .arg(capabilities.maximumVideoReferences));
+        }
+    }
     if (!capabilities.visualTypes.isEmpty()
         && !capabilities.visualTypes.contains(request.visualType)) {
         result.blockers.append(QStringLiteral("所选服务不支持当前视觉类型。"));
-        result.adjustments.append(QStringLiteral("该服务支持的视觉类型：%1")
-                                      .arg(capabilities.visualTypes.join(QStringLiteral("、"))));
+        if (!supportedTypes.isEmpty()) {
+            result.adjustments.append(QStringLiteral("该服务支持的视觉类型：%1")
+                                          .arg(supportedTypes.join(QStringLiteral("、"))));
+        }
     } else if (capabilities.visualTypes.isEmpty()) {
         result.unknowns.append(QStringLiteral("服务对当前视觉类型的支持情况未知。"));
     }
@@ -199,9 +245,10 @@ AiVideoPreflight preflightAiVideoRequest(
     if (capabilities.maximumCandidates <= 0) {
         result.unknowns.append(QStringLiteral("服务候选数量上限未知。"));
     }
-    if (!capabilities.canEstimateUsage) {
-        result.unknowns.append(QStringLiteral("本次额度或费用无法由服务预估。"));
-    }
+    // 能力标志不等于本次请求的报价；未取得实际估算结果前必须保留未知提示。
+    result.unknowns.append(capabilities.canEstimateUsage
+        ? QStringLiteral("服务支持预估，但尚未取得本次额度或费用估算结果。")
+        : QStringLiteral("本次额度或费用无法由服务预估。"));
     if (!capabilities.supportsCancellation) {
         result.warnings.append(QStringLiteral("服务取消能力未确认；提交后可能只能停止本地等待。"));
     }
