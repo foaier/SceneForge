@@ -685,12 +685,33 @@ TestCase {
         verify(projectController.createBibleItem("character", "林岚", "角色介绍"))
         tryVerify(function() { return projectController.bibleItems.length === 1 })
 
-        compare(appWindow.bibleDetailFields("character").length, 10)
+        compare(appWindow.bibleDetailFields("character").length, 15)
         compare(appWindow.bibleTypeLabel("character"), "角色")
         verify(projectController.updateBibleItemDetail(projectController.bibleItems[0].id,
                                                        "goal", "找回失踪的妹妹。"))
         tryVerify(function() {
             return projectController.bibleItems[0].details.goal === "找回失踪的妹妹。"
+        })
+        const appearanceFields = [
+            ["costume", "深蓝色长风衣"], ["hairstyle", "齐肩微卷发"],
+            ["ageAppearance", "约三十岁"], ["bodyType", "高挑偏瘦"],
+            ["signatureFeatures", "右眉尾有一道浅疤"]
+        ]
+        for (const entry of appearanceFields) {
+            const definition = appWindow.bibleDetailFields("character")
+                .find(item => item.key === entry[0])
+            verify(definition, "缺少角色视觉设定字段：" + entry[0])
+            verify(definition.label.length > 0, "缺少角色视觉字段名称：" + entry[0])
+            verify(projectController.updateBibleItemDetail(
+                projectController.bibleItems[0].id, entry[0], entry[1]))
+        }
+        tryVerify(function() {
+            const details = projectController.bibleItems[0].details
+            return details.costume === "深蓝色长风衣"
+                && details.hairstyle === "齐肩微卷发"
+                && details.ageAppearance === "约三十岁"
+                && details.bodyType === "高挑偏瘦"
+                && details.signatureFeatures === "右眉尾有一道浅疤"
         })
 
         verify(projectController.addBibleItemReference(projectController.bibleItems[0].id,
@@ -1130,7 +1151,7 @@ TestCase {
         }))
         dialog.selectedOperation = "bible_suggest"
         compare(dialog.targetOptions()[0].type, "project")
-        compare(dialog.bibleDetailFields("character").length, 10)
+        compare(dialog.bibleDetailFields("character").length, 15)
         dialog.loadBibleCandidateReview({
             operation: "bible_suggest",
             status: "succeeded",

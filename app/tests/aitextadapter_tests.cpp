@@ -2371,7 +2371,12 @@ void verifyGenerationConfirmationAndCandidateFlow()
             {QStringLiteral("description"), QStringLiteral("试图找回被删掉的故事。")},
             {QStringLiteral("certaintyStatus"), QStringLiteral("provisional")},
             {QStringLiteral("details"), QJsonObject{
-                 {QStringLiteral("goal"), QStringLiteral("找回故事原稿。")}}}
+                 {QStringLiteral("goal"), QStringLiteral("找回故事原稿。")},
+                 {QStringLiteral("costume"), QStringLiteral("深蓝色长风衣")},
+                 {QStringLiteral("hairstyle"), QStringLiteral("齐肩微卷发")},
+                 {QStringLiteral("ageAppearance"), QStringLiteral("约三十岁")},
+                 {QStringLiteral("bodyType"), QStringLiteral("高挑偏瘦")},
+                 {QStringLiteral("signatureFeatures"), QStringLiteral("右眉尾有一道浅疤")}}}
         },
         QJsonObject{
             {QStringLiteral("selected"), false},
@@ -2416,6 +2421,21 @@ void verifyGenerationConfirmationAndCandidateFlow()
                 && acceptedBibleItems.last().toMap().value(QStringLiteral("details")).toMap()
                        .value(QStringLiteral("goal")).toString()
                        == QStringLiteral("找回故事原稿。")
+                && acceptedBibleItems.last().toMap().value(QStringLiteral("details")).toMap()
+                       .value(QStringLiteral("costume")).toString()
+                       == QStringLiteral("深蓝色长风衣")
+                && acceptedBibleItems.last().toMap().value(QStringLiteral("details")).toMap()
+                       .value(QStringLiteral("hairstyle")).toString()
+                       == QStringLiteral("齐肩微卷发")
+                && acceptedBibleItems.last().toMap().value(QStringLiteral("details")).toMap()
+                       .value(QStringLiteral("ageAppearance")).toString()
+                       == QStringLiteral("约三十岁")
+                && acceptedBibleItems.last().toMap().value(QStringLiteral("details")).toMap()
+                       .value(QStringLiteral("bodyType")).toString()
+                       == QStringLiteral("高挑偏瘦")
+                && acceptedBibleItems.last().toMap().value(QStringLiteral("details")).toMap()
+                       .value(QStringLiteral("signatureFeatures")).toString()
+                       == QStringLiteral("右眉尾有一道浅疤")
                 && projectController.aiTask(bibleTaskId).value(QStringLiteral("status")).toString()
                        == QStringLiteral("accepted"),
             QStringLiteral("逐项确认没有只采纳选定设定，或丢失暂定状态和详情。"));

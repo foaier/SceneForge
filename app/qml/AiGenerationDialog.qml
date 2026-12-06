@@ -1203,6 +1203,11 @@ Dialog {
                 {key: "personality", label: qsTr("性格")},
                 {key: "speechStyle", label: qsTr("说话方式")},
                 {key: "appearance", label: qsTr("外观")},
+                {key: "costume", label: qsTr("常用服装")},
+                {key: "hairstyle", label: qsTr("发型")},
+                {key: "ageAppearance", label: qsTr("年龄感")},
+                {key: "bodyType", label: qsTr("体态")},
+                {key: "signatureFeatures", label: qsTr("标志特征")},
                 {key: "relationships", label: qsTr("关系")},
                 {key: "growth", label: qsTr("成长变化")}
             ],

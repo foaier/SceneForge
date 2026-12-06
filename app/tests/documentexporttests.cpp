@@ -92,7 +92,8 @@ void verifySelectionRules()
     BibleItemDraft character;
     character.id = QStringLiteral("character"); character.itemType = QStringLiteral("character");
     character.name = QStringLiteral("角色名"); character.description = QStringLiteral("CHARACTER_SENTINEL");
-    character.details = {{"goal", "GOAL_SENTINEL"}, {"unknownPrivate", "UNKNOWN_PRIVATE_SENTINEL"}};
+    character.details = {{"goal", "GOAL_SENTINEL"}, {"costume", "COSTUME_SENTINEL"},
+        {"unknownPrivate", "UNKNOWN_PRIVATE_SENTINEL"}};
     character.references.append(BibleItemDraft::Reference{QStringLiteral("PRIVATE_SOURCE_PATH"), QStringLiteral("PRIVATE_REFERENCE_PURPOSE")});
     BibleItemDraft setting;
     setting.id = QStringLiteral("setting"); setting.itemType = QStringLiteral("story_rule");
@@ -116,7 +117,9 @@ void verifySelectionRules()
     serialized = QJsonDocument::fromVariant(snapshot).toJson();
     require(serialized.contains("PRIVATE_NOTE_SENTINEL") && serialized.contains("PRIVATE_EDITION_SENTINEL")
         && serialized.contains("CHARACTER_SENTINEL") && serialized.contains("SETTING_SENTINEL")
-        && serialized.contains("GOAL_SENTINEL") && !serialized.contains("UNKNOWN_PRIVATE_SENTINEL")
+        && serialized.contains("GOAL_SENTINEL") && serialized.contains("COSTUME_SENTINEL")
+        && snapshot.value("preview").toString().contains(QStringLiteral("常用服装：COSTUME_SENTINEL"))
+        && !serialized.contains("UNKNOWN_PRIVATE_SENTINEL")
         && !serialized.contains("PRIVATE_SOURCE_PATH") && !serialized.contains("PRIVATE_REFERENCE_PURPOSE"),
         QStringLiteral("勾选附录后字段范围错误。"));
     selected.insert("scope", "project");
