@@ -111,6 +111,10 @@ Fountain/FDX 的明确结构会提供类型建议，仍须人工校正确认。�
 
 需要 CMake、Ninja、C++20 编译器和包含 Qt Quick、Qt Quick Controls、Qt SQL 的 Qt 6 安装，以及固定 libzip 1.12.1、zlib 1.4、PDFium 160.0.8179.0。Qt 与 C++ 编译器必须使用相互匹配的工具链。
 
+实际剪辑的媒体探测依赖可选构建参数 `-DSCENEFORGE_FFMPEG_PREFIX="<已验证的 FFmpeg 8.1 shared SDK 根目录>"`，当前只接入 Windows/MinGW。配置后在构建目录 `media-probe/` 生成独立探测进程并复制其四个媒体运行库；应用核心不链接 FFmpeg。没有配置时报告能力不可用。作品中的“多镜头剪辑版本…”支持建立版本、维护轨道、核验真实来源后添加片段、调整裁剪/位置/音量及保存重开。真实解码、进程预算、序列核验和编辑专项分别为 `DecodedMediaProbeTests`、`MediaProbeBudgetTests`、`SequenceMediaProbeTests`、`SequenceEditorTests`。完整边界见[媒体管线第 46 节](../docs/development/media-pipeline.md#46-完整解码探测工作进程与序列核验2026-12-07)及第 51 节；完整发行依赖与许可交付仍待验收。
+
+实际序列的声音/画面适配另需 `-DSCENEFORGE_MLT_SOURCE="<已验证的 MLT 7.42.0 源码目录>" -DSCENEFORGE_MLT_BUILD="<对应构建目录>"`。它产生独立的声音/画面适配库、`sequence-engine/SceneForgeSequenceWorker.exe` 和 `sequence-video/SceneForgePictureWorker.exe`。构建按实际 PE 依赖收集运行库；声音包只带核心模块，画面包另带 avformat。调用端通过任务快照和回执取得精确采样选区或有限 RGBA64 帧块，支持取消、超时、来源/输出复核和父进程异常退出保护。画面支持已核验色彩的有限来源，不等于全部视频格式或实时性能承诺。主程序不直接加载 MLT；剪辑编辑独立可用，音画共同预览依赖上述实际工作进程。会话、预算和独立任务边界见[媒体管线第 48–50 节](../docs/development/media-pipeline.md#50-实际多镜头画面与独立帧块任务2026-12-07)，最新联调状态以 RFC-005 任务台账为准。 共同预览可明确启用本机画面缓存（保留上限 4 GiB），重复同一区间时复用；取消勾选可从原件重新生成，独立清理按钮需确认。缓存损坏会重新生成，原件仍须存在且身份一致。此功能是显示帧缓存，尚非完整素材级代理。
+
 ```powershell
 cmake -S app -B app/build -G Ninja -DCMAKE_PREFIX_PATH="<Qt安装前缀>" -Dlibzip_DIR="<依赖安装目录>/lib/cmake/libzip" -DZLIB_LIBRARY="<依赖安装目录>/lib/libzs.a" -DZLIB_INCLUDE_DIR="<依赖安装目录>/include" -DPDFium_DIR="<固定PDFium包目录>"
 cmake --build app/build

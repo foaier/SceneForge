@@ -14,6 +14,27 @@ qt_add_executable(SceneForge WIN32
 )
 
 add_library(sceneforge_core STATIC
+    src/media/frametime.h
+    src/media/frametime.cpp
+    src/project/editsequence.h
+    src/project/editsequence.cpp
+    src/project/sequencesubtitles.cpp
+    src/project/sequencesubtitlemigration.cpp
+    src/project/editsequencechanges.cpp
+    src/project/editsequencecodec.h
+    src/project/editsequencecodec.cpp
+    src/project/editsequencestore.h
+    src/project/editsequencestore.cpp
+    src/project/editsequencestructure.h
+    src/project/editsequencestructure.cpp
+    src/project/sequenceinputs.h
+    src/project/sequenceinputs.cpp
+    src/media/sequenceassetsnapshot.h
+    src/media/sequenceassetsnapshot.cpp
+    src/platform/mediatemporarydirectory.h
+    src/platform/mediatemporarydirectory.cpp
+    src/media/mediatemporarycleanupcontroller.h
+    src/media/mediatemporarycleanupcontroller.cpp
     src/platform/directorywriteprobe.cpp
     src/platform/directorywriteprobe.h
     src/platform/trash.cpp
@@ -47,6 +68,155 @@ add_library(sceneforge_core STATIC
     src/project/scenescriptchanges.h
     src/project/scenebreakdown.cpp
     src/project/scenebreakdown.h
+    src/project/voiceprofile.cpp
+    src/project/voiceauthorization.cpp
+    src/project/voiceauthorization.h
+    src/project/voiceauthorizationstore.cpp
+    src/project/voiceauthorizationstore.h
+    src/project/projectcontrollervoiceauthorizations.cpp
+    src/project/voiceprofile.h
+    src/project/voiceprofilestore.cpp
+    src/project/voiceprofilestore.h
+    src/project/projectcontrollervoiceprofiles.cpp
+    src/project/dialogueline.cpp
+    src/project/dialogueline.h
+    src/project/dialoguelinestore.cpp
+    src/project/dialoguelinestore.h
+    src/project/projectcontrollerdialogue.cpp
+    src/project/audioclip.cpp
+    src/project/audioclip.h
+    src/project/subtitletrack.cpp
+    src/project/subtitletrack.h
+    src/project/subtitletrackstore.cpp
+    src/project/subtitletrackstore.h
+    src/project/projectcontrollersubtitles.cpp
+    src/project/projectcontrollersequences.cpp
+    src/project/projectcontrollersequenceedits.cpp
+    src/project/projectcontrollersequencesubtitles.cpp
+    src/project/sequencesourcechoices.cpp
+    src/project/sequencesourcechoices.h
+    src/project/soundcue.cpp
+    src/project/soundcue.h
+    src/project/soundcuestore.cpp
+    src/project/soundcuestore.h
+    src/project/projectcontrollersoundcues.cpp
+    src/project/soundmixplan.cpp
+    src/project/soundmixplan.h
+    src/media/pcmsample.cpp
+    src/media/pcmsample.h
+    src/media/pcmresampler.cpp
+    src/media/pcmresampler.h
+    src/media/pcmmixer.cpp
+    src/media/pcmmixer.h
+    src/media/pcmmixrenderer.cpp
+    src/media/pcmmixrenderer.h
+    src/media/soundmixpreviewcontroller.cpp
+    src/media/soundmixpreviewcontroller.h
+    src/media/soundmixpreviewjob.cpp
+    src/media/soundmixpreviewjob.h
+    src/media/soundmixsubtitles.cpp
+    src/media/soundmixsubtitles.h
+    src/media/soundmixjob.cpp
+    src/media/soundmixjob.h
+    src/media/soundmixfile.cpp
+    src/media/soundmixfile.h
+    src/media/soundaudiocontroller.cpp
+    src/media/soundaudiocontroller.h
+    src/project/dialogueaudio.cpp
+    src/project/dialoguemedialink.cpp
+    src/project/dialoguemedialink.h
+    src/project/dialoguemedialinkmigration.cpp
+    src/project/audioformatmigration.cpp
+    src/project/audioformatmigration.h
+    src/project/projectcontrollerdialoguemedia.cpp
+    src/project/dialogueaudio.h
+    src/project/dialogueaudioreview.cpp
+    src/project/dialogueaudioreview.h
+    src/project/projectcontrollerdialogueaudio.cpp
+    src/media/waveaudio.cpp
+    src/media/audiodecodesnapshot.cpp
+    src/media/audiodecodesnapshot.h
+    src/platform/nativeaudiodecoder.cpp
+    src/platform/nativeaudiodecoder.h
+    src/platform/nativevideoreader.cpp
+    src/platform/nativevideoreader.h
+    src/platform/nativevideoframes.cpp
+    src/platform/nativevideoframes.h
+    src/platform/nativevideoframecopy.cpp
+    src/platform/nativevideoframecopy.h
+    src/platform/nativevideotiming.cpp
+    src/platform/nativevideotiming.h
+    src/media/subtitlecues.cpp
+    src/media/subtitlecues.h
+    src/media/verifiedmediasnapshot.cpp
+    src/media/verifiedmediasnapshot.h
+    src/media/dialoguepreviewcontroller.cpp
+    src/media/subtitlepreviewcontext.cpp
+    src/media/subtitlepreviewcontext.h
+    src/media/dialoguepreviewcontroller.h
+    src/media/dialoguepreviewjob.cpp
+    src/media/dialoguepreviewjob.h
+    src/media/previewframemailbox.h
+    src/media/videopreviewcache.cpp
+    src/media/videopreviewcache.h
+    src/media/dialoguemediacontext.cpp
+    src/media/dialoguemediacontext.h
+    src/media/dialoguemediabatchplan.cpp
+    src/media/formalsubtitlebatchplan.cpp
+    src/media/dialoguemediabatchplan.h
+    src/media/dialoguemediabatchjob.cpp
+    src/media/dialoguemediabatchjob.h
+    src/media/dialoguemediabatchcontroller.cpp
+    src/media/dialoguemediabatchcontroller.h
+    src/media/dialoguemediacheckjob.cpp
+    src/media/dialoguemediacheckjob.h
+    src/media/dialoguemediacheckcontroller.cpp
+    src/media/dialoguemediacheckcontroller.h
+    src/media/waveaudio.h
+    src/media/dialogueaudiojob.cpp
+    src/media/dialogueaudiojob.h
+    src/media/dialogueaudiocontroller.cpp
+    src/media/dialoguecandidate.h
+    src/media/dialoguecandidate.cpp
+    src/media/speechplan.h
+    src/media/speechplan.cpp
+    src/media/pcmsignalanalysis.h
+    src/media/pcmsignalanalysis.cpp
+    src/media/audiosignalcheckjob.h
+    src/media/audiosignalcheckjob.cpp
+    src/media/audiosignalcheckcontroller.h
+    src/media/audiosignalcheckcontroller.cpp
+    src/media/dialogueaudiocontroller.h
+    src/platform/nativespeech.cpp
+    src/platform/nativespeech.h
+    src/project/speechprovenance.cpp
+    src/project/speechprovenance.h
+    src/project/speechselection.cpp
+    src/project/speechselection.h
+    src/project/voiceselectionmigration.cpp
+    src/project/voiceselectionmigration.h
+    src/project/dialoguemixsettings.h
+    src/project/dialoguemixsettings.cpp
+    src/project/dialoguemixmigration.h
+    src/project/dialoguemixmigration.cpp
+    src/project/projectcontrollervoiceselection.cpp
+    src/project/projectcontrollerspeechplan.cpp
+    src/media/speechsettings.cpp
+    src/media/speechsettings.h
+    src/media/speechgenerationjob.cpp
+    src/media/speechgenerationjob.h
+    src/media/speechgenerationcontroller.cpp
+    src/media/speechgenerationcontroller.h
+    src/media/speechbatchcontroller.cpp
+    src/media/speechbatchcontroller.h
+    src/platform/pcmaudiostream.cpp
+    src/platform/pcmaudiostream.h
+    src/media/waveassetio.cpp
+    src/media/waveassetio.h
+    src/media/wavestreamjob.cpp
+    src/media/wavestreamjob.h
+    src/platform/pcmaudiooutput.cpp
+    src/platform/pcmaudiooutput.h
     src/project/scenebiblereferences.cpp
     src/project/scenebiblereferences.h
     src/project/scenereferencestore.cpp
@@ -177,7 +347,7 @@ target_link_libraries(sceneforge_core
 )
 
 if(WIN32)
-    target_link_libraries(sceneforge_core PUBLIC Advapi32)
+    target_link_libraries(sceneforge_core PUBLIC sapi Advapi32 Winmm mfplat mfreadwrite mfuuid ole32)
 endif()
 
 qt_add_qml_module(SceneForge
@@ -192,6 +362,32 @@ qt_add_qml_module(SceneForge
         qml/ShotWorkflowControl.qml
         qml/ShotAssociationsPanel.qml
         qml/SceneDetailsDialog.qml
+        qml/VoiceProfileDialog.qml
+        qml/VoiceAuthorizationDialog.qml
+        qml/DialogueManagerDialog.qml
+        qml/SubtitleManagerDialog.qml
+        qml/SubtitleSegmentDialog.qml
+        qml/DialogueEditorDialog.qml
+        qml/AudioCandidateDialog.qml
+        qml/SoundManagerDialog.qml
+        qml/SoundMixDialog.qml
+        qml/SoundMixPreviewDialog.qml
+        qml/SequenceManagerDialog.qml
+        qml/SequencePreviewDialog.qml
+        qml/SequenceSubtitleDialog.qml
+        qml/SequenceClipDialog.qml
+        qml/NativeSpeechDialog.qml
+        qml/VoiceSelectionDialog.qml
+        qml/SpeechPlanDialog.qml
+        qml/SpeechPlanSummary.js
+        qml/AudioSignalCheckDialog.qml
+        qml/MediaTemporaryCleanupDialog.qml
+        qml/NativeSpeechBatchDialog.qml
+        qml/DialogueAudioDialog.qml
+        qml/DialoguePreviewDialog.qml
+        qml/DialogueMediaBatchDialog.qml
+        qml/DialogueMediaCheckDialog.qml
+        qml/DialogueAudioReviewDialog.qml
         qml/SceneReviewDialog.qml
         qml/StoryStructureDialog.qml
         qml/SceneExtractionDialog.qml
@@ -226,6 +422,8 @@ target_link_libraries(SceneForge
 )
 
 include(CTest)
+include(cmake/MediaProbe.cmake)
+include(cmake/SequenceEngine.cmake)
 include(cmake/DocumentWorker.cmake)
 include(cmake/DocumentExport.cmake)
 if(BUILD_TESTING)
@@ -426,6 +624,167 @@ if(BUILD_TESTING)
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 
     qt_add_executable(AiVideoContractTests tests/aivideocontracttests.cpp)
+    qt_add_executable(VoiceProfileTests tests/voiceprofiletests.cpp)
+    qt_add_executable(VoiceAuthorizationTests tests/voiceauthorizationtests.cpp)
+    target_link_libraries(VoiceAuthorizationTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME VoiceAuthorizationTests COMMAND VoiceAuthorizationTests)
+    set_tests_properties(VoiceAuthorizationTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(EditSequenceTests tests/editsequencetests.cpp)
+    qt_add_executable(SequenceSubtitleTests tests/sequencesubtitletests.cpp)
+    target_link_libraries(SequenceSubtitleTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME SequenceSubtitleTests COMMAND SequenceSubtitleTests)
+    set_tests_properties(SequenceSubtitleTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    target_link_libraries(EditSequenceTests PRIVATE sceneforge_core Qt6::Core)
+    add_test(NAME EditSequenceTests COMMAND EditSequenceTests)
+    set_tests_properties(EditSequenceTests PROPERTIES TIMEOUT 30
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(EditSequenceStorageTests tests/editsequencestoragetests.cpp)
+    target_link_libraries(EditSequenceStorageTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME EditSequenceStorageTests COMMAND EditSequenceStorageTests)
+    set_tests_properties(EditSequenceStorageTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(SequenceAssetSnapshotTests tests/sequenceassetsnapshottests.cpp)
+    target_link_libraries(SequenceAssetSnapshotTests PRIVATE sceneforge_core Qt6::Core)
+    add_test(NAME SequenceAssetSnapshotTests COMMAND SequenceAssetSnapshotTests)
+    set_tests_properties(SequenceAssetSnapshotTests PROPERTIES TIMEOUT 60
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(SubtitleTrackTests tests/subtitletracktests.cpp)
+    target_link_libraries(SubtitleTrackTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME SubtitleTrackTests COMMAND SubtitleTrackTests)
+    set_tests_properties(SubtitleTrackTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(DialogueLineTests tests/dialoguelinetests.cpp)
+    qt_add_executable(WaveStreamTests tests/wavestreamtests.cpp)
+    qt_add_executable(SoundMixPreviewTests tests/soundmixpreviewtests.cpp tests/videofixture.cpp)
+    target_link_libraries(SoundMixPreviewTests PRIVATE sceneforge_core Qt6::Core Qt6::Gui)
+    add_test(NAME SoundMixPreviewTests COMMAND SoundMixPreviewTests)
+    set_tests_properties(SoundMixPreviewTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(DialoguePreviewTests tests/dialoguepreviewtests.cpp tests/videofixture.cpp)
+    target_link_libraries(DialoguePreviewTests PRIVATE sceneforge_core Qt6::Core Qt6::Gui)
+    add_test(NAME DialoguePreviewTests COMMAND DialoguePreviewTests)
+    set_tests_properties(DialoguePreviewTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(NativePreviewTests tests/nativepreviewtests.cpp tests/videofixture.cpp)
+    target_link_libraries(NativePreviewTests PRIVATE sceneforge_core Qt6::Core Qt6::Gui)
+    add_test(NAME NativePreviewTests COMMAND NativePreviewTests)
+    set_tests_properties(NativePreviewTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(MediaTimingTests tests/mediatimingtests.cpp tests/videofixture.cpp)
+    qt_add_executable(DialogueMediaCheckTests tests/dialoguemediachecktests.cpp tests/videofixture.cpp)
+    qt_add_executable(DialogueMediaBatchTests tests/dialoguemediabatchtests.cpp tests/videofixture.cpp)
+    target_link_libraries(DialogueMediaBatchTests PRIVATE sceneforge_core Qt6::Core)
+    add_test(NAME DialogueMediaBatchTests COMMAND DialogueMediaBatchTests)
+    set_tests_properties(DialogueMediaBatchTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(DialogueMediaLinkTests tests/dialoguemedialinktests.cpp tests/videofixture.cpp)
+    target_link_libraries(DialogueMediaLinkTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME DialogueMediaLinkTests COMMAND DialogueMediaLinkTests)
+    set_tests_properties(DialogueMediaLinkTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    target_link_libraries(DialogueMediaCheckTests PRIVATE sceneforge_core Qt6::Core)
+    add_test(NAME DialogueMediaCheckTests COMMAND DialogueMediaCheckTests)
+    set_tests_properties(DialogueMediaCheckTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    target_link_libraries(MediaTimingTests PRIVATE sceneforge_core Qt6::Core)
+    add_test(NAME MediaTimingTests COMMAND MediaTimingTests)
+    set_tests_properties(MediaTimingTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(NativeRecordingTests tests/nativerecordingtests.cpp prototypes/native-audio-probe/encodedfixture.cpp)
+    target_link_libraries(NativeRecordingTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME NativeRecordingTests COMMAND NativeRecordingTests)
+    set_tests_properties(NativeRecordingTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    target_link_libraries(WaveStreamTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME WaveStreamTests COMMAND WaveStreamTests)
+    set_tests_properties(WaveStreamTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(SoundCueTests tests/soundcuetests.cpp)
+    qt_add_executable(PcmResamplerTests tests/pcmresamplertests.cpp)
+    qt_add_executable(PcmFormatTests tests/pcmformattests.cpp)
+    qt_add_executable(HighResolutionAudioTests tests/highresolutionaudiotests.cpp)
+    qt_add_executable(SpeechGenerationTests tests/speechgenerationtests.cpp)
+    qt_add_executable(SpeechBatchTests tests/speechbatchtests.cpp)
+    qt_add_executable(VoiceSelectionTests tests/voiceselectiontests.cpp)
+    qt_add_executable(SpeechPlanTests tests/speechplantests.cpp)
+    qt_add_executable(AudioSignalCheckTests tests/audiosignalchecktests.cpp)
+    qt_add_executable(MediaTemporaryTests tests/mediatemporarytests.cpp)
+    qt_add_executable(DialogueMixTests tests/dialoguemixtests.cpp)
+    target_link_libraries(DialogueMixTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME DialogueMixTests COMMAND DialogueMixTests)
+    set_tests_properties(DialogueMixTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    target_link_libraries(MediaTemporaryTests PRIVATE sceneforge_core Qt6::Core)
+    add_test(NAME MediaTemporaryTests COMMAND MediaTemporaryTests)
+    set_tests_properties(MediaTemporaryTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(AudioSignalBatchTests tests/audiosignalbatchtests.cpp)
+    target_link_libraries(AudioSignalBatchTests PRIVATE sceneforge_core Qt6::Core)
+    add_test(NAME AudioSignalBatchTests COMMAND AudioSignalBatchTests)
+    set_tests_properties(AudioSignalBatchTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    target_link_libraries(AudioSignalCheckTests PRIVATE sceneforge_core Qt6::Core)
+    add_test(NAME AudioSignalCheckTests COMMAND AudioSignalCheckTests)
+    set_tests_properties(AudioSignalCheckTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    target_link_libraries(SpeechPlanTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME SpeechPlanTests COMMAND SpeechPlanTests)
+    set_tests_properties(SpeechPlanTests PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    target_link_libraries(VoiceSelectionTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME VoiceSelectionTests COMMAND VoiceSelectionTests)
+    set_tests_properties(VoiceSelectionTests PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    target_link_libraries(SpeechBatchTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME SpeechBatchTests COMMAND SpeechBatchTests)
+    set_tests_properties(SpeechBatchTests PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    target_link_libraries(SpeechGenerationTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME SpeechGenerationTests COMMAND SpeechGenerationTests)
+    set_tests_properties(SpeechGenerationTests PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    target_link_libraries(HighResolutionAudioTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME HighResolutionAudioTests COMMAND HighResolutionAudioTests)
+    set_tests_properties(HighResolutionAudioTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    target_link_libraries(PcmFormatTests PRIVATE sceneforge_core Qt6::Core)
+    add_test(NAME PcmFormatTests COMMAND PcmFormatTests)
+    set_tests_properties(PcmFormatTests PROPERTIES TIMEOUT 60
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    target_link_libraries(PcmResamplerTests PRIVATE sceneforge_core Qt6::Core)
+    add_test(NAME PcmResamplerTests COMMAND PcmResamplerTests)
+    set_tests_properties(PcmResamplerTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(StreamingMixTests tests/streamingmixtests.cpp)
+    target_link_libraries(StreamingMixTests PRIVATE sceneforge_core Qt6::Core)
+    add_test(NAME StreamingMixTests COMMAND StreamingMixTests)
+    set_tests_properties(StreamingMixTests PROPERTIES TIMEOUT 180
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    target_link_libraries(SoundCueTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME SoundCueTests COMMAND SoundCueTests)
+    set_tests_properties(SoundCueTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(PcmMixTests prototypes/audio-mix-probe/mixtests.cpp)
+    target_link_libraries(PcmMixTests PRIVATE sceneforge_core Qt6::Core)
+    add_test(NAME PcmMixTests COMMAND PcmMixTests)
+    set_tests_properties(PcmMixTests PROPERTIES TIMEOUT 60
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(DialogueAudioTests tests/dialogueaudiotests.cpp)
+    target_link_libraries(DialogueAudioTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME DialogueAudioTests COMMAND DialogueAudioTests)
+    set_tests_properties(DialogueAudioTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    target_link_libraries(DialogueLineTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME DialogueLineTests COMMAND DialogueLineTests)
+    set_tests_properties(DialogueLineTests PROPERTIES TIMEOUT 90
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    target_link_libraries(VoiceProfileTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME VoiceProfileTests COMMAND VoiceProfileTests)
+    set_tests_properties(VoiceProfileTests PROPERTIES TIMEOUT 90
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+
     target_link_libraries(AiVideoContractTests PRIVATE sceneforge_core Qt6::Core)
     add_test(NAME AiVideoContractTests COMMAND AiVideoContractTests)
 
@@ -461,6 +820,7 @@ if(BUILD_TESTING)
     add_test(NAME AiStoryboardCandidateTests COMMAND AiStoryboardCandidateTests)
 
     qt_add_executable(ProjectUiTests
+        tests/videofixture.cpp
         tests/projectuitests.cpp
         tests/projectremovaltestbackend.h
         tests/nativefiledialogdriver.h
@@ -469,6 +829,7 @@ if(BUILD_TESTING)
     target_link_libraries(ProjectUiTests
         PRIVATE
             sceneforge_core
+            sceneforge_sequence_ui
             Qt6::Quick
             Qt6::QuickControls2
             Qt6::QuickTest
@@ -479,6 +840,12 @@ if(BUILD_TESTING)
     )
     add_test(NAME ProjectUiTests COMMAND ProjectUiTests -o "${CMAKE_CURRENT_BINARY_DIR}/project-ui-results.txt,txt")
     add_dependencies(ProjectUiTests SceneForgeDocumentWorker SceneForgeExportWorker DocumentExportTests)
+    if(TARGET SceneForgeMediaProbeWorker)
+        add_dependencies(ProjectUiTests SceneForgeMediaProbeWorker)
+    endif()
+    if(TARGET SceneForgePictureWorker)
+        add_dependencies(ProjectUiTests SceneForgePictureWorker SceneForgeSequenceWorker)
+    endif()
     set_tests_properties(ProjectUiTests PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"

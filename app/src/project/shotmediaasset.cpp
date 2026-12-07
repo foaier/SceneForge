@@ -19,7 +19,7 @@ constexpr qint64 hashChunkSize = 1024LL * 1024LL;
 QStringList supportedFormats(const QString& mediaType)
 {
     if (mediaType == QStringLiteral("video")) {
-        return {QStringLiteral("mp4"), QStringLiteral("mov"), QStringLiteral("m4v")};
+        return {QStringLiteral("mp4"), QStringLiteral("mov"), QStringLiteral("m4v"), QStringLiteral("mkv")};
     }
     if (mediaType == QStringLiteral("audio")) {
         return {QStringLiteral("wav"), QStringLiteral("mp3"), QStringLiteral("m4a"),
@@ -81,7 +81,10 @@ bool validateMediaAsset(const MediaAssetDraft& asset, QString* error)
         || !isShotMediaType(asset.mediaType)
         || !supportedFormats(asset.mediaType).contains(normalizedFormat)
         || asset.sourceName.trimmed().isEmpty() || asset.sourceName.size() > 512
-        || asset.relativePath != expectedPath
+        || (asset.relativePath != expectedPath
+            && !(asset.mediaType == QStringLiteral("audio")
+                && (asset.relativePath == QStringLiteral("media/originals/dialogue-audio/%1.%2").arg(asset.id, normalizedFormat)
+                    || asset.relativePath == QStringLiteral("media/originals/sound-audio/%1.%2").arg(asset.id, normalizedFormat))))
         || asset.sha256.size() != 64
         || !std::all_of(asset.sha256.cbegin(), asset.sha256.cend(), [](QChar value) {
                return (value >= QLatin1Char('0') && value <= QLatin1Char('9'))

@@ -1,4 +1,8 @@
+#include "voiceauthorizationstore.h"
 #include "projectrepository.h"
+#include "audioformatmigration.h"
+#include "voiceselectionmigration.h"
+#include "dialoguemixmigration.h"
 #include "storyimpactlocations.h"
 #include "visualasset.h"
 #include "shotmediaasset.h"
@@ -10,6 +14,12 @@
 #include "biblecatalog.h"
 #include "scenebiblereferences.h"
 #include "scenereferencestore.h"
+#include "voiceprofilestore.h"
+#include "dialoguelinestore.h"
+#include "soundcuestore.h"
+#include "subtitletrackstore.h"
+#include "editsequencestore.h"
+#include "editsequencecodec.h"
 #include "scriptcatalog.h"
 #include "storyimpactanalyzer.h"
 #include "../platform/librarypathvalidator.h"
@@ -598,11 +608,27 @@ QJsonObject bibleItemSnapshot(const BibleItemDraft& item)
     };
 }
 
-QJsonObject projectSnapshot(const ProjectDraft& project)
+QJsonObject projectSnapshot(const ProjectDraft& project, QString* error = nullptr)
 {
     QJsonArray episodes;
     QJsonArray bibleItems;
     QJsonArray mediaAssets;
+    QJsonArray voiceProfiles;
+    for (const auto& profile : project.voiceProfiles) voiceProfiles.append(QJsonObject::fromVariantMap(voiceProfileMap(profile)));
+    QJsonArray voiceAuthorizations;
+    for (const auto& record : project.voiceAuthorizations) voiceAuthorizations.append(QJsonObject::fromVariantMap(voiceAuthorizationMap(record)));
+    QJsonArray editSequences;
+    for (const auto& sequence : project.editSequences) {
+        QByteArray encoded;
+        if (!encodeEditSequence(sequence, &encoded, error)) return {};
+        editSequences.append(QJsonDocument::fromJson(encoded).object());
+    }
+    QJsonArray subtitleTracks;
+    for (const auto& track : project.subtitleTracks) subtitleTracks.append(QJsonObject::fromVariantMap(subtitleTrackMap(track)));
+    QJsonArray soundCues;
+    for (const auto& cue : project.soundCues) soundCues.append(QJsonObject::fromVariantMap(soundCueMap(cue)));
+    QJsonArray dialogueLines;
+    for (const auto& line : project.dialogueLines) dialogueLines.append(QJsonObject::fromVariantMap(dialogueLineMap(line)));
     QList<BibleItemDraft> sortedBibleItems = project.bibleItems;
     std::sort(sortedBibleItems.begin(), sortedBibleItems.end(),
               [](const BibleItemDraft& left,
@@ -632,6 +658,12 @@ QJsonObject projectSnapshot(const ProjectDraft& project)
         {QStringLiteral("brief"), briefSnapshot(project.brief)},
         {QStringLiteral("contentStatus"), project.contentStatus},
         {QStringLiteral("bibleItems"), bibleItems},
+        {QStringLiteral("voiceProfiles"), voiceProfiles},
+        {QStringLiteral("dialogueLines"), dialogueLines},
+        {QStringLiteral("soundCues"), soundCues},
+        {QStringLiteral("subtitleTracks"), subtitleTracks},
+        {QStringLiteral("editSequences"), editSequences},
+        {QStringLiteral("voiceAuthorizations"), voiceAuthorizations},
         {QStringLiteral("mediaAssets"), mediaAssets},
         {QStringLiteral("episodes"), episodes}
     };
@@ -1647,6 +1679,14 @@ bool ProjectRepository::loadDraft(ProjectDraft* draft,
     if (!documents::loadImportRecords(m_database, &loaded.documentImports, errorMessage)) {
         return false;
     }
+    if (!loadVoiceProfiles(m_database, &loaded.voiceProfiles, errorMessage)
+        || !validateVoiceProfiles(loaded, errorMessage)) return false;
+    if (!loadDialogueLines(m_database, &loaded.dialogueLines, errorMessage)
+        || !validateDialogueLines(loaded, errorMessage) || !validateDialogueAudio(loaded, errorMessage)) return false;
+    if (!loadVoiceAuthorizations(m_database, &loaded.voiceAuthorizations, errorMessage) || !validateVoiceAuthorizations(loaded, errorMessage)) return false;
+    if (!loadSubtitleTracks(m_database, &loaded.subtitleTracks, errorMessage) || !validateSubtitleTracks(loaded, errorMessage)) return false;
+    if (!loadEditSequences(m_database, &loaded.editSequences, errorMessage) || !validateProjectEditSequences(loaded, errorMessage)) return false;
+    if (!loadSoundCues(m_database, &loaded.soundCues, errorMessage) || !validateSoundCues(loaded, errorMessage)) return false;
     *draft = loaded;
     if (errorMessage != nullptr) {
         errorMessage->clear();
@@ -1968,6 +2008,12 @@ bool ProjectRepository::saveDraft(const ProjectDraft& inputDraft,
     }
 
     ProjectDraft previousDraft;
+    if (!validateVoiceAuthorizations(draft, errorMessage)) return false;
+    if (!validateVoiceProfiles(draft, errorMessage)) return false;
+    if (!validateDialogueLines(draft, errorMessage)) return false;
+    if (!validateSubtitleTracks(draft, errorMessage)) return false;
+    if (!validateProjectEditSequences(draft, errorMessage)) return false;
+    if (!validateDialogueAudio(draft, errorMessage) || !validateSoundCues(draft, errorMessage)) return false;
     if (!loadDraft(&previousDraft, errorMessage)) {
         return false;
     }
@@ -2687,16 +2733,31 @@ bool ProjectRepository::saveDraft(const ProjectDraft& inputDraft,
                     databaseFailure(QStringLiteral("无法记录修改历史"), query.lastError()));
         return false;
     };
-    const QJsonObject oldProjectSnapshot = projectSnapshot(previousDraft);
-    const QJsonObject newProjectSnapshot = projectSnapshot(draft);
+    const QJsonObject oldProjectSnapshot = projectSnapshot(previousDraft, errorMessage);
+    const QJsonObject newProjectSnapshot = projectSnapshot(draft, errorMessage);
+    if (oldProjectSnapshot.isEmpty() || newProjectSnapshot.isEmpty()) { rollback(); return false; }
     if (oldProjectSnapshot != newProjectSnapshot) {
         const bool briefChanged = oldProjectSnapshot.value(QStringLiteral("brief"))
                                   != newProjectSnapshot.value(QStringLiteral("brief"));
         const bool bibleChanged = oldProjectSnapshot.value(QStringLiteral("bibleItems"))
                                   != newProjectSnapshot.value(QStringLiteral("bibleItems"));
+        const bool voiceChanged = oldProjectSnapshot.value(QStringLiteral("voiceProfiles"))
+                                  != newProjectSnapshot.value(QStringLiteral("voiceProfiles"));
+        const bool authorizationChanged = oldProjectSnapshot.value(QStringLiteral("voiceAuthorizations")) != newProjectSnapshot.value(QStringLiteral("voiceAuthorizations"));
+        const bool subtitleChanged = oldProjectSnapshot.value(QStringLiteral("subtitleTracks")) != newProjectSnapshot.value(QStringLiteral("subtitleTracks"));
+        const bool sequenceChanged = oldProjectSnapshot.value(QStringLiteral("editSequences")) != newProjectSnapshot.value(QStringLiteral("editSequences"));
+        const bool soundChanged = oldProjectSnapshot.value(QStringLiteral("soundCues")) != newProjectSnapshot.value(QStringLiteral("soundCues"));
+        const bool dialogueChanged = oldProjectSnapshot.value(QStringLiteral("dialogueLines"))
+                                     != newProjectSnapshot.value(QStringLiteral("dialogueLines"));
         if (!insertHistory(QStringLiteral("project"), m_currentProject.id,
                            briefChanged ? QStringLiteral("作品创作简报已更新")
                            : bibleChanged ? QStringLiteral("创作圣经已更新")
+                           : voiceChanged ? QStringLiteral("角色声音设定已更新")
+                           : authorizationChanged ? QStringLiteral("声音授权范围或关联已更新")
+                           : subtitleChanged ? QStringLiteral("字幕轨与对白对应关系已更新")
+                           : sequenceChanged ? QStringLiteral("实际剪辑序列版本已更新")
+                           : soundChanged ? QStringLiteral("音乐与音效已更新")
+                           : dialogueChanged ? QStringLiteral("逐句对白已更新")
                                           : QStringLiteral("剧集结构已更新"),
                            newProjectSnapshot)) {
             rollback();
@@ -3014,6 +3075,18 @@ bool ProjectRepository::saveDraft(const ProjectDraft& inputDraft,
         return false;
     }
 
+    if (!saveVoiceProfiles(m_database, draft.voiceProfiles, errorMessage)) {
+        rollback();
+        return false;
+    }
+    if (!saveDialogueLines(m_database, draft.dialogueLines, errorMessage)
+        || !saveSoundCues(m_database, draft.soundCues, errorMessage)
+        || !saveSubtitleTracks(m_database, draft.subtitleTracks, errorMessage)
+        || !saveEditSequences(m_database, draft.editSequences, errorMessage)
+        || !saveVoiceAuthorizations(m_database, draft.voiceAuthorizations, errorMessage)) {
+        rollback();
+        return false;
+    }
     const QDateTime savedAt = QDateTime::currentDateTimeUtc();
     {
         QSqlQuery timestampQuery(m_database);
@@ -3373,13 +3446,23 @@ bool ProjectRepository::migrateProjectDatabase(QSqlDatabase& database,
                     &schemaVersion, errorMessage)) {
         return false;
     }
-    if (schemaVersion.toInt() == 23) {
+    if (schemaVersion.toInt() == 37) {
         return true;
     }
-    if (schemaVersion.toInt() < 1 || schemaVersion.toInt() > 23) {
+    if (schemaVersion.toInt() < 1 || schemaVersion.toInt() > 37) {
         assignError(errorMessage, QStringLiteral("作品数据库版本不受当前应用支持。"));
         return false;
     }
+
+    if (schemaVersion.toInt() < 36 && database.tables().contains(QStringLiteral("edit_sequence_versions"))) {
+        assignError(errorMessage, QStringLiteral("旧版数据库包含未来剪辑表，未执行迁移，请保留原件供检查。")); return false;
+    }
+    if (schemaVersion.toInt() < 35 && database.tables().contains(QStringLiteral("subtitle_tracks"))) {
+        assignError(errorMessage, QStringLiteral("旧版数据库包含未来字幕表，未执行迁移，请保留原件供检查。")); return false;
+    }
+
+    // 在任何逐版本写入之前拒绝未来字段，避免先升级到 v33 才发现来源版本不合法。
+    if (schemaVersion.toInt() >= 25 && schemaVersion.toInt() < 34 && !validateNoPrematureDialogueMix(database, errorMessage)) return false;
 
     const QString migrationBackupDirectory = QDir(projectPath).filePath(
         QStringLiteral("backups/migrations"));
@@ -3447,6 +3530,150 @@ bool ProjectRepository::migrateProjectDatabase(QSqlDatabase& database,
         }
     };
 
+    if (schemaVersion.toInt() == 36) {
+        if (!migrateSequenceSubtitleBindings(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=37"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("剪辑字幕关联迁移提交失败。")); rollback(); return false; }
+        return true;
+    }
+    if (schemaVersion.toInt() == 35) {
+        QList<SubtitleTrackDraft> subtitles;
+        if (!validateStoredDialogueAudio(database, errorMessage) || !loadSubtitleTracks(database, &subtitles, errorMessage)
+            || !createEditSequenceTable(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=36"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("剪辑版本迁移提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+    if (schemaVersion.toInt() == 34) {
+        if (!validateStoredDialogueAudio(database, errorMessage) || !createSubtitleTrackTable(database, errorMessage)
+            || !execute(QStringLiteral("PRAGMA user_version=35"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("字幕轨迁移提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+    if (schemaVersion.toInt() == 33) {
+        if (!validatePreDialogueMix(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=34"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("对白混音设置迁移提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+    if (schemaVersion.toInt() == 32) {
+        if (!validatePreSpeechPlan(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=33"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("朗读控制迁移提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+    if (schemaVersion.toInt() == 31) {
+        if (!validatePreVoiceSelection(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=32"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("角色声音选择迁移提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+
+    if (schemaVersion.toInt() == 30) {
+        if (!validateLegacyAudioFormats(database, errorMessage, false) || !execute(QStringLiteral("PRAGMA user_version=31"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("语音来源迁移提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+
+    if (schemaVersion.toInt() == 29) {
+        if (!validateLegacyAudioFormats(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=30"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("声音采样格式迁移提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+
+    if (schemaVersion.toInt() == 28) {
+        if (!migrateDialogueMediaLinks(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=29"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("对白媒体关联迁移提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+
+    if (schemaVersion.toInt() == 27) {
+        if (!createVoiceAuthorizationTable(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=28"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("声音授权迁移提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+
+    if (schemaVersion.toInt() == 26) {
+        if (!createSoundCueTable(database, errorMessage) || !migrateAudioPositions(database, errorMessage)
+            || !execute(QStringLiteral("PRAGMA user_version=27"))) { rollback(); return false; }
+        if (!database.commit()) {
+            assignError(errorMessage, QStringLiteral("声音条目迁移提交失败。")); rollback(); return false;
+        }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+
+    if (schemaVersion.toInt() == 25) {
+        // 先按当前解码器校验补齐后的旧记录，再更新原库，避免损坏字段在迁移后才被发现。
+        QSqlQuery rows(database);
+        if (!rows.exec(QStringLiteral("SELECT line_id,episode_id,data_json FROM dialogue_lines"))) {
+            assignError(errorMessage, QStringLiteral("无法读取旧版对白记录，原数据已保留。")); rollback(); return false;
+        }
+        while (rows.next()) {
+            const auto document = QJsonDocument::fromJson(rows.value(2).toString().toUtf8());
+            auto value = document.object().toVariantMap();
+            const bool conflicting = value.contains("audioCandidates");
+            value.insert("audioCandidates", QVariantList{});
+            DialogueLineDraft line;
+            if (!document.isObject() || conflicting || !decodeDialogueLine(value, &line, errorMessage)
+                || line.id != rows.value(0).toString() || line.episodeId != rows.value(1).toString()) {
+                assignError(errorMessage, QStringLiteral("旧版对白记录已损坏或包含未知音频字段，原数据已保留。"));
+                rows.finish(); rollback(); return false;
+            }
+        }
+        if (rows.lastError().isValid()) { rows.finish(); rollback(); return false; }
+        rows.finish();
+        if (!execute(QStringLiteral("UPDATE dialogue_lines SET data_json=json_set(data_json,'$.audioCandidates',json('[]'))"))
+            || !execute(QStringLiteral("PRAGMA user_version=26")) || !database.commit()) {
+            assignError(errorMessage, QStringLiteral("对白音频候选迁移失败，原数据已保留。"));
+            rollback();
+            return false;
+        }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+
+    if (schemaVersion.toInt() == 24) {
+        if (!createDialogueLineTable(database, errorMessage)
+            || !execute(QStringLiteral("PRAGMA user_version=25"))) {
+            rollback();
+            return false;
+        }
+        if (!database.commit()) {
+            assignError(errorMessage, QStringLiteral("逐句对白迁移提交失败。"));
+            rollback();
+            return false;
+        }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+
+    if (schemaVersion.toInt() == 23) {
+        if (!createVoiceProfileTable(database, errorMessage)
+            || !execute(QStringLiteral("PRAGMA user_version=24"))) {
+            rollback();
+            return false;
+        }
+        if (!database.commit()) {
+            assignError(errorMessage, QStringLiteral("角色声音设定迁移提交失败。"));
+            rollback();
+            return false;
+        }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+
     if (schemaVersion.toInt() == 22) {
         if (!execute(QStringLiteral(
                 "CREATE TABLE media_assets_v23("
@@ -3491,7 +3718,7 @@ bool ProjectRepository::migrateProjectDatabase(QSqlDatabase& database,
             rollback();
             return false;
         }
-        return true;
+        return migrateProjectDatabase(database, projectPath, errorMessage);
     }
 
     if (schemaVersion.toInt() == 21) {
@@ -4758,7 +4985,13 @@ bool ProjectRepository::initializeProjectDatabase(QSqlDatabase& database,
         || !execute(createShotMediaAssetsTable())
         || !execute(QStringLiteral("CREATE INDEX media_assets_type ON media_assets(media_type, asset_id)"))
         || !execute(QStringLiteral("CREATE INDEX shot_media_assets_asset ON shot_media_assets(asset_id, shot_id)"))
-        || !execute(QStringLiteral("PRAGMA user_version=23"))) {
+        || !createVoiceProfileTable(database, errorMessage)
+        || !createDialogueLineTable(database, errorMessage)
+        || !createSoundCueTable(database, errorMessage)
+        || !createSubtitleTrackTable(database, errorMessage)
+        || !createEditSequenceTable(database, errorMessage)
+        || !createVoiceAuthorizationTable(database, errorMessage)
+        || !execute(QStringLiteral("PRAGMA user_version=37"))) {
         rollback();
         return false;
     }
@@ -4792,7 +5025,7 @@ bool ProjectRepository::readProjectInfo(QSqlDatabase& database,
                     &schemaVersion, errorMessage)) {
         return false;
     }
-    if (schemaVersion.toInt() < 1 || schemaVersion.toInt() > 23) {
+    if (schemaVersion.toInt() < 1 || schemaVersion.toInt() > 37) {
         assignError(errorMessage, QStringLiteral("作品数据库版本不受当前应用支持。"));
         return false;
     }

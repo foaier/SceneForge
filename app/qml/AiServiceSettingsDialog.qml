@@ -7,6 +7,7 @@ Dialog {
     id: dialog
 
     required property var settingsController
+    NativeSpeechDialog { id: nativeSpeechSettings; settingsMode: true; speech: speechGenerationController }
 
     objectName: "aiServiceSettingsDialog"
     modal: true
@@ -27,6 +28,7 @@ Dialog {
     palette.placeholderText: "#A5A8AE"
     background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     footer: DialogButtonBox {
+        Button { objectName: "openNativeSpeechSettings"; text: qsTr("本机语音设置…"); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole; onClicked: nativeSpeechSettings.showSettings() }
         Button { text: qsTr("关闭"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
         onRejected: dialog.close()
         background: Rectangle { color: "#27292D" }

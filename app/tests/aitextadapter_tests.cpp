@@ -14,6 +14,7 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QSet>
+#include <QSettings>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTimer>
@@ -2822,7 +2823,13 @@ int main(int argc, char* argv[])
     QCoreApplication application(argc, argv);
     QCoreApplication::setOrganizationName(QStringLiteral("SceneForgeTests"));
     QCoreApplication::setApplicationName(QStringLiteral("AiTextAdapterTests"));
+    QTemporaryDir settingsDirectory;
     try {
+        require(settingsDirectory.isValid(), QStringLiteral("无法创建 AI 文本测试配置目录。"));
+        // 每轮使用独立设置，避免服务配置累积后污染结果并拖慢所有服务查找。
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDirectory.filePath("user"));
+        QSettings::setPath(QSettings::IniFormat, QSettings::SystemScope, settingsDirectory.filePath("system"));
         verifyStructuredResponseAndRequestScope();
         verifyMultipleCandidateResponse();
         verifyAuthenticationFailure();

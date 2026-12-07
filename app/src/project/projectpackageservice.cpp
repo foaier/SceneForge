@@ -1,4 +1,8 @@
+#include "editsequencestore.h"
 #include "projectpackageservice.h"
+#include "dialoguelinestore.h"
+#include "soundcuestore.h"
+#include "subtitletrackstore.h"
 #include "projectpackageinspection.h"
 #include "projectpackagemanifest.h"
 #include "projectpackagecontrol.h"
@@ -206,6 +210,10 @@ bool copyMediaDirectory(const QString& sourceRoot,
                                              .replace(QLatin1Char('\\'), QLatin1Char('/'));
             if (!includeScriptSources && (relativePath == QStringLiteral("media/originals/script-imports")
                 || relativePath.startsWith(QStringLiteral("media/originals/script-imports/")))) continue;
+            if (!includeScriptSources && (relativePath == QStringLiteral("media/originals/dialogue-audio")
+                || relativePath.startsWith(QStringLiteral("media/originals/dialogue-audio/"))
+                || relativePath == QStringLiteral("media/originals/sound-audio")
+                || relativePath.startsWith(QStringLiteral("media/originals/sound-audio/")))) continue;
             if (!includeVisualSources && (relativePath == QStringLiteral("media/originals/visual-assets")
                 || relativePath.startsWith(QStringLiteral("media/originals/visual-assets/")))) continue;
             if (sourceInfo.isSymLink() || (!sourceInfo.isFile() && !sourceInfo.isDir())) {
@@ -342,6 +350,50 @@ bool applyPackageContents(const QString& databasePath,
                     return false;
                 };
                 QString failure;
+                if (database.tables().contains(QStringLiteral("dialogue_lines"))) {
+                    // 对白含来源快照和译文，必须与排除的剧本/版本一并清除。
+                    if (!contents.storyAndScript && !execute(QStringLiteral("DELETE FROM dialogue_lines")))
+                        failure = QStringLiteral("无法排除逐句对白：") + sqlError;
+                    if (failure.isEmpty() && !contents.versions && !execute(QStringLiteral(
+                            "DELETE FROM dialogue_lines WHERE json_extract(data_json,'$.sourceVersionId') <> ''")))
+                        failure = QStringLiteral("无法排除版本对白：") + sqlError;
+                    if (failure.isEmpty() && !contents.creativeBible && !execute(QStringLiteral(
+                            "UPDATE dialogue_lines SET data_json=json_set(data_json,'$.characterId','','$.speakerKind',"
+                            "CASE WHEN json_extract(data_json,'$.speakerKind')='character' THEN 'unassigned' "
+                            "ELSE json_extract(data_json,'$.speakerKind') END)")))
+                        failure = QStringLiteral("无法排除对白角色关联：") + sqlError;
+                    if (failure.isEmpty() && !sanitizeDialogueAudioForPackage(database, contents.creativeBible, contents.storyboard, &failure)) {
+                        // 保留具体的筛选错误，交由外层事务回滚。
+                    }
+                    if (failure.isEmpty() && !contents.storyAndScript && !execute(QStringLiteral(
+                            "DELETE FROM media_assets WHERE relative_path LIKE 'media/originals/dialogue-audio/%'")))
+                        failure = QStringLiteral("无法排除对白录音原件记录：") + sqlError;
+                }
+                if (failure.isEmpty() && !sanitizeEditSequencesForPackage(database, contents.storyAndScript, contents.storyboard, contents.versions, &failure)) {
+                    // 序列及其历史遵循同一资料范围，失败由外层事务回滚。
+                }
+                if (failure.isEmpty() && !sanitizeSubtitlesForPackage(database, contents.storyAndScript, contents.creativeBible, contents.storyboard, contents.versions, &failure)) {
+                    // 字幕正文和旧确认快照遵循同一资料选择范围，失败由外层事务回滚。
+                }
+                if (failure.isEmpty() && database.tables().contains(QStringLiteral("sound_cues"))) {
+                    if (!contents.storyAndScript) {
+                        if (!execute(QStringLiteral("DELETE FROM sound_cues"))
+                            || !execute(QStringLiteral("DELETE FROM media_assets WHERE relative_path LIKE 'media/originals/sound-audio/%'")))
+                            failure = QStringLiteral("无法排除音乐与音效记录：") + sqlError;
+                    } else if (!contents.storyboard && !sanitizeSoundCuesForPackage(database, &failure)) {
+                        // 外层事务保留所有筛选失败信息。
+                    }
+                    if (failure.isEmpty() && !contents.storyboard && !execute(QStringLiteral(
+                        "UPDATE content_history SET snapshot_json=json_remove(snapshot_json,'$.soundCues') WHERE scope_type='project'")))
+                        failure = QStringLiteral("无法排除声音历史中的镜头关联：") + sqlError;
+                }
+                // 排除故事或圣经时同时排除声音授权及相关历史，避免人物/用途备注侧漏。
+                if (failure.isEmpty() && database.tables().contains(QStringLiteral("voice_authorizations"))
+                    && (!contents.storyAndScript || !contents.creativeBible)) {
+                    if (!execute(QStringLiteral("DELETE FROM voice_authorizations"))
+                        || !execute(QStringLiteral("UPDATE content_history SET snapshot_json=json_remove(snapshot_json,'$.voiceAuthorizations') WHERE scope_type='project'")))
+                        failure = QStringLiteral("无法排除声音授权及历史：") + sqlError;
+                }
                 if (!contents.storyAndScript) {
                     if (!execute(QStringLiteral(
                             "UPDATE creative_brief SET description='', genre='', theme='', "
@@ -549,10 +601,15 @@ bool rewriteRestoredIdentity(const QString& databasePath,
                 "WHERE scope_type='project' AND scope_id=?"));
             updateHistory.addBindValue(projectId);
             updateHistory.addBindValue(sourceProjectId);
+            // 新作品身份可能改变授权用途范围；保留历史和撤销状态，当前确认需要重新核对。
+            QSqlQuery resetVoiceConsent(database);
+            const bool consentReady = !database.tables().contains(QStringLiteral("voice_authorizations"))
+                || resetVoiceConsent.exec(QStringLiteral("UPDATE voice_authorizations SET data_json=json_set(data_json,'$.confirmedDigest','','$.confirmedAt','')"));
             if (updateInfo.exec() && updateInfo.numRowsAffected() == 1
-                && updateHistory.exec()) {
+                && updateHistory.exec() && consentReady) {
                 updateInfo.finish();
                 updateHistory.finish();
+                resetVoiceConsent.finish();
                 if (!database.commit()) {
                     assignError(errorMessage,
                                 QStringLiteral("无法提交恢复副本身份：")

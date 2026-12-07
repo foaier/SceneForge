@@ -15,6 +15,7 @@ bool ProjectController::importShotMediaAsset(const QString& shotId,
                                              const QUrl& source,
                                              const QString& usage)
 {
+    if (!ensureNoPackageTask()) return false;
     EpisodeDraft* episode = selectedEpisode();
     if (episode == nullptr || !source.isLocalFile()) {
         setError(QStringLiteral("请先打开作品，并选择本机媒体文件。"));
@@ -83,6 +84,7 @@ bool ProjectController::setShotMediaAsset(const QString& shotId,
                                           const QString& usage,
                                           bool linked)
 {
+    if (!ensureNoPackageTask()) return false;
     EpisodeDraft* episode = selectedEpisode();
     if (episode == nullptr) {
         setError(QStringLiteral("请先打开作品并选择剧集。"));

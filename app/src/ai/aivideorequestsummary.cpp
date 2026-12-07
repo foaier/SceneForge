@@ -43,6 +43,7 @@ QString contextFieldLabel(const QString& field)
         {QStringLiteral("props"), QStringLiteral("道具")},
         {QStringLiteral("actionSummary"), QStringLiteral("动作摘要")},
         {QStringLiteral("emotionalGoal"), QStringLiteral("情绪目标")},
+        {QStringLiteral("visualToneException"), QStringLiteral("本场视觉基调例外")},
         {QStringLiteral("design"), QStringLiteral("镜头设计")},
         {QStringLiteral("shotSize"), QStringLiteral("景别")},
         {QStringLiteral("composition"), QStringLiteral("构图")},

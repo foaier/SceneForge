@@ -49,6 +49,7 @@ Dialog {
         var setting = { interior: qsTr("内景"), exterior: qsTr("外景"), mixed: qsTr("内外景结合") }
         var lines = [qsTr("内外景：%1").arg(setting[fields.setting] || qsTr("待决定"))]
         Object.keys(names).forEach(key => lines.push(names[key] + "：" + (fields[key] || qsTr("待决定"))))
+        lines.push(qsTr("本场视觉基调例外：%1").arg(fields.visualToneException || qsTr("沿用作品视觉基调")))
         lines.push(qsTr("本场目标：%1").arg(scene.goal || qsTr("待决定")))
         lines.push(qsTr("冲突/转折：%1").arg(scene.conflictOrTurn || qsTr("待决定")))
         lines.push(qsTr("目标时长：%1").arg(scene.targetDurationSeconds > 0 ? qsTr("%1 秒").arg(scene.targetDurationSeconds) : qsTr("待决定")))

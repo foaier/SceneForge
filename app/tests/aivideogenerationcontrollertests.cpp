@@ -231,6 +231,9 @@ void verifyPreviewAndLifecycle()
                                 .value(QStringLiteral("id")).toString();
     require(projects.updateSceneTitle(sceneId, QStringLiteral("旧站台·夜"))
                 && projects.createShot(sceneId), projects.errorMessage());
+    require(projects.updateSceneBreakdown(projects.sceneDetailsSnapshot(sceneId), {
+                {QStringLiteral("visualToneException"),
+                 QStringLiteral("本场回忆采用黑白二维线稿，沿用角色服装。")}}), projects.errorMessage());
     const QString shotId = projects.shots().first().toMap()
                                .value(QStringLiteral("id")).toString();
     require(projects.updateShot(shotId, QStringLiteral("门口镜头"),
@@ -306,6 +309,19 @@ void verifyPreviewAndLifecycle()
                 && offlineManifest.value(QStringLiteral("preflightAdjustments")).isArray(),
             QStringLiteral("单镜头预检未保存提示和调整建议，或未暴露候选数量。"));
     require(previewOnly.cancelTask(offlineTaskId), projects.errorMessage());
+    const QVariantMap staleScenePreview = controller.prepareTask(shotId, profileId, inputs);
+    const QString staleSceneTaskId = staleScenePreview.value(QStringLiteral("taskId")).toString();
+    require(!staleSceneTaskId.isEmpty(), controller.errorMessage());
+    require(projects.updateSceneBreakdown(projects.sceneDetailsSnapshot(sceneId), {
+                {QStringLiteral("visualToneException"), QStringLiteral("本场改为彩色三维画面。")}}),
+            projects.errorMessage());
+    require(!controller.submitPreparedTask(staleSceneTaskId) && adapter->submitCount.load() == 0
+                && controller.errorMessage().contains(QStringLiteral("已变化")),
+            QStringLiteral("场次视觉例外改变后仍按旧预览发送请求。"));
+    require(controller.cancelTask(staleSceneTaskId)
+                && projects.updateSceneBreakdown(projects.sceneDetailsSnapshot(sceneId), {
+                    {QStringLiteral("visualToneException"),
+                     QStringLiteral("本场回忆采用黑白二维线稿，沿用角色服装。")}}), projects.errorMessage());
     const QVariantMap prepared = controller.prepareTask(shotId, profileId, inputs);
     const QString firstTaskId = prepared.value(QStringLiteral("taskId")).toString();
     const QJsonObject preparedManifest = QJsonDocument::fromJson(projects.aiTask(firstTaskId)
@@ -329,6 +345,8 @@ void verifyPreviewAndLifecycle()
                        .contains(QStringLiteral("优先参考：林岚的外观、深色外套与站台冷色灯光。"))
                 && prepared.value(QStringLiteral("requestText")).toString()
                        .contains(QStringLiteral("场次：旧站台·夜"))
+                && prepared.value(QStringLiteral("requestText")).toString()
+                       .contains(QStringLiteral("本场视觉基调例外：本场回忆采用黑白二维线稿，沿用角色服装。"))
                 && prepared.value(QStringLiteral("requestText")).toString()
                        .contains(QStringLiteral("镜头：门口镜头"))
                 && prepared.value(QStringLiteral("requestText")).toString()

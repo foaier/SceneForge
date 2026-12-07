@@ -129,6 +129,10 @@ QVariantMap ProjectController::packageRestoreStatus() const
 
 bool ProjectController::ensureNoPackageTask()
 {
+    if (m_audioIoBusy) {
+        setError(QStringLiteral("声音素材正在生成、读取、导入、流式试听或对照画面，请等待完成或取消后再操作作品。"));
+        return false;
+    }
     if (!packageRestoreBusy() && !packageCreateBusy() && !packagePreviewBusy()
         && !removalBackupBusy() && !removalPreviewBusy() && !packageRestorePreviewBusy()
         && !projectRemovalBusy() && !projectDuplicateBusy()) return true;

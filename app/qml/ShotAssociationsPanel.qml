@@ -86,7 +86,7 @@ ColumnLayout {
         pendingMediaType = mediaType
         pendingMediaUsage = usage
         mediaFileDialog.nameFilters = mediaType === "video"
-            ? [qsTr("视频素材 (*.mp4 *.mov *.m4v)")]
+            ? [qsTr("视频素材 (*.mp4 *.mov *.m4v *.mkv)")]
             : mediaType === "audio"
                 ? [qsTr("声音素材 (*.wav *.mp3 *.m4a *.aac)")]
                 : [qsTr("字幕文件 (*.srt *.vtt)")]

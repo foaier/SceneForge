@@ -119,6 +119,10 @@ bool inspectMedia(const QString& root, bool includeScriptSources, bool includeVi
             const auto relative = QDir(root).relativeFilePath(entry.absoluteFilePath());
             if (!includeScriptSources && (relative == QStringLiteral("media/originals/script-imports")
                 || relative.startsWith(QStringLiteral("media/originals/script-imports/")))) continue;
+            if (!includeScriptSources && (relative == QStringLiteral("media/originals/dialogue-audio")
+                || relative.startsWith(QStringLiteral("media/originals/dialogue-audio/"))
+                || relative == QStringLiteral("media/originals/sound-audio")
+                || relative.startsWith(QStringLiteral("media/originals/sound-audio/")))) continue;
             if (!includeVisualSources && (relative == QStringLiteral("media/originals/visual-assets")
                 || relative.startsWith(QStringLiteral("media/originals/visual-assets/")))) continue;
             if (entry.isSymLink() || (!entry.isDir() && !entry.isFile()) || !entry.isReadable()) {

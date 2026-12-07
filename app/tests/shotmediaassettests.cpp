@@ -294,14 +294,16 @@ void verifySchemaMigration(const QString& libraryName, int sourceVersion)
         database.setDatabaseName(QDir(projectPath).filePath(QStringLiteral("project.sqlite")));
         require(database.open(), database.lastError().text());
         QSqlQuery query(database);
-        bool migratedSchemaPrepared = query.exec(QStringLiteral("DROP TABLE shot_media_assets"))
+        bool migratedSchemaPrepared = query.exec(QStringLiteral("DROP TABLE IF EXISTS voice_authorizations")) && query.exec(QStringLiteral("DROP TABLE IF EXISTS sound_cues")) && query.exec(QStringLiteral("DROP TABLE IF EXISTS dialogue_lines"))
+            && query.exec(QStringLiteral("DROP TABLE IF EXISTS voice_profiles"))
+            && query.exec(QStringLiteral("DROP TABLE shot_media_assets"))
             && query.exec(QStringLiteral("DROP TABLE media_assets"));
         if (sourceVersion == 20) {
             migratedSchemaPrepared = migratedSchemaPrepared
                 && query.exec(QStringLiteral("ALTER TABLE shots DROP COLUMN design_candidates_json"));
         }
         migratedSchemaPrepared = migratedSchemaPrepared
-            && query.exec(QStringLiteral("PRAGMA user_version=%1").arg(sourceVersion));
+            && query.exec("DROP TABLE IF EXISTS edit_sequence_versions") && query.exec("DROP TABLE IF EXISTS subtitle_tracks") && query.exec(QStringLiteral("PRAGMA user_version=%1").arg(sourceVersion));
         require(migratedSchemaPrepared, query.lastError().text());
         database.close();
     }
@@ -345,7 +347,9 @@ void verifySchemaTwentyTwoUpgradePreservesMedia()
         database.setDatabaseName(QDir(projectPath).filePath(QStringLiteral("project.sqlite")));
         require(database.open(), database.lastError().text());
         QSqlQuery query(database);
-        require(query.exec(QStringLiteral("PRAGMA user_version=22")), query.lastError().text());
+        require(query.exec(QStringLiteral("DROP TABLE IF EXISTS voice_authorizations")) && query.exec(QStringLiteral("DROP TABLE IF EXISTS sound_cues")) && query.exec(QStringLiteral("DROP TABLE IF EXISTS dialogue_lines"))
+            && query.exec(QStringLiteral("DROP TABLE IF EXISTS voice_profiles"))
+                && query.exec("DROP TABLE IF EXISTS edit_sequence_versions") && query.exec("DROP TABLE IF EXISTS subtitle_tracks") && query.exec(QStringLiteral("PRAGMA user_version=22")), query.lastError().text());
         database.close();
     }
     QSqlDatabase::removeDatabase(connectionName);

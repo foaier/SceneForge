@@ -1,0 +1,111 @@
+# MLT 仅进入独立媒体适配库，主程序不直接加载它；当前接入已评估的固定源码与构建。
+set(SCENEFORGE_MLT_SOURCE "" CACHE PATH "Validated MLT 7.42.0 source directory")
+set(SCENEFORGE_MLT_BUILD "" CACHE PATH "Validated MLT 7.42.0 build directory")
+if(NOT SCENEFORGE_MLT_SOURCE AND NOT SCENEFORGE_MLT_BUILD)
+    return()
+endif()
+if(NOT WIN32 OR NOT MINGW OR NOT SCENEFORGE_FFMPEG_PREFIX)
+    message(FATAL_ERROR "The sequence engine currently requires Windows MinGW and verified FFmpeg media preparation")
+endif()
+foreach(module mlt mlt++)
+    if(NOT EXISTS "${SCENEFORGE_MLT_BUILD}/out/lib/lib${module}-7.dll.a")
+        message(FATAL_ERROR "Missing validated MLT import library: ${module}")
+    endif()
+    add_library(sceneforge_${module} SHARED IMPORTED)
+    set_target_properties(sceneforge_${module} PROPERTIES
+        IMPORTED_IMPLIB "${SCENEFORGE_MLT_BUILD}/out/lib/lib${module}-7.dll.a"
+        IMPORTED_LOCATION "${SCENEFORGE_MLT_BUILD}/out/lib${module}-7.dll")
+endforeach()
+add_library(sceneforge_sequence_engine STATIC src/media/sequencemltaudiograph.cpp src/media/sequencemixfile.cpp src/media/sequencemixrender.cpp)
+set_target_properties(sceneforge_sequence_engine PROPERTIES AUTOMOC OFF)
+target_include_directories(sceneforge_sequence_engine SYSTEM PRIVATE
+    "${SCENEFORGE_MLT_SOURCE}/src" "${SCENEFORGE_MLT_SOURCE}/src/mlt++" "${SCENEFORGE_MLT_BUILD}/src/framework")
+target_link_libraries(sceneforge_sequence_engine PUBLIC sceneforge_sequence_probe PRIVATE sceneforge_mlt sceneforge_mlt++)
+target_compile_options(sceneforge_sequence_engine PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_library(sceneforge_sequence_video STATIC src/media/sequencemltvideograph.cpp src/media/sequencemltvideosource.cpp
+    src/media/sequencedisplaytransform.cpp src/media/sequencepicturerender.cpp)
+set_target_properties(sceneforge_sequence_video PROPERTIES AUTOMOC OFF)
+target_include_directories(sceneforge_sequence_video SYSTEM PRIVATE
+    "${SCENEFORGE_MLT_SOURCE}/src" "${SCENEFORGE_MLT_SOURCE}/src/mlt++" "${SCENEFORGE_MLT_BUILD}/src/framework"
+    "${SCENEFORGE_FFMPEG_PREFIX}/include")
+target_link_libraries(sceneforge_sequence_video PUBLIC sceneforge_sequence_probe PRIVATE sceneforge_mlt sceneforge_mlt++
+    "${SCENEFORGE_FFMPEG_PREFIX}/lib/libavfilter.dll.a" "${SCENEFORGE_FFMPEG_PREFIX}/lib/libavutil.dll.a")
+target_compile_options(sceneforge_sequence_video PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_executable(SceneForgeSequenceWorker src/workers/sequencerendermain.cpp src/workers/mediaprobebudget.cpp)
+set_target_properties(SceneForgeSequenceWorker PROPERTIES AUTOMOC OFF
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/sequence-engine")
+set_property(TARGET SceneForgeSequenceWorker APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/BundleSequenceWorker.cmake")
+target_include_directories(SceneForgeSequenceWorker SYSTEM PRIVATE
+    "${SCENEFORGE_MLT_SOURCE}/src" "${SCENEFORGE_MLT_SOURCE}/src/mlt++" "${SCENEFORGE_MLT_BUILD}/src/framework")
+target_link_libraries(SceneForgeSequenceWorker PRIVATE sceneforge_sequence_engine sceneforge_mlt sceneforge_mlt++)
+target_compile_options(SceneForgeSequenceWorker PRIVATE -Wall -Wextra -Wpedantic -Werror)
+get_filename_component(sequence_toolchain_bin "${CMAKE_CXX_COMPILER}" DIRECTORY)
+add_custom_command(TARGET SceneForgeSequenceWorker POST_BUILD
+    COMMAND ${CMAKE_COMMAND} "-DWORKER=$<TARGET_FILE:SceneForgeSequenceWorker>"
+        "-DMLT_BUILD=${SCENEFORGE_MLT_BUILD}" "-DQT_BIN=$<TARGET_FILE_DIR:Qt6::Core>"
+        "-DTOOLCHAIN_BIN=${sequence_toolchain_bin}" "-DOBJDUMP=${CMAKE_OBJDUMP}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/BundleSequenceWorker.cmake" VERBATIM)
+add_dependencies(SceneForge SceneForgeSequenceWorker)
+add_executable(SceneForgePictureWorker src/workers/sequencepicturemain.cpp src/workers/mediaprobebudget.cpp)
+set_target_properties(SceneForgePictureWorker PROPERTIES AUTOMOC OFF
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/sequence-video")
+set_property(TARGET SceneForgePictureWorker APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/BundleSequenceWorker.cmake")
+target_include_directories(SceneForgePictureWorker SYSTEM PRIVATE
+    "${SCENEFORGE_MLT_SOURCE}/src" "${SCENEFORGE_MLT_SOURCE}/src/mlt++" "${SCENEFORGE_MLT_BUILD}/src/framework")
+target_link_libraries(SceneForgePictureWorker PRIVATE sceneforge_sequence_video sceneforge_mlt sceneforge_mlt++)
+target_compile_options(SceneForgePictureWorker PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_custom_command(TARGET SceneForgePictureWorker POST_BUILD
+    COMMAND ${CMAKE_COMMAND} "-DWORKER=$<TARGET_FILE:SceneForgePictureWorker>"
+        "-DMLT_BUILD=${SCENEFORGE_MLT_BUILD}" "-DQT_BIN=$<TARGET_FILE_DIR:Qt6::Core>"
+        "-DTOOLCHAIN_BIN=${sequence_toolchain_bin}" "-DOBJDUMP=${CMAKE_OBJDUMP}"
+        "-DWITH_VIDEO=ON" "-DFFMPEG_BIN=${SCENEFORGE_FFMPEG_PREFIX}/bin"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/BundleSequenceWorker.cmake" VERBATIM)
+add_dependencies(SceneForge SceneForgePictureWorker)
+if(BUILD_TESTING)
+    add_executable(SequencePreviewTests tests/sequencepreviewtests.cpp)
+    set_target_properties(SequencePreviewTests PROPERTIES AUTOMOC OFF)
+    target_link_libraries(SequencePreviewTests PRIVATE sceneforge_sequence_ui)
+    target_compile_options(SequencePreviewTests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_dependencies(SequencePreviewTests SceneForgeMediaProbeWorker SceneForgeSequenceWorker SceneForgePictureWorker)
+    add_test(NAME SequencePreviewTests COMMAND SequencePreviewTests "$<TARGET_FILE:SceneForgeMediaProbeWorker>"
+        "$<TARGET_FILE:SceneForgeSequenceWorker>" "$<TARGET_FILE:SceneForgePictureWorker>" "${SCENEFORGE_FFMPEG_PREFIX}/bin/ffmpeg.exe")
+    set_tests_properties(SequencePreviewTests PROPERTIES TIMEOUT 240 RUN_SERIAL TRUE
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    add_executable(SequenceEngineVideoTests tests/sequenceenginevideotests.cpp)
+    set_target_properties(SequenceEngineVideoTests PROPERTIES AUTOMOC OFF)
+    target_include_directories(SequenceEngineVideoTests SYSTEM PRIVATE
+        "${SCENEFORGE_MLT_SOURCE}/src" "${SCENEFORGE_MLT_SOURCE}/src/mlt++" "${SCENEFORGE_MLT_BUILD}/src/framework")
+    target_link_libraries(SequenceEngineVideoTests PRIVATE sceneforge_sequence_video sceneforge_sequence_engine sceneforge_mlt sceneforge_mlt++)
+    target_compile_options(SequenceEngineVideoTests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_dependencies(SequenceEngineVideoTests SceneForgeMediaProbeWorker SceneForgePictureWorker SequenceRenderFaultWorker)
+    add_test(NAME SequenceEngineVideoTests COMMAND SequenceEngineVideoTests "$<TARGET_FILE:SceneForgeMediaProbeWorker>"
+        "${SCENEFORGE_FFMPEG_PREFIX}/bin/ffmpeg.exe" "$<TARGET_FILE:SceneForgePictureWorker>" "$<TARGET_FILE:SequenceRenderFaultWorker>")
+    set_tests_properties(SequenceEngineVideoTests PROPERTIES TIMEOUT 180 RUN_SERIAL TRUE
+        ENVIRONMENT "MLT_REPOSITORY=${SCENEFORGE_MLT_BUILD}/out/lib/mlt;MLT_DATA=${SCENEFORGE_MLT_BUILD}/out/share/mlt;MLT_PROFILES_PATH=${SCENEFORGE_MLT_BUILD}/out/share/mlt/profiles"
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${SCENEFORGE_MLT_BUILD}/out;PATH=path_list_prepend:${SCENEFORGE_FFMPEG_PREFIX}/bin;PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    add_executable(SequenceRenderFaultWorker tests/sequencerenderfaultworker.cpp)
+    set_target_properties(SequenceRenderFaultWorker PROPERTIES AUTOMOC OFF)
+    target_link_libraries(SequenceRenderFaultWorker PRIVATE Qt6::Core)
+    target_compile_options(SequenceRenderFaultWorker PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_executable(SequenceRenderWorkerTests tests/sequencerenderworkertests.cpp)
+    set_target_properties(SequenceRenderWorkerTests PROPERTIES AUTOMOC OFF)
+    target_link_libraries(SequenceRenderWorkerTests PRIVATE sceneforge_sequence_probe)
+    target_compile_options(SequenceRenderWorkerTests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_dependencies(SequenceRenderWorkerTests SceneForgeMediaProbeWorker SceneForgeSequenceWorker SequenceRenderFaultWorker)
+    add_test(NAME SequenceRenderWorkerTests COMMAND SequenceRenderWorkerTests "$<TARGET_FILE:SceneForgeMediaProbeWorker>"
+        "$<TARGET_FILE:SceneForgeSequenceWorker>" "$<TARGET_FILE:SequenceRenderFaultWorker>")
+    set_tests_properties(SequenceRenderWorkerTests PROPERTIES TIMEOUT 180 RUN_SERIAL TRUE
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    add_executable(SequenceEngineAudioTests tests/sequenceengineaudiotests.cpp)
+    set_target_properties(SequenceEngineAudioTests PROPERTIES AUTOMOC OFF)
+    target_include_directories(SequenceEngineAudioTests SYSTEM PRIVATE
+        "${SCENEFORGE_MLT_SOURCE}/src" "${SCENEFORGE_MLT_SOURCE}/src/mlt++" "${SCENEFORGE_MLT_BUILD}/src/framework")
+    target_link_libraries(SequenceEngineAudioTests PRIVATE sceneforge_sequence_engine sceneforge_mlt sceneforge_mlt++)
+    target_compile_options(SequenceEngineAudioTests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_dependencies(SequenceEngineAudioTests SceneForgeMediaProbeWorker)
+    add_test(NAME SequenceEngineAudioTests COMMAND SequenceEngineAudioTests "$<TARGET_FILE:SceneForgeMediaProbeWorker>"
+        "${SCENEFORGE_FFMPEG_PREFIX}/bin/ffmpeg.exe")
+    set_tests_properties(SequenceEngineAudioTests PROPERTIES TIMEOUT 300 RUN_SERIAL TRUE
+        ENVIRONMENT "MLT_REPOSITORY=${SCENEFORGE_MLT_BUILD}/out/lib/mlt;MLT_DATA=${SCENEFORGE_MLT_BUILD}/out/share/mlt;MLT_PROFILES_PATH=${SCENEFORGE_MLT_BUILD}/out/share/mlt/profiles"
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${SCENEFORGE_MLT_BUILD}/out;PATH=path_list_prepend:${SCENEFORGE_FFMPEG_PREFIX}/bin;PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+endif()

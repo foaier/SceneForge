@@ -367,6 +367,26 @@ ApplicationWindow {
     }
 
     onClosing: function(close) {
+        mediaTemporaryCleanupController.cancel()
+        if (projectController.audioIoBusy) {
+            close.accepted = false
+            if (sequencePreviewController.busy) { sequencePreviewController.cancel() }
+            else if (sequenceSourceController.busy) { sequenceSourceController.cancel(); sequenceManagerDialog.open() }
+            else if (audioSignalCheckController.busy) { audioSignalCheckController.cancel() }
+            else if (soundMixPreviewController.busy) { soundMixPreviewController.cancel(); soundManagerDialog.open() }
+            else if (dialoguePreviewController.busy) { dialoguePreviewController.cancel(); dialogueManagerDialog.open() }
+            else if (dialogueMediaBatchController.busy) { dialogueMediaBatchController.cancel(); dialogueManagerDialog.open() }
+            else if (dialogueMediaCheckController.busy) { dialogueMediaCheckController.cancel(); dialogueManagerDialog.open() }
+            else if (speechBatchController.busy) { speechBatchController.cancel(); dialogueManagerDialog.open() }
+            else if (speechGenerationController.busy) { speechGenerationController.cancel(); dialogueManagerDialog.open() }
+            else if (soundAudioController.busy) { soundAudioController.cancel(); soundManagerDialog.showManager() }
+            else { dialogueAudioController.cancel(); dialogueManagerDialog.open() }
+            return
+        }
+        speechBatchController.discard()
+        speechGenerationController.discard()
+        dialogueAudioController.cancel()
+        soundAudioController.cancel()
         if (projectController.projectDuplicateBusy) {
             close.accepted = false
             projectController.cancelProjectDuplicate()
@@ -414,6 +434,9 @@ ApplicationWindow {
             projectController.cancelPackageRestore()
             packageSourceDialog.open()
             return
+        }
+        if (mediaTemporaryCleanupController.busy) {
+            close.accepted = false; mediaTemporaryCleanupDialog.open(); return
         }
         if (!documentImportController.flushDraft()) {
             close.accepted = false
@@ -471,6 +494,18 @@ ApplicationWindow {
         projects: projectController
     }
 
+    VoiceProfileDialog {
+        id: voiceProfileDialog
+        projects: projectController
+    }
+    SoundManagerDialog { id: soundManagerDialog; projects: projectController; audio: soundAudioController; mixPreview: soundMixPreviewController }
+    SequenceManagerDialog { id: sequenceManagerDialog; projects: projectController; sources: sequenceSourceController; preview: sequencePreviewController }
+    VoiceAuthorizationDialog { id: voiceAuthorizationDialog; projects: projectController }
+    DialogueManagerDialog {
+        id: dialogueManagerDialog
+        projects: projectController
+        audio: dialogueAudioController
+    }
     SceneDetailsDialog {
         id: sceneDetailsDialog
         projects: projectController
@@ -695,6 +730,14 @@ ApplicationWindow {
                     objectName: "openAiServiceSettingsButton"
                     text: qsTr("AI 服务")
                     onClicked: aiServiceSettingsDialog.open()
+                }
+                Button {
+                    objectName: "openMaintenanceMenu"; text: qsTr("工具"); Accessible.name: qsTr("工具与维护")
+                    onClicked: maintenanceMenu.popup()
+                    Menu {
+                        id: maintenanceMenu
+                        MenuItem { objectName: "openMediaTemporaryCleanup"; text: qsTr("临时媒体清理…"); onTriggered: mediaTemporaryCleanupDialog.open() }
+                    }
                 }
                 Button {
                     objectName: "openImportDraftsButton"
@@ -1603,6 +1646,14 @@ ApplicationWindow {
                                         }
                                     }
 
+                                    Button {
+                                        objectName: "editVoiceProfile_" + bibleItem.id
+                                        visible: bibleItem.itemType === "character"
+                                        text: qsTr("角色声音设定")
+                                        Accessible.name: qsTr("%1的角色声音设定").arg(bibleItem.name)
+                                        onClicked: voiceProfileDialog.showCharacter(bibleItem.id)
+                                    }
+
                                     Repeater {
                                         objectName: "bibleDetailFieldRepeater"
                                         model: window.bibleDetailFields(bibleItem.itemType)
@@ -2443,6 +2494,15 @@ ApplicationWindow {
                             color: primaryText
                             font.pixelSize: 17
                             font.weight: Font.DemiBold
+                        }
+
+                        Button { objectName: "openSoundManager"; text: qsTr("音乐、环境声与音效…"); onClicked: soundManagerDialog.showManager() }
+                        Button { objectName: "openSequenceManager"; text: qsTr("多镜头剪辑版本…"); onClicked: sequenceManagerDialog.showManager() }
+                        Button { objectName: "openVoiceAuthorizations"; text: qsTr("声音授权记录…"); onClicked: voiceAuthorizationDialog.showManager() }
+                        Button {
+                            objectName: "openDialogueManager"
+                            text: qsTr("逐句对白与表演要求…")
+                            onClicked: dialogueManagerDialog.open()
                         }
 
                         Text {
@@ -3793,6 +3853,7 @@ ApplicationWindow {
         }
     }
 
+    MediaTemporaryCleanupDialog { id: mediaTemporaryCleanupDialog; cleaner: mediaTemporaryCleanupController }
     AiServiceSettingsDialog {
         id: aiServiceSettingsDialog
         settingsController: aiSettingsController

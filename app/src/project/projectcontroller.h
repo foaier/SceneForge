@@ -58,6 +58,7 @@ class ProjectController final : public QObject {
     Q_PROPERTY(QVariantList scriptBlocks READ scriptBlocks NOTIFY draftChanged)
     Q_PROPERTY(QVariantList shots READ shots NOTIFY draftChanged)
     Q_PROPERTY(QVariantList mediaAssets READ mediaAssets NOTIFY draftChanged)
+    Q_PROPERTY(QVariantList editSequences READ editSequences NOTIFY draftChanged)
     Q_PROPERTY(QVariantList shotWorkflowStatuses READ shotWorkflowStatuses CONSTANT)
     Q_PROPERTY(QVariantList visualReferences READ visualReferences NOTIFY draftChanged)
     Q_PROPERTY(QVariantList scriptVersions READ scriptVersions NOTIFY draftChanged)
@@ -67,6 +68,13 @@ class ProjectController final : public QObject {
     Q_PROPERTY(QVariantList documentImports READ documentImports NOTIFY draftChanged)
     Q_PROPERTY(bool scriptTextEditable READ scriptTextEditable NOTIFY draftChanged)
     Q_PROPERTY(QVariantList bibleItems READ bibleItems NOTIFY draftChanged)
+    Q_PROPERTY(QVariantList voiceProfiles READ voiceProfiles NOTIFY draftChanged)
+    Q_PROPERTY(QVariantList voiceAuthorizations READ voiceAuthorizations NOTIFY draftChanged)
+    Q_PROPERTY(QVariantList subtitleTracks READ subtitleTracks NOTIFY draftChanged)
+    Q_PROPERTY(QVariantList soundCues READ soundCues NOTIFY draftChanged)
+    Q_PROPERTY(QVariantList dialogueLines READ dialogueLines NOTIFY draftChanged)
+    Q_PROPERTY(QVariantList dialogueSourceChoices READ dialogueSourceChoices NOTIFY draftChanged)
+    Q_PROPERTY(bool audioIoBusy READ audioIoBusy NOTIFY audioIoChanged)
     Q_PROPERTY(QVariantList projectHistory READ projectHistory NOTIFY historyChanged)
     Q_PROPERTY(QVariantList episodeHistory READ episodeHistory NOTIFY historyChanged)
     Q_PROPERTY(QVariantList storyboardVersions READ storyboardVersions NOTIFY historyChanged)
@@ -129,6 +137,26 @@ public:
     QVariantList scriptBlocks() const;
     QVariantList shots() const;
     QVariantList mediaAssets() const;
+    QVariantList editSequences() const;
+    Q_INVOKABLE QVariantMap editSequenceSnapshot(const QString& versionId = {}) const;
+    Q_INVOKABLE QString createEditSequence(const QVariantMap& baseline, const QString& name, const QString& language,
+        int rateNumerator, int rateDenominator, int width, int height);
+    Q_INVOKABLE QString copyEditSequence(const QVariantMap& baseline, const QString& name);
+    Q_INVOKABLE bool renameEditSequence(const QVariantMap& baseline, const QString& name);
+    Q_INVOKABLE bool addEditSequenceTrack(const QVariantMap& baseline, const QString& type, const QString& name);
+    Q_INVOKABLE bool changeEditSequenceTrack(const QVariantMap& baseline, const QString& trackId,
+        const QString& name, bool enabled, int direction = 0);
+    Q_INVOKABLE bool removeEditSequenceTrack(const QVariantMap& baseline, const QString& trackId, bool confirmed);
+    Q_INVOKABLE bool changeEditSequenceClip(const QVariantMap& baseline, const QString& clipId, const QVariantMap& changes);
+    Q_INVOKABLE bool removeEditSequenceClip(const QVariantMap& baseline, const QString& clipId, bool confirmed);
+    Q_INVOKABLE QVariantMap editSequenceSubtitleInfo(const QVariantMap& baseline) const;
+    Q_INVOKABLE bool bindEditSequenceSubtitles(const QVariantMap& baseline, const QString& bindingId, const QString& trackId,
+        double sourceInMilliseconds, double sourceOutMilliseconds, double startSample);
+    Q_INVOKABLE bool removeEditSequenceSubtitleBinding(const QVariantMap& baseline, const QString& bindingId, bool confirmed);
+    bool captureEditSequence(const QVariantMap& baseline, ProjectInfo* project, ProjectDraft* draft, QString* error) const;
+    // 后台来源核验完成后回到主线程调用；调用方不能修改版本归属或旧修订。
+    bool appendEditSequenceClip(const QVariantMap& baseline, const QString& trackId, const SequenceVideoClip& clip);
+    bool appendEditSequenceClip(const QVariantMap& baseline, const QString& trackId, const SequenceAudioClip& clip);
     QVariantList shotWorkflowStatuses() const;
     QVariantList visualReferences() const;
     QVariantList scriptVersions() const;
@@ -146,6 +174,53 @@ public:
                                            const QUrl& source);
     bool scriptTextEditable() const;
     QVariantList bibleItems() const;
+    QVariantList voiceProfiles() const;
+    QVariantList voiceAuthorizations() const;
+    Q_INVOKABLE QVariantMap voiceAuthorizationSnapshot(const QString& id = QString()) const;
+    Q_INVOKABLE bool saveVoiceAuthorization(const QVariantMap& baseline, const QVariantMap& terms);
+    Q_INVOKABLE bool confirmVoiceAuthorization(const QVariantMap& baseline, bool explicitlyConfirmed);
+    Q_INVOKABLE bool revokeVoiceAuthorization(const QVariantMap& baseline, const QString& reason);
+    Q_INVOKABLE bool linkVoiceAuthorizationAsset(const QVariantMap& baseline, const QString& assetId, bool remove = false);
+    Q_INVOKABLE QVariantMap checkVoiceAuthorization(const QString& id, const QString& purpose, bool commercial) const;
+    QVariantList subtitleTracks() const;
+    Q_INVOKABLE QVariantMap subtitleTrackSnapshot(const QString& trackId) const;
+    Q_INVOKABLE bool createSubtitleFromDialogue(const QVariantMap& baseline);
+    Q_INVOKABLE bool saveSubtitleSegment(const QVariantMap& baseline, const QString& segmentId, const QVariantMap& values, bool confirm = false);
+    Q_INVOKABLE bool removeSubtitleSegment(const QVariantMap& baseline, const QString& segmentId);
+    QVariantList soundCues() const;
+    Q_INVOKABLE QVariantMap soundCueSnapshot(const QString& cueId = QString()) const;
+    Q_INVOKABLE bool saveSoundCue(const QVariantMap& baseline, const QVariantMap& edits);
+    Q_INVOKABLE bool removeSoundCue(const QVariantMap& baseline);
+    Q_INVOKABLE bool editSoundCandidate(const QVariantMap& baseline, const QString& candidateId, const QVariantMap& edits);
+    Q_INVOKABLE bool removeSoundCandidate(const QVariantMap& baseline, const QString& candidateId);
+    bool appendSoundRecording(const QVariantMap& baseline, const MediaAssetDraft& asset, const media::WaveAudioInfo& format,
+        const QString& title, const QString& source, const QString& rights, const QString& evidence);
+    Q_INVOKABLE QVariantMap soundMixSnapshot(const QString& language, const QString& sceneId = QString(), const QString& shotId = QString()) const;
+    QVariantList dialogueLines() const;
+    QVariantList dialogueSourceChoices() const;
+    Q_INVOKABLE QVariantMap newDialogueSnapshot(const QString& blockId = QString(), const QString& versionId = QString(), const QString& originalId = QString()) const;
+    Q_INVOKABLE QVariantMap dialogueLineSnapshot(const QString& lineId) const;
+    Q_INVOKABLE bool saveDialogueLine(const QVariantMap& baseline, const QVariantMap& values, bool acknowledgeSource = false);
+    Q_INVOKABLE bool removeDialogueLine(const QVariantMap& baseline);
+    Q_INVOKABLE QVariantMap dialogueSpeechPlanSnapshot(const QString& lineId) const;
+    Q_INVOKABLE bool saveDialogueSpeechPlan(const QVariantMap& baseline, const QVariantMap& plan);
+    bool audioIoBusy() const;
+    bool beginAudioIo();
+    void endAudioIo();
+    Q_INVOKABLE QVariantMap dialogueAudioSnapshot(const QString& lineId) const;
+    bool appendDialogueRecording(const QVariantMap& baseline, const MediaAssetDraft& asset, const media::WaveAudioInfo& format,
+                                 const QString& title, const QString& sourceDescription, const QString& rightsStatus, const QString& rightsEvidence,
+                                 const QVariantMap& generation = {});
+    Q_INVOKABLE bool editDialogueAudio(const QVariantMap& baseline, const QString& candidateId, const QVariantMap& edits);
+    Q_INVOKABLE bool removeDialogueAudio(const QVariantMap& baseline, const QString& candidateId);
+    Q_INVOKABLE QVariantMap dialogueAudioReview(const QString& language) const;
+    Q_INVOKABLE QVariantMap dialogueMediaLinkStatus(const QString& lineId, const QString& candidateId) const;
+    bool saveDialogueMediaLink(const QVariantMap& baseline, const QString& candidateId, const QVariantMap& link);
+    Q_INVOKABLE QVariantMap voiceProfileSnapshot(const QString& characterId, const QString& language, bool episodeOnly) const;
+    Q_INVOKABLE bool saveVoiceProfile(const QVariantMap& baseline, const QVariantMap& settings, bool restoreInherited = false);
+    Q_INVOKABLE QVariantMap dialogueVoiceSelectionSnapshot(const QString& lineId, const QString& candidateId, bool episodeOnly) const;
+    Q_INVOKABLE bool saveDialogueVoiceSelection(const QVariantMap& baseline);
+    Q_INVOKABLE bool clearVoiceSelection(const QVariantMap& baseline);
     QVariantList projectHistory() const;
     QVariantList episodeHistory() const;
     QVariantList storyboardVersions() const;
@@ -441,6 +516,8 @@ public slots:
     void markSaveFailed(const QString& message);
 
 signals:
+    void audioIoChanged();
+    void audioPlaybackRequested(QObject* owner);
     void libraryChanged();
     void projectDuplicateChanged();
     void projectRemovalPreviewChanged();
@@ -485,6 +562,9 @@ private:
     void initializeProjectRemovalJob(platform::TrashOperation trashOperation);
     bool preparePackagePreview(const QUrl& parentDirectory, QString* canonicalParent);
     bool ensureNoPackageTask();
+    bool commitAudioDraft(ProjectDraft&& candidate, const QString& message);
+    bool commitEditSequence(const QVariantMap& baseline, EditSequenceDraft candidate, const QString& message);
+    bool updateVoiceSelection(const QVariantMap& baseline, const QVariantMap& selection);
     void setError(const QString& message);
     void setOperationMessage(const QString& message);
     void setSaveState(SaveState state);
@@ -506,6 +586,7 @@ private:
     const AiGenerationTaskDraft* findAiTask(const QString& taskId) const;
 
     ProjectRepository m_repository;
+    bool m_audioIoBusy = false;
     ProjectPackageJob* m_projectDuplicateJob = nullptr;
     QVariantList m_projects;
     QVariantMap m_projectRemovalPreview;

@@ -220,6 +220,8 @@ QVariantMap ProjectController::aiStoryboardTargetSnapshot(const QString& targetT
             line += QStringLiteral("；动作摘要：") + breakdown.actionSummary;
         if (!breakdown.emotionalGoal.trimmed().isEmpty())
             line += QStringLiteral("；情绪目标：") + breakdown.emotionalGoal;
+        if (!breakdown.visualToneException.trimmed().isEmpty())
+            line += QStringLiteral("；本场视觉基调例外：") + breakdown.visualToneException;
         contextLines.append(line);
     }
 

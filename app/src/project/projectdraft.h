@@ -4,6 +4,12 @@
 #include "shotdesign.h"
 #include "shotdesigncandidate.h"
 #include "scenebreakdown.h"
+#include "voiceprofile.h"
+#include "voiceauthorization.h"
+#include "dialogueline.h"
+#include "soundcue.h"
+#include "subtitletrack.h"
+#include "editsequence.h"
 
 #include <QString>
 #include <QList>
@@ -190,6 +196,12 @@ struct ProjectDraft {
     QString contentStatus = QStringLiteral("draft");
     CreativeBrief brief;
     QList<BibleItemDraft> bibleItems;
+    QList<VoiceProfileDraft> voiceProfiles;
+    QList<DialogueLineDraft> dialogueLines;
+    QList<SoundCueDraft> soundCues;
+    QList<SubtitleTrackDraft> subtitleTracks;
+    QList<EditSequenceDraft> editSequences;
+    QList<VoiceAuthorizationDraft> voiceAuthorizations;
     QList<EpisodeDraft> episodes;
     QList<AiGenerationTaskDraft> aiGenerationTasks;
     QList<documents::ImportRecord> documentImports;

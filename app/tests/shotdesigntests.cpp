@@ -370,7 +370,9 @@ void verifyMigration()
     require(controller.closeProject(), controller.errorMessage());
     withDatabase(path, [](QSqlDatabase& db) {
         QSqlQuery query(db);
-        require(query.exec(QStringLiteral("DROP TABLE shot_media_assets"))
+        require(query.exec(QStringLiteral("DROP TABLE IF EXISTS voice_authorizations")) && query.exec(QStringLiteral("DROP TABLE IF EXISTS sound_cues")) && query.exec(QStringLiteral("DROP TABLE IF EXISTS dialogue_lines"))
+            && query.exec(QStringLiteral("DROP TABLE IF EXISTS voice_profiles"))
+            && query.exec(QStringLiteral("DROP TABLE shot_media_assets"))
             && query.exec(QStringLiteral("DROP TABLE media_assets"))
             && query.exec(QStringLiteral("ALTER TABLE shots DROP COLUMN design_json"))
             && query.exec(QStringLiteral("ALTER TABLE shots DROP COLUMN design_candidates_json"))
@@ -378,7 +380,7 @@ void verifyMigration()
             && query.exec(QStringLiteral("ALTER TABLE shots DROP COLUMN workflow_status"))
             && query.exec(QStringLiteral("DROP TABLE scene_bible_items"))
             && query.exec(QStringLiteral("ALTER TABLE scenes DROP COLUMN breakdown_json"))
-            && query.exec(QStringLiteral("PRAGMA user_version=14")), query.lastError().text());
+            && query.exec("DROP TABLE IF EXISTS edit_sequence_versions") && query.exec("DROP TABLE IF EXISTS subtitle_tracks") && query.exec(QStringLiteral("PRAGMA user_version=14")), query.lastError().text());
     });
     require(controller.openProject(path), controller.errorMessage());
     const auto shot = controller.shots().first().toMap();
@@ -395,7 +397,7 @@ void verifyMigration()
     };
     withDatabase(path, [](QSqlDatabase& db) {
         QSqlQuery query(db);
-        require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next() && query.value(0).toInt() == 23,
+        require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next() && query.value(0).toInt() == 37,
             QStringLiteral("未升级到当前 v22"));
         require(query.exec(QStringLiteral("SELECT workflow_status FROM shots")) && query.next()
             && query.value(0).toString() == QStringLiteral("to_design"), QStringLiteral("旧镜头进度迁移默认值错误"));
@@ -409,7 +411,7 @@ void verifyMigration()
     withDatabase(path, [](QSqlDatabase& db) {
         QSqlQuery query(db);
         require(query.exec(QStringLiteral("UPDATE shots SET design_json='{}'"))
-            && query.exec(QStringLiteral("PRAGMA user_version=14")), query.lastError().text());
+            && query.exec("DROP TABLE IF EXISTS edit_sequence_versions") && query.exec("DROP TABLE IF EXISTS subtitle_tracks") && query.exec(QStringLiteral("PRAGMA user_version=14")), query.lastError().text());
     });
     const auto malformedBytes = beforeBadData();
     require(!controller.openProject(path) && beforeBadData() == malformedBytes,

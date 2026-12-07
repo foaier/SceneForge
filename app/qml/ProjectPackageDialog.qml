@@ -120,7 +120,7 @@ Dialog {
                     CheckBox {
                         id: story
                         objectName: "packageStoryCheck"
-                        text: qsTr("故事与剧本（含简报、场次和正文）")
+                        text: qsTr("故事与剧本（含简报、场次、正文、对白、字幕与声音记录）")
                         checked: true
                         onCheckedChanged: {
                             if (!checked) versions.checked = false
@@ -159,7 +159,7 @@ Dialog {
                     Label {
                         Layout.fillWidth: true
                         visible: !story.checked
-                        text: qsTr("未选择故事与剧本时，版本、历史、导入记录和导入原件一并排除。")
+                        text: qsTr("未选择故事与剧本时，字幕、对白与声音记录、版本、历史及其导入原件一并排除。未选择版本时，来自版本对白的字幕也会排除；未选择圣经或分镜时，字幕对应关系需重新复核。")
                         wrapMode: Text.Wrap
                     }
                     CheckBox {

@@ -1,3 +1,6 @@
+#include "media/soundmixpreviewcontroller.h"
+#include "media/sequencesourcecontroller.h"
+#include "media/sequencepreviewcontroller.h"
 #include <QGuiApplication>
 #include <QQmlContext>
 #include <QQmlApplicationEngine>
@@ -12,6 +15,17 @@
 #include "project/projectcontroller.h"
 #include "documents/documentimportcontroller.h"
 #include "documents/documentexportcontroller.h"
+#include "media/dialogueaudiocontroller.h"
+#include "media/audiosignalcheckcontroller.h"
+#include "media/mediatemporarycleanupcontroller.h"
+#include <QTimer>
+#include "media/speechgenerationcontroller.h"
+#include "media/speechbatchcontroller.h"
+#include "media/dialoguemediacheckcontroller.h"
+#include "media/dialoguemediabatchcontroller.h"
+#include "media/dialoguepreviewcontroller.h"
+#include "media/previewimageprovider.h"
+#include "media/soundaudiocontroller.h"
 
 int main(int argc, char* argv[])
 {
@@ -19,7 +33,19 @@ int main(int argc, char* argv[])
     QCoreApplication::setOrganizationName(QStringLiteral("SceneForge"));
     QCoreApplication::setApplicationName(QStringLiteral("SceneForge"));
     QQmlApplicationEngine engine;
+    sceneforge::media::MediaTemporaryCleanupController mediaTemporaryCleanupController;
     sceneforge::project::ProjectController projectController;
+    sceneforge::media::DialogueAudioController dialogueAudioController(&projectController);
+    sceneforge::media::AudioSignalCheckController audioSignalCheckController(&projectController);
+    sceneforge::media::SpeechGenerationController speechGenerationController(&projectController);
+    sceneforge::media::SpeechBatchController speechBatchController(&projectController, &speechGenerationController);
+    sceneforge::media::DialogueMediaCheckController dialogueMediaCheckController(&projectController);
+    sceneforge::media::DialogueMediaBatchController dialogueMediaBatchController(&projectController);
+    sceneforge::media::DialoguePreviewController dialoguePreviewController(&projectController);
+    sceneforge::media::SoundMixPreviewController soundMixPreviewController(&projectController);
+    sceneforge::media::SequenceSourceController sequenceSourceController(&projectController);
+    sceneforge::media::SequencePreviewController sequencePreviewController(&projectController);
+    sceneforge::media::SoundAudioController soundAudioController(&projectController);
     sceneforge::documents::DocumentImportController documentImportController(&projectController);
     sceneforge::documents::DocumentExportController documentExportController(&projectController);
     sceneforge::platform::WindowsCredentialStore credentialStore;
@@ -32,6 +58,21 @@ int main(int argc, char* argv[])
         &projectController, &aiSettingsController, &credentialStore);
 
     engine.rootContext()->setContextProperty("projectController", &projectController);
+    engine.rootContext()->setContextProperty("mediaTemporaryCleanupController", &mediaTemporaryCleanupController);
+    engine.rootContext()->setContextProperty("dialogueAudioController", &dialogueAudioController);
+    engine.rootContext()->setContextProperty("audioSignalCheckController", &audioSignalCheckController);
+    engine.rootContext()->setContextProperty("speechGenerationController", &speechGenerationController);
+    engine.rootContext()->setContextProperty("speechBatchController", &speechBatchController);
+    engine.rootContext()->setContextProperty("dialogueMediaCheckController", &dialogueMediaCheckController);
+    engine.rootContext()->setContextProperty("dialogueMediaBatchController", &dialogueMediaBatchController);
+    engine.rootContext()->setContextProperty("dialoguePreviewController", &dialoguePreviewController);
+    engine.addImageProvider("dialogue-preview", new sceneforge::media::PreviewImageProvider(dialoguePreviewController.frames()));
+    engine.rootContext()->setContextProperty("soundMixPreviewController", &soundMixPreviewController);
+    engine.rootContext()->setContextProperty("sequenceSourceController", &sequenceSourceController);
+    engine.rootContext()->setContextProperty("sequencePreviewController", &sequencePreviewController);
+    engine.addImageProvider("sequence-preview", new sceneforge::media::PreviewImageProvider(sequencePreviewController.frames()));
+    engine.addImageProvider("sound-mix-preview", new sceneforge::media::PreviewImageProvider(soundMixPreviewController.frames()));
+    engine.rootContext()->setContextProperty("soundAudioController", &soundAudioController);
     engine.rootContext()->setContextProperty("documentImportController", &documentImportController);
     engine.rootContext()->setContextProperty("documentExportController", &documentExportController);
     engine.rootContext()->setContextProperty("aiSettingsController", &aiSettingsController);
@@ -55,5 +96,6 @@ int main(int argc, char* argv[])
         return -1;
     }
 
+    QTimer::singleShot(0, &mediaTemporaryCleanupController, [&mediaTemporaryCleanupController] { mediaTemporaryCleanupController.start(); });
     return application.exec();
 }
