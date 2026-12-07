@@ -2,6 +2,7 @@
 #include "sequencepicturecache.h"
 #include "../project/projectcontroller.h"
 #include "../project/sequencesubtitles.h"
+#include "../project/sequenceinputs.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <cmath>
