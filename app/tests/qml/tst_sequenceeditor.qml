@@ -203,6 +203,26 @@ TestCase {
         compare(sequencePreviewController.report.pictureCache.stored, 1)
         verify(sequencePreviewController.clearCache())
     }
+    function test_soundDuckingSettingAndPreviewContext() {
+        if (!sequencePlaybackAvailable) skip("本机未配置实际序列播放工作进程")
+        var manager = openManager(); create(manager)
+        verify(projectController.saveSoundCue(projectController.soundCueSnapshot(""), {title:"背景声", category:"music", duckForDialogue:true}))
+        var cue = projectController.soundCues[0].id
+        verify(soundAudioController.importRecording(cue, localWaveFixture, "背景声", "原创静音样例", "authorized", "自有样例"))
+        tryCompare(soundAudioController, "busy", false, 10000); compare(soundAudioController.status, "completed", soundAudioController.message)
+        var candidate = projectController.soundCueSnapshot(cue).candidates[0].id
+        verify(projectController.editSoundCandidate(projectController.soundCueSnapshot(cue), candidate, {status:"accepted"}))
+        manager.refresh()
+        verify(sequenceSourceController.add(manager.baseline, manager.sequence.audioTracks[0].id, "sound:" + cue + ":" + candidate, 0, 0))
+        tryCompare(sequenceSourceController, "busy", false, 15000); compare(sequenceSourceController.status, "completed", sequenceSourceController.message)
+        var dialog = preview(manager); compare(dialog.previewPlan.duckedClips, 1)
+        control(dialog.footer, "startSequencePreview").clicked(); tryCompare(sequencePreviewController, "busy", false, 30000)
+        compare(sequencePreviewController.status, "completed", sequencePreviewController.message); compare(sequencePreviewController.report.duckedClips, 1)
+        dialog.close(); tryCompare(dialog, "visible", false)
+        verify(projectController.saveSoundCue(projectController.soundCueSnapshot(cue), {duckForDialogue:false}))
+        compare(sequencePreviewController.status, "stale"); compare(Object.keys(sequencePreviewController.report).length, 0)
+        manager.refresh(); dialog = preview(manager); compare(dialog.previewPlan.duckedClips, 0)
+    }
     function test_subtitleMappingPlaybackAndInvalidation() {
         if (!sequencePlaybackAvailable) skip("本机未配置实际序列播放工作进程")
         var manager = openManager(); create(manager)

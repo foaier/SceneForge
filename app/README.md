@@ -115,6 +115,8 @@ Fountain/FDX 的明确结构会提供类型建议，仍须人工校正确认。�
 
 实际序列的声音/画面适配另需 `-DSCENEFORGE_MLT_SOURCE="<已验证的 MLT 7.42.0 源码目录>" -DSCENEFORGE_MLT_BUILD="<对应构建目录>"`。它产生独立的声音/画面适配库、`sequence-engine/SceneForgeSequenceWorker.exe` 和 `sequence-video/SceneForgePictureWorker.exe`。构建按实际 PE 依赖收集运行库；声音包只带核心模块，画面包另带 avformat。调用端通过任务快照和回执取得精确采样选区或有限 RGBA64 帧块，支持取消、超时、来源/输出复核和父进程异常退出保护。画面支持已核验色彩的有限来源，不等于全部视频格式或实时性能承诺。主程序不直接加载 MLT；剪辑编辑独立可用，音画共同预览依赖上述实际工作进程。会话、预算和独立任务边界见[媒体管线第 48–50 节](../docs/development/media-pipeline.md#50-实际多镜头画面与独立帧块任务2026-12-07)，最新联调状态以 RFC-005 任务台账为准。 共同预览可明确启用本机画面缓存（保留上限 4 GiB），重复同一区间时复用；取消勾选可从原件重新生成，独立清理按钮需确认。缓存损坏会重新生成，原件仍须存在且身份一致。此功能是显示帧缓存，尚非完整素材级代理。
 
+在“多镜头剪辑版本…”中选择“字幕关联…”，可将本集同语言正式字幕定位到剪辑并预览；字幕/剪辑变化后需重新确认。字幕按设备位置显示，空隙自动清空，录音缺失、源裁剪差异、时间不符和画面间隙分别提示。音乐与音效中的对白避让开关同样适用于多镜头预览：未静音对白出现时降至 25%，前后各过渡 20 毫秒；每个片段仍可独立调音量/静音。相关检查不能替代听感和口型质量验收。
+
 ```powershell
 cmake -S app -B app/build -G Ninja -DCMAKE_PREFIX_PATH="<Qt安装前缀>" -Dlibzip_DIR="<依赖安装目录>/lib/cmake/libzip" -DZLIB_LIBRARY="<依赖安装目录>/lib/libzs.a" -DZLIB_INCLUDE_DIR="<依赖安装目录>/include" -DPDFium_DIR="<固定PDFium包目录>"
 cmake --build app/build
