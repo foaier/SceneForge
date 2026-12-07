@@ -178,6 +178,28 @@ void preparation(Fixture& f)
     require(!session->prepare(f.project, f.draft, f.draft.editSequences[0].versionId, f.worker, f.cancelled, &f.error), "live session rebound");
     std::cout << "PASS cumulative cache budgets, complete-session publication, context invalidation, arbitrary source coordinate reader and muted tracks\n";
 }
+void resampledDucking(Fixture& f)
+{
+    f.sequence({30000, 1001}); auto session = f.prepare(); SequenceRenderSnapshot snapshot;
+    require(makeSequenceRenderSnapshot(*session, &snapshot, &f.error), f.error);
+    constexpr qint64 shift = 451LL * 48000 + 7;
+    auto music = snapshot.sequence.audioTracks[1].clips[0]; music.startSample = shift; music.gainDb = 0;
+    music.soundCueId = id(); music.candidateId = id();
+    auto voice = music; voice.id = id(); voice.soundCueId.clear(); voice.dialogueId = id(); voice.candidateId = id();
+    voice.sourceIn = 37; voice.sourceOut = 4448; voice.startSample = shift + 6001;
+    snapshot.sequence.audioTracks[0].clips = {voice}; snapshot.sequence.audioTracks[1].clips = {music};
+    // 第三条静音轨仍引用另一原件，保持快照的完整来源集合。
+    snapshot.duckedClipIds = {music.id};
+    SequenceAudioReader reader(std::make_shared<const SequenceRenderSnapshot>(snapshot));
+    for (const auto& point : QList<QPair<qint64, double>>{{5041, 1.0}, {5521, .625}, {6001, .25},
+             {10802, .25}, {10803, .25}, {11283, .625}, {11763, 1.0}, {5999, .2515625}}) {
+        std::vector<StereoSample> output;
+        require(reader.readTrack(1, shift + point.first, 1, f.cancelled, &output, &f.error), f.error);
+        for (int channel = 0; channel < 2; ++channel)
+            require(std::abs(output[0][channel] - .125 * point.second) < 1e-6, "44.1k source trim or long absolute duck boundary rounded incorrectly");
+    }
+    std::cout << "PASS actual 44.1k music/voice resampling, 4411-source-sample trim, long non-millisecond placement and half-open duck envelope\n";
+}
 void finalVerification(Fixture& f)
 {
     f.sequence({25, 1});
@@ -332,7 +354,7 @@ int main(int argc, char** argv)
         require(repository != nullptr, "MLT factory unavailable");
         Fixture fixture(application.arguments()[1]); preparation(fixture);
         render(fixture, {24000, 1001}, 0); render(fixture, {30000, 1001}, 0); render(fixture, {60000, 1001}, 451LL * 48000 + 7);
-        finalVerification(fixture); compressed(fixture, application.arguments()[2]); rangeFile(fixture);
+        resampledDucking(fixture); finalVerification(fixture); compressed(fixture, application.arguments()[2]); rangeFile(fixture);
         return 0;
     } catch (const std::exception& exception) { std::cerr << exception.what() << '\n'; return 1; }
 }

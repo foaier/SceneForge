@@ -218,9 +218,11 @@ TestCase {
         var dialog = preview(manager); compare(dialog.previewPlan.duckedClips, 1)
         control(dialog.footer, "startSequencePreview").clicked(); tryCompare(sequencePreviewController, "busy", false, 30000)
         compare(sequencePreviewController.status, "completed", sequencePreviewController.message); compare(sequencePreviewController.report.duckedClips, 1)
-        dialog.close(); tryCompare(dialog, "visible", false)
         verify(projectController.saveSoundCue(projectController.soundCueSnapshot(cue), {duckForDialogue:false}))
-        compare(sequencePreviewController.status, "stale"); compare(Object.keys(sequencePreviewController.report).length, 0)
+        verify(dialog.stale); compare(sequencePreviewController.status, "idle")
+        compare(Object.keys(sequencePreviewController.report).length, 0); verify(!sequencePreviewController.frameAvailable)
+        verify(!control(dialog.footer, "startSequencePreview").enabled)
+        dialog.close(); tryCompare(dialog, "visible", false)
         manager.refresh(); dialog = preview(manager); compare(dialog.previewPlan.duckedClips, 0)
     }
     function test_subtitleMappingPlaybackAndInvalidation() {
@@ -252,10 +254,19 @@ TestCase {
         var dialog = preview(manager); compare(dialog.previewPlan.subtitles.segments.length, 1)
         verify(dialog.previewPlan.subtitles.segments[0].audioIncluded)
         control(dialog.footer, "startSequencePreview").clicked()
+        tryCompare(sequencePreviewController, "status", "playing", 30000)
         tryVerify(function() { return sequencePreviewController.activeSubtitles.length > 0 }, 30000)
         compare(sequencePreviewController.activeSubtitles[0].text, "<跨镜头字幕>")
+        sequencePreviewController.pause(true); compare(sequencePreviewController.status, "paused")
+        var overlay = control(dialog.contentItem, "sequenceActiveSubtitles")
+        tryVerify(function() { return overlay.visible && overlay.height > 0 })
+        var caption = null
+        for (var child of overlay.children) for (var node of (child.children || []))
+            if (node.text === "<跨镜头字幕>") caption = node
+        verify(caption !== null && caption.visible); compare(caption.textFormat, Text.PlainText)
         waitForRendering(appWindow.contentItem)
         verify(accessibilityTestProbe.captureWindow(appWindow, documentImportScreenshotPath + ".sequence-subtitles.png").saved)
+        sequencePreviewController.pause(false)
         tryCompare(sequencePreviewController, "busy", false, 30000); compare(sequencePreviewController.status, "completed", sequencePreviewController.message)
         compare(sequencePreviewController.activeSubtitles.length, 0); dialog.close(); tryCompare(dialog, "visible", false)
         var audio = manager.sequence.audioTracks[0].clips[0]
