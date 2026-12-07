@@ -3,6 +3,7 @@
 #include "waveaudio.h"
 #include "../project/editsequence.h"
 #include <QList>
+#include <QSet>
 #include <memory>
 
 namespace sceneforge::media {
@@ -18,6 +19,7 @@ struct SequenceRenderSnapshot {
     project::EditSequenceDraft sequence;
     QByteArray contextDigest;
     QList<SequenceRenderSource> sources;
+    QSet<QString> duckedClipIds;
 };
 bool makeSequenceRenderSnapshot(const SequenceMediaSession& session, SequenceRenderSnapshot* output, QString* error);
 bool validateSequenceRenderSnapshot(const SequenceRenderSnapshot& snapshot, QString* error);

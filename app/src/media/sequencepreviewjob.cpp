@@ -87,6 +87,7 @@ SequencePreviewResult playSequencePreview(const project::ProjectInfo& project, c
     result.report.insert("peak", mix.receipt().peak); result.report.insert("clippedSamples", mix.receipt().clippedSamples);
     result.report.insert("versionId", version); result.report.insert("revisionId", sequence.revisionId);
     result.report.insert("pictureCache", cacheCounts);
+    result.report.insert("duckedClips", session->plan()->duckedClipIds.size());
     result.success = true; return result;
 }
 } // 命名空间 sceneforge::media

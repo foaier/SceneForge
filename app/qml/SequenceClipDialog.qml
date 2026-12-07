@@ -52,6 +52,10 @@ Dialog {
             Label { visible: dialog.mediaType === "audio"; text: qsTr("音量（−60 至 +12 dB）") }
             TextField { id: gain; objectName: "sequenceClipGain"; visible: dialog.mediaType === "audio"; Layout.fillWidth: true; Accessible.name: qsTr("片段音量 dB") }
             CheckBox { id: muted; objectName: "sequenceClipMuted"; visible: dialog.mediaType === "audio"; text: qsTr("静音这个片段"); Accessible.name: text }
+            Label { visible: dialog.mediaType === "audio" && Boolean(dialog.clipData.soundCueId)
+                Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
+                text: qsTr("对白避让沿用关联声音条目的设置，可在“音乐与音效”中调整。开启后，遇到本剪辑未静音的对白片段时降至 25%，前后各过渡 20 毫秒；仍需试听确认清晰度。")
+            }
             Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#FFB4A9"; text: dialog.localError; visible: text.length > 0 }
         }
     }

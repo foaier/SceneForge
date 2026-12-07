@@ -122,6 +122,10 @@ bool collectSequenceInputs(const ProjectDraft& draft, const QString& versionId,
                 return fail(error, QStringLiteral("音频候选登记的实际采样范围与剪辑来源不一致。"));
             if (candidate->status != "accepted") issue(clip.id, "candidate_not_adopted", QStringLiteral("该候选当前未被采用，剪辑仍保留原选取。"));
             if (candidate->rightsStatus != "authorized") issue(clip.id, "candidate_rights", QStringLiteral("录音候选的使用授权需要复核。"));
+            if (!clip.soundCueId.isEmpty()) {
+                const auto* cue = findSoundCue(draft, clip.soundCueId);
+                if (cue && cue->duckForDialogue) result.duckedClipIds.insert(clip.id);
+            }
         }
         const auto warnings = voiceAuthorizationWarnings(draft, clip.source.assetId, purpose);
         reference["authorizationWarnings"] = QJsonArray::fromVariantList(warnings);
@@ -137,6 +141,25 @@ bool collectSequenceInputs(const ProjectDraft& draft, const QString& versionId,
         bool used = false;
         for (const auto& link : authorization.assetLinks) if (assetIds.contains(link.toMap().value("assetId").toString())) used = true;
         if (used) authorizations.append(QJsonObject::fromVariantMap(voiceAuthorizationMap(authorization)));
+    }
+    QList<const SequenceAudioClip*> audible;
+    for (const auto& track : found->audioTracks) if (!track.muted)
+        for (const auto& clip : track.clips) if (!clip.muted) audible.append(&clip);
+    std::sort(audible.begin(), audible.end(), [](const auto* a, const auto* b) {
+        return a->startSample == b->startSample ? a->id < b->id : a->startSample < b->startSample;
+    });
+    qint64 previousEnd = 0, dialogueEnd = 0;
+    for (const auto* clip : audible) {
+        // 重叠可能是有意混音，只提示定位试听；相邻的半开区间不算重叠。
+        if (clip->startSample < previousEnd)
+            issue(clip->id, "audio_overlap", QStringLiteral("声音片段与其他未静音片段重叠，请试听核对混合效果。"));
+        const auto end = clip->startSample + media::FrameTime::resampledLength(clip->sourceOut - clip->sourceIn, clip->sourceSampleRate, 48000);
+        previousEnd = std::max(previousEnd, end);
+        if (!clip->dialogueId.isEmpty()) {
+            if (clip->startSample < dialogueEnd)
+                issue(clip->id, "dialogue_overlap", QStringLiteral("此对白与另一段未静音对白同时播放，请核对说话人和清晰度。"));
+            dialogueEnd = std::max(dialogueEnd, end);
+        }
     }
     const QJsonObject context{{"sequence", QJsonDocument::fromJson(encoded).object()}, {"assets", assets},
         {"references", references}, {"subtitles", subtitles}, {"authorizations", authorizations}};

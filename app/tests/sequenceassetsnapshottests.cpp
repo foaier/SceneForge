@@ -166,6 +166,11 @@ void soundAndVideoReferences()
     candidate.directionSnapshot = soundDirectionSnapshot(cue); cue.candidates.append(candidate); f.draft.soundCues.append(cue);
     clip.dialogueId.clear(); clip.soundCueId = cue.id;
     require(collectSequenceInputs(f.draft, f.version, &plan, &error) && plan.issues.isEmpty(), error);
+    require(plan.duckedClipIds == QSet<QString>{clip.id}, "sound ducking was not captured");
+    const auto duckedContext = plan.contextDigest; f.draft.soundCues[0].duckForDialogue = false;
+    require(collectSequenceInputs(f.draft, f.version, &plan, &error) && plan.duckedClipIds.isEmpty()
+        && plan.contextDigest != duckedContext, "disabling ducking retained old rendering context");
+    f.draft.soundCues[0].duckForDialogue = true;
     f.draft.soundCues[0].directions["mood"] = "calm";
     require(collectSequenceInputs(f.draft, f.version, &plan, &error) && issue(plan, "sound_changed"), "new sound direction not detected");
     // 此段仅核对登记关系，不声称虚构视频已解码或可以播放。
@@ -183,10 +188,30 @@ void soundAndVideoReferences()
     require(collectSequenceInputs(f.draft, f.version, &plan, &error) && issue(plan, "shot_missing"), "split/deleted shot not detected");
     std::cout << "PASS sound direction and shot/media relation changes remain explicit without rebinding\n";
 }
+void overlaps()
+{
+    Fixture f; auto& sequence = f.draft.editSequences[0]; auto other = sequence.audioTracks[0].clips[0];
+    other.id = id(); const auto end = media::FrameTime::resampledLength(other.sourceOut - other.sourceIn, other.sourceSampleRate, 48000);
+    other.startSample = end; sequence.audioTracks.append({id(), "第二路对白", false, {other}});
+    SequenceInputPlan plan; QString error;
+    require(collectSequenceInputs(f.draft, f.version, &plan, &error) && !issue(plan, "audio_overlap"), "adjacent audio reported as overlapping");
+    sequence.audioTracks[1].clips[0].startSample--;
+    require(collectSequenceInputs(f.draft, f.version, &plan, &error) && issue(plan, "audio_overlap") && issue(plan, "dialogue_overlap"),
+        "one-sample overlap across tracks hidden");
+    sequence.audioTracks[1].muted = true;
+    require(collectSequenceInputs(f.draft, f.version, &plan, &error) && !issue(plan, "audio_overlap"), "muted track contributed overlap");
+    sequence.audioTracks[1].muted = false; sequence.audioTracks[1].clips[0].muted = true;
+    require(collectSequenceInputs(f.draft, f.version, &plan, &error) && !issue(plan, "audio_overlap"), "muted clip contributed overlap");
+    sequence.audioTracks[1].clips[0].muted = false;
+    sequence.audioTracks[1].clips[0].dialogueId.clear(); sequence.audioTracks[1].clips[0].candidateId.clear();
+    require(collectSequenceInputs(f.draft, f.version, &plan, &error) && issue(plan, "audio_overlap") && !issue(plan, "dialogue_overlap"),
+        "independent audio inferred as dialogue");
+    std::cout << "PASS cross-track overlap warnings, half-open adjacency, mute and explicit dialogue identity\n";
+}
 }
 int main(int argc, char** argv)
 {
     QCoreApplication app(argc, argv);
-    try { references(); snapshots(); soundAndVideoReferences(); return 0; }
+    try { references(); snapshots(); soundAndVideoReferences(); overlaps(); return 0; }
     catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }

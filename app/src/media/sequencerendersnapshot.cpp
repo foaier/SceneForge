@@ -41,7 +41,7 @@ bool makeSequenceRenderSnapshot(const SequenceMediaSession& session, SequenceRen
 {
     if (error) error->clear();
     if (!output || !session.isPrepared()) return fail(error, QStringLiteral("剪辑媒体会话尚未完成。"));
-    SequenceRenderSnapshot result{session.plan()->sequence, session.plan()->contextDigest, {}};
+    SequenceRenderSnapshot result{session.plan()->sequence, session.plan()->contextDigest, {}, session.plan()->duckedClipIds};
     for (const auto& source : session.decoded().sources) {
         SequenceRenderSource item{source.assetId, session.originalPath(source.assetId), source.probe, {}, {}, {}};
         if (source.probe.mediaType == "audio") {
@@ -101,11 +101,15 @@ bool validateSequenceRenderSnapshot(const SequenceRenderSnapshot& snapshot, QStr
         if (!source || source->probe.sha256 != requested.sha256 || source->probe.revisionId != requested.probeRevisionId) return static_cast<const SequenceRenderSource*>(nullptr);
         return source;
     };
+    QSet<QString> eligibleDucking;
     for (const auto& track : snapshot.sequence.audioTracks) for (const auto& clip : track.clips) {
         const auto* source = sourceFor(clip.source);
         if (!source || source->probe.mediaType != "audio" || source->probe.sampleRate != clip.sourceSampleRate || source->probe.sampleCount != clip.sourceSampleCount)
             return fail(error, QStringLiteral("剪辑声音片段与任务来源不一致。"));
+        if (!clip.soundCueId.isEmpty() && !clip.candidateId.isEmpty() && clip.dialogueId.isEmpty()) eligibleDucking.insert(clip.id);
     }
+    if (!(snapshot.duckedClipIds - eligibleDucking).isEmpty())
+        return fail(error, QStringLiteral("对白避让只能应用于已关联声音候选的片段。"));
     for (const auto& track : snapshot.sequence.videoTracks) for (const auto& clip : track.clips) {
         const auto* source = sourceFor(clip.source);
         if (!source || source->probe.mediaType != "video" || !source->probe.constantFrameRate || !source->probe.continuous

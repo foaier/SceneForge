@@ -1,5 +1,6 @@
 #pragma once
 #include "projectdraft.h"
+#include <QSet>
 
 namespace sceneforge::project {
 struct SequenceInputIssue {
@@ -11,6 +12,7 @@ struct SequenceInputPlan {
     QList<MediaAssetDraft> assets;
     QList<SequenceInputIssue> issues;
     QByteArray contextDigest;
+    QSet<QString> duckedClipIds;
 };
 // 失败不覆盖已有计划；关系缺失保留警告，媒体登记缺失/摘要改变则无法封存原件。
 bool collectSequenceInputs(const ProjectDraft& draft, const QString& versionId,

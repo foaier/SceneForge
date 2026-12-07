@@ -1,5 +1,6 @@
 #include "../src/media/sequencemixsnapshot.h"
 #include "../src/media/mediaworkerclient.h"
+#include "../src/media/sequenceaudioreader.h"
 #include "../src/project/shotmediaasset.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -97,13 +98,17 @@ void codec(Fixture& f)
     changed = object; changed["extra"] = 1; rejected(changed);
     changed = object; changed["maximumBytes"] = 8; rejected(changed);
     auto snapshot = object["snapshot"].toObject(); const auto sources = snapshot["sources"].toArray();
-    for (int mutation = 0; mutation < 5; ++mutation) {
+    for (int mutation = 0; mutation < 9; ++mutation) {
         auto altered = snapshot; auto array = sources; auto source = array[0].toObject();
         if (mutation == 0) array = {};
         if (mutation == 1) array.append(array[0]);
         if (mutation == 2) { source["audioPath"] = f.root.filePath("foreign.wav"); array[0] = source; }
         if (mutation == 3) { source["assetId"] = id(); array[0] = source; }
         if (mutation == 4) altered["contextDigest"] = QString(64, 'X');
+        if (mutation == 5) altered.remove("duckedClipIds");
+        if (mutation == 6) altered["duckedClipIds"] = QJsonArray{id()};
+        if (mutation == 7) { const auto clip = request.snapshot.sequence.audioTracks[0].clips[0].id; altered["duckedClipIds"] = QJsonArray{clip, clip}; }
+        if (mutation == 8) altered["duckedClipIds"] = QJsonArray{false};
         altered["sources"] = array; changed = object; changed["snapshot"] = altered; rejected(changed);
     }
     SequenceRenderRequest unchanged; unchanged.firstSample = -77;
@@ -122,6 +127,71 @@ void codec(Fixture& f)
     require(!validateSequenceRenderSnapshot(invalid, &f.error) && f.error.contains(QStringLiteral("同一素材")),
         "same asset used different original paths for its streams");
     std::cout << "PASS render snapshot/request roundtrip, exact source set, strict fields, foreign paths and size budgets\n";
+}
+void ducking(Fixture& f, const QString& probeWorker, const QString& worker)
+{
+    auto draft = f.draft; auto& sequence = draft.editSequences[0];
+    auto& voice = sequence.audioTracks[0].clips[0];
+    voice.dialogueId = id(); voice.candidateId = id(); voice.startSample = 12011; voice.sourceOut = voice.sourceIn + 24000;
+    auto other = voice; other.id = id(); other.startSample = 30011;
+    sequence.audioTracks[0].clips.append(other);
+    auto& music = sequence.audioTracks[1].clips[0]; music.startSample = 0; music.sourceOut = music.sourceIn + 72000;
+    SoundCueDraft cue; cue.id = id(); cue.episodeId = sequence.episodeId; cue.title = "避让音乐"; cue.duckForDialogue = true;
+    SoundCandidateDraft candidate; candidate.id = id(); candidate.assetId = music.source.assetId;
+    candidate.format = {2, 48000, 16, 4, 96000, 44, 96000 * 4}; candidate.firstFrame = music.sourceIn; candidate.endFrame = music.sourceOut;
+    candidate.status = "accepted"; candidate.rightsStatus = "authorized"; candidate.directionSnapshot = soundDirectionSnapshot(cue);
+    cue.candidates.append(candidate); music.soundCueId = cue.id; music.candidateId = candidate.id; draft.soundCues.append(cue);
+    auto session = std::make_shared<SequenceMediaSession>();
+    require(session->prepare(f.project, draft, sequence.versionId, probeWorker, f.cancelled, &f.error), f.error);
+    SequenceRenderSnapshot snapshot; require(makeSequenceRenderSnapshot(*session, &snapshot, &f.error), f.error);
+    require(snapshot.duckedClipIds == QSet<QString>{music.id}, "ducked clip not captured from sound cue");
+    auto switched = draft; switched.soundCues.last().duckForDialogue = false;
+    require(!session->matchesContext(f.project, switched), "duck toggle retained old session");
+    switched = draft; switched.soundCues.clear(); SequenceInputPlan missing;
+    require(collectSequenceInputs(switched, sequence.versionId, &missing, &f.error) && missing.duckedClipIds.isEmpty(),
+        "missing sound cue silently retained ducking");
+    const auto gainAt = [](qint64 sample) {
+        if (sample < 11051 || sample >= 54971) return 1.0;
+        if (sample < 12011) return 1.0 - .75 * (sample - 11051) / 960.0;
+        if (sample < 54011) return .25;
+        return .25 + .75 * (sample - 54011) / 960.0;
+    };
+    SequenceAudioReader reader(std::make_shared<const SequenceRenderSnapshot>(snapshot));
+    for (qint64 start : {54011LL, 0LL, 11051LL, 12011LL, 30011LL, 53900LL, 71000LL, 11050LL, 12010LL}) {
+        std::vector<StereoSample> block;
+        require(reader.readTrack(1, start, 1501, f.cancelled, &block, &f.error), f.error);
+        for (int i = 0; i < 1501; ++i) for (int channel = 0; channel < 2; ++channel) {
+            const auto sample = start + i;
+            const auto expected = sample < 72000 ? pattern(sample + 111, channel) / 32768.0 * std::pow(10., -.3) * gainAt(sample) : 0;
+            require(std::abs(block[i][channel] - expected) < 1e-9, "random/block duck envelope differs from sample oracle");
+        }
+    }
+    for (int mode = 0; mode < 4; ++mode) {
+        auto changed = snapshot;
+        if (mode == 0) changed.sequence.audioTracks[0].muted = true;
+        if (mode == 1) for (auto& clip : changed.sequence.audioTracks[0].clips) clip.muted = true;
+        if (mode == 2) changed.duckedClipIds.clear();
+        if (mode == 3) for (auto& clip : changed.sequence.audioTracks[0].clips) { clip.dialogueId.clear(); clip.candidateId.clear(); }
+        SequenceAudioReader unattenuated(std::make_shared<const SequenceRenderSnapshot>(changed)); std::vector<StereoSample> block;
+        require(unattenuated.readTrack(1, 12011, 501, f.cancelled, &block, &f.error), f.error);
+        for (int i = 0; i < 501; ++i) for (int channel = 0; channel < 2; ++channel)
+            require(std::abs(block[i][channel] - pattern(12011 + i + 111, channel) / 32768.0 * std::pow(10., -.3)) < 1e-9,
+                "muted/disabled/unassigned dialogue still attenuated music");
+    }
+    auto invalid = snapshot; invalid.duckedClipIds.insert(snapshot.sequence.audioTracks[0].clips[0].id);
+    require(!validateSequenceRenderSnapshot(invalid, &f.error), "dialogue accepted as ducking target");
+    SequenceMixSnapshot preview;
+    require(preview.prepare(worker, session, 29, 73017, f.cancelled, &f.error), f.error);
+    const auto bytes = read(preview.path()); int maximumError = 0;
+    for (qint64 i = 0; i < 73017 - 29; ++i) for (int channel = 0; channel < 2; ++channel) {
+        const auto sample = i + 29;
+        double expected = sample < 72000 ? pattern(sample + 111, channel) * std::pow(10., -.3) * gainAt(sample) : 0;
+        if (sample >= 12011 && sample < 36011) expected += pattern(sample - 12011 + 17, channel);
+        if (sample >= 30011 && sample < 54011) expected += pattern(sample - 30011 + 17, channel);
+        maximumError = std::max(maximumError, int(std::abs(qFromLittleEndian<qint16>(bytes.constData() + i * 4 + channel * 2) - std::lround(expected))));
+    }
+    require(maximumError <= 1 && preview.verifySources(f.cancelled, &f.error), "isolated ducked mix differs from oracle: " + f.error);
+    std::cout << "PASS actual worker ducking, overlapping dialogues, 20ms boundaries, random/block reads, mute/disable/source invalidation; max_error=" << maximumError << '\n';
 }
 void workerSuccess(Fixture& f, const QString& worker)
 {
@@ -271,6 +341,7 @@ int main(int argc, char** argv)
         Fixture fixture(app.arguments()[1]); codec(fixture);
         qputenv("MLT_REPOSITORY", "Z:/invalid-development-plugin-path"); qputenv("MLT_PROFILES_PATH", "Z:/invalid-profiles");
         workerSuccess(fixture, app.arguments()[2]); directRequest(fixture, app.arguments()[2]);
+        ducking(fixture, app.arguments()[1], app.arguments()[2]);
         failures(fixture, app.arguments()[2], app.arguments()[3]); inFlightCancellation(fixture, app.arguments()[2]);
         parentExit(fixture, app.arguments()[3]);
         require(fixture.session->verifySources(fixture.cancelled, &fixture.error), fixture.error); return 0;

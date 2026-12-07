@@ -115,6 +115,11 @@ Dialog {
                 Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#E6BD74"; textFormat: Text.PlainText
                     text: dialog.previewPlan.subtitles ? (dialog.previewPlan.subtitles.issues || []).map(function(i) { return i.message }).join("\n") : "" }
                 Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: dialog.preview.message; Accessible.name: text }
+                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
+                    visible: (dialog.previewPlan.duckedClips || 0) > 0
+                    text: qsTr("%1 个声音片段沿用对白避让：对白期间降至 25%，前后各过渡 20 毫秒。只按未静音对白的放置范围处理，实际清晰度请试听。增强或静音可在片段中调整，避让开关在音乐与音效中调整。").arg(dialog.previewPlan.duckedClips || 0) }
+                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#FFCE85"
+                    visible: text.length > 0; text: (dialog.previewPlan.sourceIssues || []).map(function(i) { return i.message }).join("\n") }
                 Label { Layout.fillWidth: true; wrapMode: Text.Wrap; visible: Boolean(dialog.preview.report.playbackCompleted); textFormat: Text.PlainText
                     text: qsTr("播放完成。声音峰值 %1，限幅采样 %2；播放期间跨过 %3 帧画面。若画面跳动，可降低预览规格后重试。")
                         .arg((dialog.preview.report.peak || 0).toFixed(4)).arg(dialog.preview.report.clippedSamples || 0).arg(dialog.preview.report.skippedVideoFrames || 0) }

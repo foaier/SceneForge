@@ -3,6 +3,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <stdexcept>
+#include <algorithm>
 
 namespace sceneforge::media {
 namespace {
@@ -23,8 +24,10 @@ bool encodeSequenceRenderSnapshot(const SequenceRenderSnapshot& snapshot, QByteA
     for (const auto& source : snapshot.sources) sources.append(QJsonObject{
         {"assetId", source.assetId}, {"originalPath", source.originalPath}, {"probe", decodedProbeJson(source.probe)},
         {"audioPath", source.audioPath}, {"audioSha256", source.audioSha256}});
-    const auto bytes = QJsonDocument(QJsonObject{{"formatVersion", 1}, {"sequence", QJsonDocument::fromJson(sequence).object()},
-        {"contextDigest", QString::fromLatin1(snapshot.contextDigest.toHex())}, {"sources", sources}}).toJson(QJsonDocument::Compact);
+    auto duckedIds = snapshot.duckedClipIds.values(); std::sort(duckedIds.begin(), duckedIds.end());
+    const auto bytes = QJsonDocument(QJsonObject{{"formatVersion", 2}, {"sequence", QJsonDocument::fromJson(sequence).object()},
+        {"contextDigest", QString::fromLatin1(snapshot.contextDigest.toHex())}, {"sources", sources},
+        {"duckedClipIds", QJsonArray::fromStringList(duckedIds)}}).toJson(QJsonDocument::Compact);
     if (bytes.size() > maximumBytes) { if (error) *error = QStringLiteral("剪辑任务快照超过传递上限。"); return false; }
     *output = bytes; return true;
 }
@@ -35,9 +38,14 @@ bool decodeSequenceRenderSnapshot(const QByteArray& bytes, SequenceRenderSnapsho
         check(output && !bytes.isEmpty() && bytes.size() <= maximumBytes);
         QJsonParseError parse; const auto document = QJsonDocument::fromJson(bytes, &parse);
         check(parse.error == QJsonParseError::NoError && document.isObject()); const auto json = document.object();
-        keys(json, {"formatVersion", "sequence", "contextDigest", "sources"});
-        check(json["formatVersion"] == QJsonValue(1) && json["sequence"].isObject() && json["sources"].isArray());
+        keys(json, {"formatVersion", "sequence", "contextDigest", "sources", "duckedClipIds"});
+        check(json["formatVersion"] == QJsonValue(2) && json["sequence"].isObject() && json["sources"].isArray() && json["duckedClipIds"].isArray());
         SequenceRenderSnapshot result;
+        const auto duckedIds = json["duckedClipIds"].toArray(); check(duckedIds.size() <= 10000);
+        for (const auto& value : duckedIds) {
+            check(value.isString() && !value.toString().isEmpty() && !result.duckedClipIds.contains(value.toString()));
+            result.duckedClipIds.insert(value.toString());
+        }
         if (!project::decodeEditSequence(QJsonDocument(json["sequence"].toObject()).toJson(QJsonDocument::Compact), &result.sequence, error)) return false;
         const auto digest = text(json, "contextDigest"); result.contextDigest = QByteArray::fromHex(digest.toLatin1());
         check(QString::fromLatin1(result.contextDigest.toHex()) == digest && result.contextDigest.size() == 32);

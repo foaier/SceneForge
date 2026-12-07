@@ -61,6 +61,12 @@ QVariantMap SequencePreviewController::plan(const QVariantMap& baseline, double 
     if (!preparePlan(m_projects, baseline, first, last, dimension, &info, &draft, &prepared, &error)) return {{"ready", false}, {"error", error}};
     const auto rate = baseline.value("sequence").toMap().value("frameRate").toMap();
     auto result = sequencePreviewPlanView(prepared, {rate.value("numerator").toInt(), rate.value("denominator").toInt()});
+    project::SequenceInputPlan inputs;
+    if (!project::collectSequenceInputs(draft, baseline.value("sequence").toMap().value("versionId").toString(), &inputs, &error))
+        return {{"ready", false}, {"error", error}};
+    QVariantList issues;
+    for (const auto& issue : inputs.issues) issues.append(QVariantMap{{"clipId", issue.clipId}, {"code", issue.code}, {"message", issue.message}});
+    result.insert("sourceIssues", issues); result.insert("duckedClips", inputs.duckedClipIds.size());
     for (const auto& sequence : draft.editSequences) if (sequence.versionId == baseline.value("sequence").toMap().value("versionId").toString())
         result.insert("subtitles", project::sequenceSubtitleSelection(draft, sequence, prepared.firstSample, prepared.endSample));
     if (!result.value("subtitles").toMap().value("ready").toBool())

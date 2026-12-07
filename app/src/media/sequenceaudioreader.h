@@ -14,5 +14,6 @@ public:
 private:
     std::shared_ptr<const SequenceRenderSnapshot> m_snapshot;
     std::map<int, std::shared_ptr<PcmResampler>> m_resamplers;
+    std::vector<std::pair<qint64, qint64>> m_dialogueRanges;
 };
 } // 命名空间 sceneforge::media
