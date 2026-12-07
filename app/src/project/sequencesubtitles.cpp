@@ -94,7 +94,7 @@ QVariantMap sequenceSubtitleSelection(const ProjectDraft& draft, const EditSeque
             auto item = subtitleSegmentView(draft, *track, segment); QStringList warnings;
             if (item.value("status") != "reviewed") warnings.append(item.value("message").toString());
             if (!item.value("differences").toString().isEmpty()) warnings.append(item.value("differences").toString());
-            bool audioIncluded = false, audioOverlap = false, audioTimingMatches = false;
+            bool audioIncluded = false, audioOverlap = false, audioTimingMatches = false, audioSourceDiffers = false;
             const auto source = item.value("currentSource").toMap();
             for (const auto* audio : audioByCandidate.value(segment.candidateId)) {
                 const auto& clip = *audio;
@@ -104,12 +104,16 @@ QVariantMap sequenceSubtitleSelection(const ProjectDraft& draft, const EditSeque
                 const auto end = clip.startSample + media::FrameTime::resampledLength(clip.sourceOut - clip.sourceIn, clip.sourceSampleRate, 48000);
                 if (overlaps(std::max(first, firstSample), std::min(last, endSample), clip.startSample, end)) {
                     audioOverlap = true; subtitledClips.insert(clip.id);
+                    // 相同时长不代表同一段录音；保留裁剪差异，供用户试听核对。
+                    audioSourceDiffers = audioSourceDiffers || clip.sourceSampleRate != source.value("sampleRate").toInt()
+                        || clip.sourceIn != source.value("firstFrame").toLongLong() || clip.sourceOut != source.value("endFrame").toLongLong();
                 }
                 if (first == clip.startSample && last == end) audioTimingMatches = true;
             }
             if (!audioIncluded) warnings.append(QStringLiteral("对应录音未混入该剪辑，可能缺失、静音或被替换。"));
             else if (!audioOverlap) warnings.append(QStringLiteral("对应录音与字幕的实际序列范围不相交。"));
             else if (!audioTimingMatches) warnings.append(QStringLiteral("字幕与对应录音在实际剪辑中的起止不同，请核对裁剪和放置位置。"));
+            if (audioSourceDiffers) warnings.append(QStringLiteral("剪辑所用的录音源片段与字幕对应候选的源片段不同，请试听确认内容。"));
             const auto picture = std::lower_bound(merged.cbegin(), merged.cend(), first, [](const auto& range, qint64 position) { return range.second <= position; });
             const bool pictureOverlap = picture != merged.cend() && picture->first < last;
             const bool pictureCovered = pictureOverlap && picture->first <= first && picture->second >= last;
@@ -120,6 +124,7 @@ QVariantMap sequenceSubtitleSelection(const ProjectDraft& draft, const EditSeque
             item.insert("firstSample", first); item.insert("endSample", last); item.insert("warning", warning);
             item.insert("audioIncluded", audioIncluded); item.insert("audioOverlap", audioOverlap); item.insert("pictureOverlap", pictureOverlap);
             item.insert("audioTimingMatches", audioTimingMatches); item.insert("pictureCovered", pictureCovered);
+            item.insert("audioSourceDiffers", audioSourceDiffers);
             segments.append(item);
         }
     }

@@ -141,6 +141,13 @@ void mediaComparison()
     require(cue["audioIncluded"].toBool() && cue["audioOverlap"].toBool() && cue["audioTimingMatches"].toBool(),"matching audio not recognized");
     require(cue["pictureOverlap"].toBool() && !cue["pictureCovered"].toBool() && selection["missingDialogueSubtitles"]==1,
         "picture gap or repeated uncaptioned dialogue not reported");
+    require(!cue["audioSourceDiffers"].toBool(), "matching source trim flagged");
+    sequence.audioTracks[0].clips[0].sourceSampleCount=96000;
+    sequence.audioTracks[0].clips[0].sourceIn=4800; sequence.audioTracks[0].clips[0].sourceOut=52800;
+    selection=inspect(); cue=selection["segments"].toList()[0].toMap();
+    require(cue["audioTimingMatches"].toBool() && cue["audioSourceDiffers"].toBool()
+        && cue["warning"].toString().contains(QStringLiteral("录音源片段")), "equal duration concealed different source trim");
+    sequence.audioTracks[0].clips[0].sourceIn=0; sequence.audioTracks[0].clips[0].sourceOut=48000;
     sequence.audioTracks[0].clips[0].startSample=2400;
     selection=inspect(); cue=selection["segments"].toList()[0].toMap();
     require(cue["audioOverlap"].toBool() && !cue["audioTimingMatches"].toBool(),"partial timing mismatch hidden");
