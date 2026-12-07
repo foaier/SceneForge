@@ -559,7 +559,12 @@ void appendPairConflicts(const ProjectDraft& project,
             }
         }
 
-        if (first.design.visualToneDeviation != QStringLiteral("intentional")
+        // 场次例外允许跨场风格转换，同场内部的风格矛盾仍需提示。
+        const bool sceneStyleTransition = first.sceneId != second.sceneId
+            && ((firstScene && !firstScene->breakdown.visualToneException.trimmed().isEmpty())
+                || (secondScene && !secondScene->breakdown.visualToneException.trimmed().isEmpty()));
+        if (!sceneStyleTransition
+            && first.design.visualToneDeviation != QStringLiteral("intentional")
             && second.design.visualToneDeviation != QStringLiteral("intentional")) {
             QString firstTerm;
             QString secondTerm;

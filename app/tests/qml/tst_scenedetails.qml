@@ -69,6 +69,28 @@ TestCase {
         return dialog
     }
     function breakdown() { return projectController.sceneDetailsSnapshot(sceneId).scene.breakdown }
+    function test_sceneVisualToneExceptionPersistsAndCanBeCleared() {
+        var dialog = openDialog()
+        var field = control(dialog, "sceneDetails_visualToneException")
+        verify(field !== null, "缺少场次级视觉基调例外输入")
+        var note = "本场是回忆片段，改用黑白二维线稿，保留角色服装。"
+        setText(field, note)
+        dialog.apply()
+        tryCompare(dialog, "visible", false)
+        compare(breakdown().visualToneException, note)
+        projectController.retrySave()
+        tryCompare(projectController, "saveStatus", "saved", 5000)
+        var path = projectController.currentProjectPath
+        verify(projectController.closeProject() && projectController.openProject(path))
+        dialog = openDialog()
+        field = control(dialog, "sceneDetails_visualToneException")
+        compare(field.text, note)
+        setText(field, "")
+        dialog.apply()
+        tryCompare(dialog, "visible", false)
+        verify(!breakdown().visualToneException)
+    }
+
     function test_keyboardApplyAndReopen() {
         var dialog = openDialog()
         var before = JSON.stringify(projectController.scenes)

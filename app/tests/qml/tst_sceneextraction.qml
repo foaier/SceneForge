@@ -36,6 +36,10 @@ TestCase {
     function createScene() {
         let dialog = findChild(host, "sceneExtractionDialog")
         dialog.showPreview(); tryCompare(dialog, "opened", true)
+        // 用户阅读候选时自动保存可以完成；内容未改变，确认依据应继续有效。
+        tryCompare(projectController, "saveStatus", "saved", 5000)
+        compare(projectController.unassignedSceneExtractionPreview().baseline.revision,
+                dialog.preview.baseline.revision, "仅完成保存不能使未修改的候选过期")
         compare(projectController.scenes.length, 0)
         compare(findChild(dialog, "applySceneExtraction").enabled, false)
         activate(findChild(dialog, "sceneExtractionConfirmed"))

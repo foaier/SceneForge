@@ -21,7 +21,9 @@ Dialog {
         { key: "characters", label: qsTr("出场角色"), hint: qsTr("用文字记录出场人物，可分行填写"), height: 70 },
         { key: "props", label: qsTr("道具"), hint: qsTr("例如：怀表、湿透的信封"), height: 70 },
         { key: "actionSummary", label: qsTr("动作摘要"), hint: qsTr("本场发生了什么，人物做了什么"), height: 90 },
-        { key: "emotionalGoal", label: qsTr("情绪目标"), hint: qsTr("希望传达什么情绪或情绪变化"), height: 70 }
+        { key: "emotionalGoal", label: qsTr("情绪目标"), hint: qsTr("希望传达什么情绪或情绪变化"), height: 70 },
+        { key: "visualToneException", label: qsTr("本场视觉基调例外"),
+          hint: qsTr("留空沿用作品基调。例如：本场是回忆片段，改用黑白二维线稿。"), height: 90 }
     ]
     title: qsTr("场次信息")
     modal: true
@@ -115,7 +117,7 @@ Dialog {
         }
         Label {
             Layout.fillWidth: true
-            text: tabs.currentIndex === 0 ? qsTr("可留空，表示待决定。手写说明与关联设定分别保留；应用后更新场次信息。")
+            text: tabs.currentIndex === 0 ? qsTr("一般信息可留空待决定；视觉基调例外留空则沿用作品基调。手写说明与关联设定分别保留，应用后保存。")
                   : tabs.currentIndex === 1 ? qsTr("按当前段落的场次关联显示。需要修改正文或关联时，请返回剧本编辑区。")
                   : tabs.currentIndex === 2 ? qsTr("选择本场引用的角色、地点或道具。应用后保存关联，手写说明保持原文。设定变化会提示相关内容复核。")
                   : qsTr("从关联剧本整理候选，逐项采用到窗口草稿；现有信息不会自动替换。")
@@ -134,6 +136,21 @@ Dialog {
                 ColumnLayout {
                     width: formScroll.availableWidth
                     spacing: 7
+                    Label {
+                        objectName: "sceneVisualToneSummary"
+                        Layout.fillWidth: true
+                        text: {
+                            const tones = dialog.projects.bibleItems.filter(item =>
+                                item.itemType === "visual_tone" && item.referenced)
+                            return tones.length > 0
+                                ? qsTr("本集关联的作品视觉基调：%1").arg(tones.map(item =>
+                                    item.name + (item.description ? "：" + item.description : "")).join("；"))
+                                : qsTr("本集尚未关联作品视觉基调，可在创作圣经中设置。场次例外仅适用于本场。")
+                        }
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        color: "#A5A8AE"
+                    }
                     Label { text: qsTr("内外景") }
                     ComboBox {
                         id: setting
@@ -222,7 +239,8 @@ Dialog {
                         textFormat: Text.PlainText
                     }
                     Repeater {
-                        model: [{key: "setting", label: qsTr("内外景")}].concat(dialog.fields)
+                        model: [{key: "setting", label: qsTr("内外景")}].concat(
+                            dialog.fields.filter(field => field.key !== "visualToneException"))
                         delegate: ColumnLayout {
                             required property var modelData
                             Layout.fillWidth: true

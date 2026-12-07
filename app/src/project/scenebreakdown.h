@@ -14,6 +14,8 @@ struct SceneBreakdown {
     QString props = QStringLiteral("");
     QString actionSummary = QStringLiteral("");
     QString emotionalGoal = QStringLiteral("");
+    // 留空沿用作品视觉基调；非空说明仅对本场生效的有意例外。
+    QString visualToneException;
     bool operator==(const SceneBreakdown&) const = default;
 };
 

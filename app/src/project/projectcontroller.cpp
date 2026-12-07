@@ -1,3 +1,4 @@
+#include "editsequencestructure.h"
 #include "projectcontroller.h"
 
 #include "biblecatalog.h"
@@ -160,7 +161,11 @@ ProjectController::ProjectController(QObject* parent, platform::TrashOperation t
     initializeRemovalPreviewJob();
     initializeProjectRemovalJob(std::move(trashOperation));
     initializeProjectDuplicateJob();
-    connect(this, &ProjectController::projectChanged, this, [this] { ++m_structureRevision; });
+    connect(this, &ProjectController::projectChanged, this, [this, previous = QStringList{}]() mutable {
+        const QStringList current{currentProjectId(), currentProjectPath(), currentProjectName(), currentProjectType()};
+        // 保存状态也使用项目通知；仅身份或元数据变化使结构预览过期，正文修改由 markDraftChanged 计数。
+        if (current != previous) { previous = current; ++m_structureRevision; }
+    });
     m_autosaveTimer.setSingleShot(true);
     m_autosaveTimer.setInterval(700);
     connect(&m_autosaveTimer, &QTimer::timeout,
@@ -1222,6 +1227,8 @@ bool ProjectController::duplicateEpisode(const QString& episodeId)
     QHash<QString, QString> sceneIdMap;
     QHash<QString, QString> blockIdMap;
     QHash<QString, QString> shotIdMap;
+    QHash<QString, QString> versionIdMap;
+    QHash<QString, QString> versionBlockIdMap;
     for (SceneDraft& scene : copy.scenes) {
         const QString oldId = scene.id;
         scene.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -1255,7 +1262,27 @@ bool ProjectController::duplicateEpisode(const QString& episodeId)
             shotId = shotIdMap.value(shotId);
         }
     }
+    // 独立版本也有全作品唯一身份；复制时同时重建其来源关系。
+    for (const auto& version : copy.scriptVersions)
+        versionIdMap.insert(version.id, QUuid::createUuid().toString(QUuid::WithoutBraces));
+    for (auto& version : copy.scriptVersions) {
+        const auto oldVersionId = version.id;
+        version.id = versionIdMap.value(version.id);
+        version.sourceVersionId = versionIdMap.value(version.sourceVersionId);
+        for (auto& block : version.blocks) {
+            const auto oldId = block.id;
+            block.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+            versionBlockIdMap.insert(oldVersionId + QLatin1Char('/') + oldId, block.id);
+            block.sceneId = sceneIdMap.value(block.sceneId);
+        }
+    }
     const qsizetype insertIndex = std::distance(m_draft.episodes.begin(), found) + 1;
+    copyEpisodeVoiceProfiles(&m_draft, episodeId, copy.id);
+    QHash<QString, QString> candidateIds, cueIds;
+    const auto dialogueIds = copyEpisodeDialogueLines(&m_draft, episodeId, copy.id, blockIdMap, sceneIdMap, versionIdMap, versionBlockIdMap, shotIdMap, &candidateIds);
+    copyEpisodeSoundCues(&m_draft, episodeId, copy.id, sceneIdMap, shotIdMap, &cueIds, &candidateIds);
+    const auto subtitleIds = copyEpisodeSubtitles(&m_draft, episodeId, copy.id, dialogueIds, shotIdMap);
+    copyEpisodeEditSequences(&m_draft, episodeId, copy.id, shotIdMap, dialogueIds, cueIds, candidateIds, subtitleIds);
     m_draft.episodes.insert(insertIndex, copy);
     for (qsizetype index = 0; index < m_draft.episodes.size(); ++index) {
         m_draft.episodes[index].sortOrder = static_cast<int>(index);
@@ -1287,6 +1314,11 @@ bool ProjectController::removeEpisode(const QString& episodeId)
         return false;
     }
     const bool removedSelectedEpisode = m_selectedEpisodeId == episodeId;
+    m_draft.voiceProfiles.removeIf([&](const auto& profile) { return profile.episodeId == episodeId; });
+    m_draft.dialogueLines.removeIf([&](const auto& line) { return line.episodeId == episodeId; });
+    m_draft.soundCues.removeIf([&](const auto& cue) { return cue.episodeId == episodeId; });
+    m_draft.subtitleTracks.removeIf([&](const auto& track) { return track.episodeId == episodeId; });
+    m_draft.editSequences.removeIf([&](const auto& sequence) { return sequence.episodeId == episodeId; });
     m_draft.episodes.erase(found);
     std::sort(m_draft.episodes.begin(), m_draft.episodes.end(),
               [](const EpisodeDraft& left, const EpisodeDraft& right) {
@@ -4313,6 +4345,7 @@ bool ProjectController::removeBibleItem(const QString& itemId)
         }
     }
     m_draft.bibleItems.erase(found);
+    m_draft.voiceProfiles.removeIf([&](const auto& profile) { return profile.characterId == itemId; });
     invalidateConfirmation();
     clearError();
     markDraftChanged();

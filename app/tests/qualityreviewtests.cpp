@@ -222,6 +222,9 @@ void verifyMigrationAndFailure()
     const auto ignored = QString(64, QLatin1Char('a'));
     const auto addressed = QString(64, QLatin1Char('b'));
     withDatabase(file, [&](QSqlDatabase& db) {
+        sql(db, "DROP TABLE IF EXISTS voice_authorizations"); sql(db, QStringLiteral("DROP TABLE IF EXISTS sound_cues"));
+        sql(db, QStringLiteral("DROP TABLE IF EXISTS dialogue_lines"));
+        sql(db, QStringLiteral("DROP TABLE IF EXISTS voice_profiles"));
         sql(db, QStringLiteral("DROP TABLE shot_media_assets"));
         sql(db, QStringLiteral("DROP TABLE media_assets"));
         sql(db, QStringLiteral("DROP TABLE quality_finding_reviews"));
@@ -233,7 +236,7 @@ void verifyMigrationAndFailure()
         sql(db, QStringLiteral("CREATE TABLE quality_finding_reviews(finding_id TEXT PRIMARY KEY, "
                                "status TEXT NOT NULL CHECK(status IN ('ignored','addressed')),updated_at TEXT NOT NULL)"));
         sql(db, QStringLiteral("INSERT INTO quality_finding_reviews VALUES('%1','ignored','old-time-a'),('%2','addressed','old-time-b')").arg(ignored, addressed));
-        sql(db, QStringLiteral("PRAGMA user_version=15"));
+        sql(db, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(db, "DROP TABLE IF EXISTS subtitle_tracks"); sql(db, QStringLiteral("PRAGMA user_version=15"));
     });
     require(repository.openProject(project.path, nullptr, &error), error);
     const auto reviews = repository.loadQualityFindingReviews(&error);
@@ -252,10 +255,13 @@ void verifyMigrationAndFailure()
     }, true);
     withDatabase(file, [](QSqlDatabase& db) {
         QSqlQuery query(db);
-        require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next() && query.value(0).toInt() == 23, QStringLiteral("版本未升级"));
+        require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next() && query.value(0).toInt() == 37, QStringLiteral("版本未升级"));
         require(query.exec(QStringLiteral("SELECT updated_at FROM quality_finding_reviews ORDER BY finding_id"))
             && query.next() && query.value(0) == QStringLiteral("old-time-a"), QStringLiteral("升级修改原记录时间"));
         query.finish();
+        sql(db, "DROP TABLE IF EXISTS voice_authorizations"); sql(db, QStringLiteral("DROP TABLE IF EXISTS sound_cues"));
+        sql(db, QStringLiteral("DROP TABLE IF EXISTS dialogue_lines"));
+        sql(db, QStringLiteral("DROP TABLE IF EXISTS voice_profiles"));
         sql(db, QStringLiteral("DROP TABLE shot_media_assets"));
         sql(db, QStringLiteral("DROP TABLE media_assets"));
         sql(db, QStringLiteral("CREATE TABLE quality_finding_reviews_v16(blocked TEXT)"));
@@ -264,7 +270,7 @@ void verifyMigrationAndFailure()
         sql(db, QStringLiteral("ALTER TABLE shots DROP COLUMN workflow_status"));
         sql(db, QStringLiteral("DROP TABLE scene_bible_items"));
         sql(db, QStringLiteral("ALTER TABLE scenes DROP COLUMN breakdown_json"));
-        sql(db, QStringLiteral("PRAGMA user_version=15"));
+        sql(db, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(db, "DROP TABLE IF EXISTS subtitle_tracks"); sql(db, QStringLiteral("PRAGMA user_version=15"));
     });
     const auto before = bytes(file);
     require(!repository.openProject(project.path, nullptr, &error) && !repository.hasOpenProject()

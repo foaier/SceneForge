@@ -71,7 +71,8 @@ QVariantMap details()
     return {{"location", QStringLiteral("钟楼 <二层> / It's here")}, {"timeOfDay", QStringLiteral("第二天清晨，雨后")},
         {"setting", QStringLiteral("mixed")}, {"characters", QStringLiteral("林岚\n钟表匠")},
         {"props", QStringLiteral("旧怀表、湿信封")}, {"actionSummary", QStringLiteral("林岚拾起怀表。\n钟表匠关上窗。")},
-        {"emotionalGoal", QStringLiteral("由不安转为释然")}};
+        {"emotionalGoal", QStringLiteral("由不安转为释然")},
+        {"visualToneException", QStringLiteral("本场回忆采用黑白二维线稿，沿用角色服装。")}};
 }
 void verifyWorkflow()
 {
@@ -104,14 +105,27 @@ void verifyWorkflow()
         && initial.value("previousScene").toMap().isEmpty()
         && initial.value("scriptBlocks").toList().size() == 1, QStringLiteral("场次上下文错误"));
     for (const QVariantMap& invalid : {QVariantMap{{"setting", "unknown"}}, QVariantMap{{"location", 1}},
-                                       QVariantMap{{"characters", QVariantList{QStringLiteral("林岚")}}}, QVariantMap{{"unknown", "x"}}}) {
+                                       QVariantMap{{"characters", QVariantList{QStringLiteral("林岚")}}}, QVariantMap{{"unknown", "x"}},
+                                       QVariantMap{{"visualToneException", 1}},
+                                       QVariantMap{{"visualToneException", QString(4001, QChar(0x753B))}}}) {
         require(!controller.updateSceneBreakdown(initial, invalid) && snapshot() == initial, QStringLiteral("接受非法字段或部分改写"));
     }
     const auto value = details();
+    SceneBreakdown maxLength;
+    QString boundaryError;
+    require(readSceneBreakdown(QJsonObject{{QStringLiteral("visualToneException"), QString(4000, QChar(0x753B))}},
+                               &maxLength, &boundaryError), boundaryError);
+    require(!sceneBreakdownToJson(SceneBreakdown{}).contains(QStringLiteral("visualToneException")),
+            QStringLiteral("未设置场次视觉例外时改变了旧快照形态。"));
     require(controller.updateSceneBreakdown(QJsonObject::fromVariantMap(initial).toVariantMap(), value), controller.errorMessage());
     require(snapshot().value("scene").toMap().value("breakdown").toMap() == value
         && controller.shots() == originalShots && controller.scriptBlocks() == originalBlocks
         && controller.visualReferences() == originalReferences, QStringLiteral("场次信息丢失或改动下游内容"));
+    const auto storyboardContext = controller.aiStoryboardTargetSnapshot(QStringLiteral("scene"), sceneId);
+    require(storyboardContext.value(QStringLiteral("valid")).toBool()
+                && storyboardContext.value(QStringLiteral("contextText")).toString().contains(
+                    QStringLiteral("本场视觉基调例外：") + value.value(QStringLiteral("visualToneException")).toString()),
+            QStringLiteral("场次例外没有进入分镜生成上下文。"));
     save(controller);
     QSet<QString> affected;
     for (const auto& item : controller.storyImpacts()) {
@@ -205,11 +219,14 @@ void verifyMigrationAndFailures()
     require(controller.closeProject(), controller.errorMessage());
     const auto file = QDir(path).filePath(QStringLiteral("project.sqlite"));
     withDatabase(file, [](QSqlDatabase& db) {
+        sql(db, "DROP TABLE IF EXISTS voice_authorizations"); sql(db, QStringLiteral("DROP TABLE IF EXISTS sound_cues"));
+        sql(db, QStringLiteral("DROP TABLE IF EXISTS dialogue_lines"));
+        sql(db, QStringLiteral("DROP TABLE IF EXISTS voice_profiles"));
         sql(db, QStringLiteral("DROP TABLE shot_media_assets"));
         sql(db, QStringLiteral("DROP TABLE media_assets"));
         sql(db, QStringLiteral("DROP TABLE scene_bible_items"));
         sql(db, QStringLiteral("ALTER TABLE scenes DROP COLUMN breakdown_json"));
-        sql(db, QStringLiteral("PRAGMA user_version=16"));
+        sql(db, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(db, "DROP TABLE IF EXISTS subtitle_tracks"); sql(db, QStringLiteral("PRAGMA user_version=16"));
         sql(db, QStringLiteral("ALTER TABLE shots DROP COLUMN design_candidates_json"));
         sql(db, QStringLiteral("ALTER TABLE visual_references DROP COLUMN assets_json"));
         sql(db, QStringLiteral("ALTER TABLE shots DROP COLUMN workflow_status"));
@@ -225,13 +242,16 @@ void verifyMigrationAndFailures()
         require(query.exec("SELECT title FROM scenes") && query.next() && query.value(0) == QStringLiteral("保留的场次"), QStringLiteral("原件内容未保留"));
     }, true);
     // 用已存在同名列模拟升级失败，验证事务回滚与重试。
-    withDatabase(file, [](QSqlDatabase& db) { sql(db, QStringLiteral("PRAGMA user_version=16")); });
+    withDatabase(file, [](QSqlDatabase& db) { sql(db, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(db, "DROP TABLE IF EXISTS subtitle_tracks"); sql(db, QStringLiteral("PRAGMA user_version=16")); });
     const auto beforeFailure = bytes(file);
     require(!controller.openProject(path) && bytes(file) == beforeFailure, QStringLiteral("迁移失败仍改动原件"));
     withDatabase(file, [](QSqlDatabase& db) {
         QSqlQuery query(db);
         require(query.exec("PRAGMA user_version") && query.next() && query.value(0).toInt() == 16, QStringLiteral("失败仍提升版本"));
         query.finish();
+        sql(db, "DROP TABLE IF EXISTS voice_authorizations"); sql(db, QStringLiteral("DROP TABLE IF EXISTS sound_cues"));
+        sql(db, QStringLiteral("DROP TABLE IF EXISTS dialogue_lines"));
+        sql(db, QStringLiteral("DROP TABLE IF EXISTS voice_profiles"));
         sql(db, QStringLiteral("DROP TABLE shot_media_assets"));
         sql(db, QStringLiteral("DROP TABLE media_assets"));
         sql(db, QStringLiteral("DROP TABLE scene_bible_items"));

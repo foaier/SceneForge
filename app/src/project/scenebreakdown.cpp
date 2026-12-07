@@ -10,18 +10,20 @@ struct Field {
     const char* label;
     QString SceneBreakdown::*member;
 };
-constexpr std::array<Field, 7> fields{{
+constexpr std::array<Field, 8> fields{{
     {"location", "地点", &SceneBreakdown::location},
     {"timeOfDay", "时间", &SceneBreakdown::timeOfDay},
     {"setting", "内外景", &SceneBreakdown::setting},
     {"characters", "出场角色", &SceneBreakdown::characters},
     {"props", "道具", &SceneBreakdown::props},
     {"actionSummary", "动作摘要", &SceneBreakdown::actionSummary},
-    {"emotionalGoal", "情绪目标", &SceneBreakdown::emotionalGoal}
+    {"emotionalGoal", "情绪目标", &SceneBreakdown::emotionalGoal},
+    {"visualToneException", "本场视觉基调例外", &SceneBreakdown::visualToneException}
 }};
 QString displayedValue(const QString& key, const QString& value)
 {
-    if (value.trimmed().isEmpty()) return QStringLiteral("待决定");
+    if (value.trimmed().isEmpty()) return key == QStringLiteral("visualToneException")
+        ? QStringLiteral("沿用作品视觉基调") : QStringLiteral("待决定");
     if (key == QStringLiteral("setting")) {
         if (value == QStringLiteral("interior")) return QStringLiteral("内景");
         if (value == QStringLiteral("exterior")) return QStringLiteral("外景");
@@ -34,7 +36,12 @@ QString displayedValue(const QString& key, const QString& value)
 QJsonObject sceneBreakdownToJson(const SceneBreakdown& breakdown)
 {
     QJsonObject result;
-    for (const auto& field : fields) result.insert(QLatin1String(field.key), breakdown.*field.member);
+    for (const auto& field : fields) {
+        // 可选字段不填时保持旧场次快照形态，避免旧作品无修改便产生差异。
+        if (field.member == &SceneBreakdown::visualToneException
+            && breakdown.visualToneException.isEmpty()) continue;
+        result.insert(QLatin1String(field.key), breakdown.*field.member);
+    }
     return result;
 }
 
@@ -46,6 +53,10 @@ bool validateSceneBreakdown(const SceneBreakdown& breakdown, QString* error)
         return false;
     }
     if (error) error->clear();
+    if (breakdown.visualToneException.size() > 4000) {
+        if (error) *error = QStringLiteral("本场视觉基调例外不得超过 4000 字，场次信息未修改。");
+        return false;
+    }
     return true;
 }
 

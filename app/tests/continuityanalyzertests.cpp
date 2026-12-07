@@ -322,6 +322,29 @@ void verifyControllerReviewAndPersistence()
     require(controller.closeProject(), controller.errorMessage());
 }
 
+void verifySceneVisualToneExceptionScope()
+{
+    ProjectDraft project = sample();
+    auto& episode = project.episodes[0];
+    SceneDraft secondScene = episode.scenes.first();
+    secondScene.id = QStringLiteral("scene-2");
+    secondScene.sortOrder = 1;
+    episode.scenes.append(secondScene);
+    episode.shots[1].sceneId = secondScene.id;
+    require(!finding(StoryboardAnalyzer::analyze(project, {}),
+                     QStringLiteral("continuity_visual_style_conflict")).isEmpty(),
+            QStringLiteral("未声明例外的跨场风格变化缺少提示。"));
+    episode.scenes[1].breakdown.visualToneException = QStringLiteral("回忆结束后有意切换为实拍风格。");
+    const QVariantMap crossScene = StoryboardAnalyzer::analyze(project, {});
+    require(finding(crossScene, QStringLiteral("continuity_visual_style_conflict")).isEmpty()
+                && !finding(crossScene, QStringLiteral("continuity_costume_conflict")).isEmpty(),
+            QStringLiteral("场次视觉例外未允许跨场风格转换，或错误屏蔽了服装差异。"));
+    episode.shots[0].sceneId = secondScene.id;
+    require(!finding(StoryboardAnalyzer::analyze(project, {}),
+                     QStringLiteral("continuity_visual_style_conflict")).isEmpty(),
+            QStringLiteral("场次例外错误屏蔽了同场镜头间的风格冲突。"));
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -332,6 +355,7 @@ int main(int argc, char** argv)
     try {
         verifyEightContinuityDimensionsAndUndefinedReferences();
         verifyScopeAndReviewIdentity();
+        verifySceneVisualToneExceptionScope();
         verifyControllerReviewAndPersistence();
         std::cout << "Continuity dimensions, undefined references, scoped checks and review identity passed.\n";
         return 0;

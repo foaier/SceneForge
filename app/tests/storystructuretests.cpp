@@ -67,8 +67,18 @@ void verifyStructure()
     require(!c.previewStoryStructure(baseline, "split_scene", scene, splitBlock).isEmpty(), c.errorMessage());
     require(c.updateSceneTitle(scene, QStringLiteral("旧钟楼")), c.errorMessage());
     require(!c.applyStoryStructure(baseline, "split_scene", scene, splitBlock), QStringLiteral("旧窗口仍被应用"));
+    const QString firstException = QStringLiteral("开场采用黑白二维线稿。");
+    require(c.updateSceneBreakdown(c.sceneDetailsSnapshot(scene), {
+                {QStringLiteral("visualToneException"), firstException}}), c.errorMessage());
     require(apply(c, "split_scene", scene, splitBlock), c.errorMessage());
     const auto newScene = id(c.scenes(), 1);
+    require(c.sceneDetailsSnapshot(newScene).value(QStringLiteral("scene")).toMap()
+                .value(QStringLiteral("breakdown")).toMap().value(QStringLiteral("visualToneException"))
+                    == firstException, QStringLiteral("拆分场次丢失了视觉基调例外。"));
+    const QString secondException = QStringLiteral("结尾恢复彩色三维画面。");
+    require(c.updateSceneBreakdown(c.sceneDetailsSnapshot(newScene), {
+                {QStringLiteral("visualToneException"), secondException}}), c.errorMessage());
+    save(c);
     require(c.scenes().size() == 2 && c.scriptBlocks()[1].toMap().value("sceneId") == newScene
         && c.shots()[0].toMap().value("sceneId") == newScene
         && c.visualReferences()[0].toMap().value("sceneId") == newScene, QStringLiteral("新场次或下游归属不正确"));
@@ -91,6 +101,10 @@ void verifyStructure()
         && c.shots()[0].toMap().value("sceneId") == scene, QStringLiteral("场次合并关联错误"));
     require(c.closeProject() && c.openProject(project), c.errorMessage());
     require(c.scenes().size() == 1 && c.scriptBlocks().size() == 2 && c.visualReferences().size() == 1, QStringLiteral("重开合并不完整"));
+    const QString mergedException = c.sceneDetailsSnapshot(scene).value(QStringLiteral("scene")).toMap()
+        .value(QStringLiteral("breakdown")).toMap().value(QStringLiteral("visualToneException")).toString();
+    require(mergedException.contains(firstException) && mergedException.contains(secondException),
+            QStringLiteral("场次合并或重开丢失了视觉例外说明。"));
     require(!apply(c, "merge_episode", episode) && !apply(c, "merge_scene", scene), QStringLiteral("尾项允许合并"));
     require(c.closeProject(), c.errorMessage());
 }
@@ -109,6 +123,17 @@ void verifyFailure()
     const auto before = c.storyStructureSnapshot();
     require(!apply(c, "split_episode", c.currentEpisodeId(), second), QStringLiteral("跨集引用被静默删除"));
     require(c.storyStructureSnapshot() == before, QStringLiteral("失败改变了草稿"));
+    require(c.updateSceneBreakdown(c.sceneDetailsSnapshot(first), {
+                {QStringLiteral("visualToneException"), QString(2000, QChar(0x753B))}})
+                && c.updateSceneBreakdown(c.sceneDetailsSnapshot(second), {
+                    {QStringLiteral("visualToneException"), QString(2000, QChar(0x8272))}}), c.errorMessage());
+    save(c);
+    const auto beforeOversizedMerge = c.storyStructureSnapshot();
+    require(c.previewStoryStructure(beforeOversizedMerge, "merge_scene", first, {}).isEmpty()
+                && !apply(c, "merge_scene", first)
+                && c.errorMessage().contains(QStringLiteral("4000"))
+                && c.storyStructureSnapshot() == beforeOversizedMerge,
+            QStringLiteral("场次合并的例外说明超长时没有完整保留原场次。"));
     require(c.setShotScriptBlock(shot, block, false), c.errorMessage());
     save(c);
     auto db = QSqlDatabase::addDatabase("QSQLITE", "structure-failure");

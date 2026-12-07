@@ -1,3 +1,4 @@
+#include "editsequencestructure.h"
 #include "storystructureedit.h"
 
 #include <QSet>
@@ -84,6 +85,10 @@ bool editStoryStructure(ProjectDraft* draft, const QString& operation,
                 const auto duration = boundaryId.toDouble(&valid);
                 if (!valid || !std::isfinite(duration) || duration <= 0 || duration >= shot->design.durationSeconds)
                     return fail(QStringLiteral("拆分点须大于 0 且小于镜头预计时长；请先设置时长。"));
+                // 计划拆点不是实测媒体边界，声音保留原位置并要求复核。
+                for (auto& cue : draft->soundCues) if (cue.shotId == targetId) cue.positionUnresolved = true;
+                for (auto& line : draft->dialogueLines) for (auto& audio : line.audioCandidates)
+                    if (audio.shotId == targetId) audio.positionUnresolved = true;
                 copy.design.durationSeconds -= duration;
                 shot->design.durationSeconds = duration;
                 for (auto& candidate : shot->designCandidates)
@@ -136,6 +141,11 @@ bool editStoryStructure(ProjectDraft* draft, const QString& operation,
                 for (auto& id : ref.shotIds) if (id == second.id) id = targetId;
                 ref.shotIds.removeDuplicates();
             }
+            for (auto& cue : draft->soundCues) if (cue.shotId == second.id) {
+                cue.shotId = targetId; cue.positionUnresolved = true;
+            }
+            for (auto& line : draft->dialogueLines) for (auto& audio : line.audioCandidates)
+                if (audio.shotId == second.id) { audio.shotId = targetId; audio.positionUnresolved = true; }
             ep->shots.removeAt(index + 1);
             *summary = QStringLiteral("将下一镜头合入当前镜头，不同描述/设计字段并列保留，段落、设定和不同媒体素材关联合并去重，视觉参考改指当前镜头。相同素材保留当前镜头的用途。两个时长均明确时相加，否则待决定。合并后需重新调整和确认。");
         } else return fail(QStringLiteral("未知镜头操作。"));
@@ -176,13 +186,38 @@ bool editStoryStructure(ProjectDraft* draft, const QString& operation,
         ep->brief.targetDuration = QStringLiteral("");
         finish(*ep);
         finish(second);
+        copyEpisodeVoiceProfiles(draft, ep->id, second.id);
+        QSet<QString> movedBlocks, movedLines;
+        for (const auto& block : second.scriptBlocks) movedBlocks.insert(block.id);
+        for (const auto& line : draft->dialogueLines)
+            if (line.episodeId == ep->id && line.originalLineId.isEmpty()
+                && line.sourceVersionId.isEmpty() && movedBlocks.contains(line.sourceBlockId)) movedLines.insert(line.id);
+        for (auto& line : draft->dialogueLines)
+            if (movedLines.contains(line.id) || movedLines.contains(line.originalLineId)) {
+                line.episodeId = second.id;
+                for (auto& audio : line.audioCandidates) if (audio.shotId.isEmpty()) audio.positionUnresolved = true;
+            }
+        for (auto& cue : draft->soundCues) if (cue.episodeId == ep->id && movedScenes.contains(cue.sceneId)) cue.episodeId = second.id;
         const auto index = std::distance(draft->episodes.begin(), ep);
+        const auto originalEpisodeId = ep->id;
         draft->episodes.insert(index + 1, second);
+        relocateSubtitleTracks(draft, originalEpisodeId, second.id, false);
         *summary = QStringLiteral("从所选场次起移入新集，保留场次、段落、镜头和参考的身份。未关联场次的段落留在原集。两集简报暂时沿用，目标时长重新待定。历史版本和导入记录保留在原集；历史版本中已移动场次的关联解除，文字保留。请复核两集设定与时长。");
     } else if (operation == QStringLiteral("merge_episode")) {
         const auto index = std::distance(draft->episodes.begin(), ep);
         if (index + 1 >= draft->episodes.size()) return fail(QStringLiteral("没有可合并的下一集。"));
         const auto second = draft->episodes[index + 1];
+        if (!mergeEpisodeVoiceProfiles(draft, second.id, ep->id, error)) return false;
+        for (auto& line : draft->dialogueLines) if (line.episodeId == second.id) {
+            line.episodeId = ep->id;
+            for (auto& audio : line.audioCandidates) if (audio.shotId.isEmpty()) audio.positionUnresolved = true;
+        }
+        for (auto& cue : draft->soundCues) if (cue.episodeId == second.id) {
+            cue.episodeId = ep->id;
+            if (cue.sceneId.isEmpty()) cue.positionUnresolved = true;
+        }
+        relocateSubtitleTracks(draft, second.id, ep->id, true);
+        relocateEpisodeEditSequences(draft, second.id, ep->id);
         ep->title = joined(ep->title, second.title).replace(QLatin1Char('\n'), QStringLiteral(" / "));
         mergeBrief(ep->brief, second.brief);
         ep->scenes.append(second.scenes);
@@ -236,6 +271,10 @@ bool editStoryStructure(ProjectDraft* draft, const QString& operation,
                     && std::all_of(reference.shotIds.cbegin(), reference.shotIds.cend(),
                         [&](const auto& id) { return movedShots.contains(id); })) reference.sceneId = second.id;
             }
+            for (auto& cue : draft->soundCues) if (cue.episodeId == episodeId && cue.sceneId == targetId) {
+                if (movedShots.contains(cue.shotId)) cue.sceneId = second.id;
+                else if (cue.shotId.isEmpty()) cue.positionUnresolved = true;
+            }
             ep->scenes.insert(index + 1, second);
             *summary = QStringLiteral("所选段落及其后属于本场的段落移入新场。只引用这些段落的镜头及只引用已移动镜头的参考随之移动；无关联或跨两部分的镜头/参考留在原场待复核。原有场次说明暂时沿用，两场时长重新待定。历史版本不改写。");
         } else if (operation == QStringLiteral("merge_scene")) {
@@ -251,8 +290,11 @@ bool editStoryStructure(ProjectDraft* draft, const QString& operation,
             } else scene->targetDurationSeconds = 0;
             for (auto field : {&SceneBreakdown::location, &SceneBreakdown::timeOfDay,
                      &SceneBreakdown::characters, &SceneBreakdown::props,
-                     &SceneBreakdown::actionSummary, &SceneBreakdown::emotionalGoal})
+                     &SceneBreakdown::actionSummary, &SceneBreakdown::emotionalGoal,
+                     &SceneBreakdown::visualToneException})
                 scene->breakdown.*field = joined(scene->breakdown.*field, second.breakdown.*field);
+            QString breakdownError;
+            if (!validateSceneBreakdown(scene->breakdown, &breakdownError)) return fail(breakdownError);
             if (scene->breakdown.setting != second.breakdown.setting) scene->breakdown.setting = QStringLiteral("mixed");
             scene->bibleItemIds.append(second.bibleItemIds);
             scene->bibleItemIds.removeDuplicates();
@@ -262,6 +304,10 @@ bool editStoryStructure(ProjectDraft* draft, const QString& operation,
             };
             remap(ep->scriptBlocks); remap(ep->shots); remap(ep->visualReferences);
             for (auto& version : ep->scriptVersions) remap(version.blocks);
+            for (auto& cue : draft->soundCues) if (cue.episodeId == episodeId && cue.sceneId == second.id) {
+                cue.sceneId = targetId;
+                if (cue.shotId.isEmpty()) cue.positionUnresolved = true;
+            }
             ep->scenes.removeAt(index + 1);
             *summary = QStringLiteral("下一场合入当前场。不同场次信息并列保留，全部正文、镜头、参考及版本中的场次关联改指当前场，正文顺序不变。两场时长均明确时相加，否则待决定。合并结果需重新确认。");
         } else return fail(QStringLiteral("不支持的结构操作。"));
