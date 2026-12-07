@@ -1,0 +1,101 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+Dialog {
+    id: dialog
+    objectName: "dialogueManagerDialog"
+    required property var projects
+    required property var audio
+    property string localError: ""
+    title: qsTr("逐句对白 · ") + projects.currentEpisodeTitle
+    modal: true; focus: true
+    parent: Overlay.overlay
+    anchors.centerIn: parent
+    width: Math.min(900, parent.width - 32)
+    height: Math.min(700, parent.height - 32)
+    closePolicy: Popup.CloseOnEscape
+    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
+    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
+    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
+    header: Label { text: dialog.title; color: "#ECEDEF"; padding: 12; font.pixelSize: 18; background: Rectangle { color: "#27292D" } }
+    SubtitleManagerDialog { id: subtitles; projects: dialog.projects; onInspectLine: function(lineId) { audioEditor.showLine(lineId) } }
+    DialogueEditorDialog { id: editor; projects: dialog.projects }
+    DialogueAudioDialog { id: audioEditor; projects: dialog.projects; audio: dialog.audio }
+    NativeSpeechBatchDialog { id: speechBatch; projects: dialog.projects; batch: speechBatchController; speech: speechGenerationController }
+    DialogueAudioReviewDialog { id: audioReview; projects: dialog.projects; onInspectLine: function(lineId) { audioEditor.showLine(lineId) } }
+    Dialog {
+        id: removal
+        objectName: "removeDialogueConfirmation"
+        property var baseline: ({})
+        title: qsTr("移除此条对白？")
+        modal: true
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        Label { text: qsTr("移除此条表演台词及其录音候选记录，原剧本和录音原件保持不变。有关联译文时需先移除译文。"); wrapMode: Text.Wrap; width: 360 }
+        onAccepted: if (!dialog.projects.removeDialogueLine(baseline)) dialog.localError = dialog.projects.errorMessage
+    }
+    contentItem: ColumnLayout {
+        Label { Layout.fillWidth: true; text: qsTr("从剧本段落建立对白，或直接添加手工台词。每条对白可分别指定角色、表达要求和译文。"); wrapMode: Text.Wrap; color: "#A5A8AE" }
+        RowLayout {
+            Layout.fillWidth: true
+            ComboBox { id: source; objectName: "dialogueSourceChoice"; Accessible.name: qsTr("对白剧本来源"); Layout.fillWidth: true; model: dialog.projects.dialogueSourceChoices; textRole: "label" }
+            Button {
+                objectName: "createDialogueFromScript"; text: qsTr("从所选段落添加"); enabled: source.currentIndex >= 0
+                onClicked: { var choice = source.model[source.currentIndex]; editor.showSnapshot(dialog.projects.newDialogueSnapshot(choice.blockId, choice.versionId, "")) }
+            }
+            Button { objectName: "createManualDialogue"; text: qsTr("手工添加"); onClicked: editor.showSnapshot(dialog.projects.newDialogueSnapshot("", "", "")) }
+        }
+        ScrollView {
+            id: list
+            Layout.fillWidth: true; Layout.fillHeight: true
+            contentWidth: availableWidth; clip: true
+            ColumnLayout {
+                width: list.availableWidth
+                Label { visible: dialog.projects.dialogueLines.length === 0; text: qsTr("还没有对白。可从上方开始添加。"); padding: 12 }
+                Repeater {
+                    model: dialog.projects.dialogueLines
+                    delegate: Frame {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        background: Rectangle { color: "#222428"; border.color: "#3A3D42"; radius: 5 }
+                        ColumnLayout {
+                            anchors.fill: parent
+                            Label {
+                                Layout.fillWidth: true
+                                text: modelData.language + " · " + (modelData.speakerKind === "narration" ? qsTr("旁白") : modelData.characterName || qsTr("说话人待确认")) + (modelData.originalLineId ? qsTr(" · 译文") : "")
+                                textFormat: Text.PlainText; wrapMode: Text.Wrap
+                            }
+                            Label { Layout.fillWidth: true; text: modelData.text; textFormat: Text.PlainText; wrapMode: Text.Wrap }
+                            Label {
+                                Layout.fillWidth: true
+                                visible: modelData.sourceStatus === "changed" || modelData.sourceStatus === "missing" || modelData.translationStale || modelData.characterMissing
+                                text: [modelData.sourceStatus === "changed" ? qsTr("剧本来源已变化") : "", modelData.sourceStatus === "missing" ? qsTr("原来源已不存在") : "", modelData.translationStale ? qsTr("译文需复核") : "", modelData.characterMissing ? qsTr("原角色已删除") : ""].filter(item => item.length > 0).join("；")
+                                wrapMode: Text.Wrap; color: "#D8B575"
+                            }
+                            RowLayout {
+                                Button { objectName: "editDialogue_" + modelData.id; text: qsTr("编辑与对照"); onClicked: editor.showSnapshot(dialog.projects.dialogueLineSnapshot(modelData.id)) }
+                                Button { objectName: "audioDialogue_" + modelData.id; text: qsTr("录音与候选"); onClicked: audioEditor.showLine(modelData.id) }
+                                Button { objectName: "translateDialogue_" + modelData.id; text: qsTr("添加译文"); visible: !modelData.originalLineId; onClicked: editor.showSnapshot(dialog.projects.newDialogueSnapshot("", "", modelData.id)) }
+                                Button { objectName: "createSubtitle_" + modelData.id; text: qsTr("创建字幕"); Accessible.name: qsTr("创建字幕：") + modelData.text.slice(0, 40); onClicked: {
+                                    if (dialog.projects.createSubtitleFromDialogue(dialog.projects.dialogueAudioSnapshot(modelData.id))) { dialog.localError = ""; subtitles.open() }
+                                    else dialog.localError = dialog.projects.errorMessage
+                                } }
+                                Button { objectName: "removeDialogue_" + modelData.id; text: qsTr("移除"); onClicked: { removal.baseline = dialog.projects.dialogueLineSnapshot(modelData.id); removal.open() } }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Label { Layout.fillWidth: true; visible: text.length > 0; text: dialog.localError || dialog.audio.message; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: dialog.localError || dialog.audio.status === "failed" ? "#EF9A9A" : "#A5A8AE" }
+        RowLayout {
+            Button { objectName: "openSubtitleManager"; text: qsTr("字幕对照…"); Accessible.name: text; onClicked: subtitles.open() }
+            Button { objectName: "checkDialogueAudio"; text: qsTr("按语言检查录音"); enabled: dialog.projects.dialogueLines.length > 0; onClicked: audioReview.showReview() }
+            Button { objectName: "openSpeechBatch"; text: qsTr("按角色生成对白…"); enabled: dialog.projects.dialogueLines.length > 0; onClicked: speechBatch.showBatch() }
+            Item { Layout.fillWidth: true }
+            Button { text: qsTr("关闭"); onClicked: dialog.close() }
+        }
+    }
+}
