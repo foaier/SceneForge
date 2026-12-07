@@ -1,0 +1,260 @@
+import QtQuick
+import QtQuick.Controls
+import QtTest
+import "../../qml" as SceneForgeApp
+
+TestCase {
+    name: "SequenceEditorWorkflow"
+    when: windowShown
+    property var appWindow: null
+    Component { id: mainComponent; SceneForgeApp.Main { visible: true; width: 1100; height: 820 } }
+    function control(item, name) {
+        var found = findChild(item, name)
+        if (found) return found
+        if (item.objectName === name) return item
+        for (var child of (item.children || [])) { found = control(child, name); if (found) return found }
+        return null
+    }
+    function init() {
+        failOnWarning(/file:.*Sequence.*Dialog.qml/)
+        verify(projectController.setLibraryRoot(documentExportDirectory + "/sequence-editor-" + Date.now() + "-" + Math.random()))
+        verify(projectController.createProject("多镜头剪辑", "", "series")); verify(projectController.createScene())
+        verify(projectController.createShot(projectController.scenes[0].id))
+        verify(projectController.importShotMediaAsset(projectController.shots[0].id, "audio", localWaveFixture, "audio_other"))
+        appWindow = mainComponent.createObject(null); verify(appWindow !== null)
+        appWindow.requestActivate(); tryCompare(appWindow, "active", true)
+    }
+    function cleanup() {
+        sequencePreviewController.cancel(); tryCompare(sequencePreviewController, "busy", false, 15000); sequencePreviewController.reset()
+        sequenceSourceController.cancel(); tryCompare(sequenceSourceController, "busy", false, 10000)
+        if (appWindow) appWindow.destroy()
+        appWindow = null
+        projectController.retrySave(); tryCompare(projectController, "saveStatus", "saved", 5000)
+        verify(projectController.closeProject())
+    }
+    function openManager() {
+        control(appWindow.contentItem, "openSequenceManager").clicked()
+        var manager = findChild(appWindow, "sequenceManagerDialog"); tryCompare(manager, "opened", true)
+        return manager
+    }
+    function create(manager) {
+        control(manager.contentItem, "newSequence").clicked()
+        var dialog = findChild(appWindow, "newSequenceDialog"); tryCompare(dialog, "opened", true)
+        control(dialog.contentItem, "newSequenceName").text = "第一集 · 剪辑甲"
+        control(dialog.footer, "confirmNewSequence").clicked(); tryCompare(dialog, "visible", false)
+        verify(manager.sequence.versionId); compare(manager.sequence.name, "第一集 · 剪辑甲")
+    }
+    function openSource(manager) {
+        control(manager.contentItem, "addSequenceSource_" + manager.sequence.audioTracks[0].id).clicked()
+        var dialog = findChild(appWindow, "sequenceSourceDialog"); tryCompare(dialog, "opened", true)
+        compare(control(dialog.contentItem, "sequenceSourceChoice").count, 1)
+        return dialog
+    }
+    function add(manager) {
+        if (!sequenceProbeAvailable) skip("本机未配置实际媒体探测工作进程")
+        var dialog = openSource(manager)
+        control(dialog.footer, "confirmSequenceSource").clicked()
+        tryCompare(dialog, "visible", false); tryCompare(sequenceSourceController, "busy", false, 15000)
+        compare(sequenceSourceController.status, "completed", sequenceSourceController.message)
+        compare(manager.sequence.audioTracks[0].clips.length, 1)
+    }
+    function openClip(manager) {
+        var clip = manager.sequence.audioTracks[0].clips[0]
+        control(manager.contentItem, "editSequenceClip_" + clip.id).clicked()
+        var dialog = findChild(appWindow, "sequenceClipDialog"); tryCompare(dialog, "opened", true)
+        return dialog
+    }
+    function test_creationAndIndependentVersion() {
+        var manager = openManager(); create(manager)
+        var original = manager.sequence.versionId
+        control(manager.contentItem, "addSequenceAudioTrack").clicked(); compare(manager.sequence.audioTracks.length, 2)
+        control(manager.contentItem, "copySequence").clicked(); verify(manager.sequence.versionId !== original)
+        compare(projectController.editSequences.length, 2); compare(manager.sequence.parentVersionId, original)
+        var path = projectController.currentProjectPath, version = manager.sequence.versionId
+        manager.close(); verify(projectController.closeProject()); verify(projectController.openProject(path))
+        compare(projectController.editSequences.length, 2)
+        compare(projectController.editSequenceSnapshot(version).sequence.audioTracks.length, 2)
+    }
+    function test_actualSourceAndClipEdits() {
+        var manager = openManager(); create(manager); add(manager)
+        var dialog = openClip(manager)
+        control(dialog.contentItem, "sequenceClipIn").text = "1600"
+        control(dialog.contentItem, "sequenceClipOut").text = "8000"
+        control(dialog.contentItem, "sequenceClipStart").text = "48000"
+        control(dialog.contentItem, "sequenceClipGain").text = "-3"
+        control(dialog.footer, "saveSequenceClip").clicked(); tryCompare(dialog, "visible", false)
+        var clip = manager.sequence.audioTracks[0].clips[0]
+        compare(clip.sourceIn, 1600); compare(clip.sourceOut, 8000); compare(clip.startSample, 48000); compare(clip.gainDb, -3)
+        waitForRendering(appWindow.contentItem)
+        verify(accessibilityTestProbe.captureWindow(appWindow, documentImportScreenshotPath + ".sequence-editor.png").saved)
+        var path = projectController.currentProjectPath, version = manager.sequence.versionId
+        manager.close(); verify(projectController.closeProject()); verify(projectController.openProject(path))
+        compare(projectController.editSequenceSnapshot(version).sequence.audioTracks[0].clips[0].startSample, 48000)
+    }
+    function test_invalidAndStaleDraftKept() {
+        var manager = openManager(); create(manager); add(manager)
+        var dialog = openClip(manager), before = JSON.stringify(manager.sequence)
+        var field = control(dialog.contentItem, "sequenceClipOut")
+        field.text = "999999"; control(dialog.footer, "saveSequenceClip").clicked()
+        verify(dialog.visible); verify(dialog.localError.length > 0); compare(field.text, "999999")
+        compare(JSON.stringify(manager.sequence), before)
+        field.text = "6400"
+        verify(projectController.renameEditSequence(manager.baseline, "其他窗口修改"))
+        control(dialog.footer, "saveSequenceClip").clicked(); verify(dialog.visible)
+        verify(dialog.localError.indexOf("变化") >= 0); compare(field.text, "6400")
+        compare(projectController.editSequences[0].audioTracks[0].clips[0].sourceOut, 12800)
+        dialog.close(); control(manager.contentItem, "refreshSequence").clicked(); compare(manager.sequence.name, "其他窗口修改")
+    }
+    function test_sourceBlankAndCancellation() {
+        var manager = openManager(); create(manager)
+        var dialog = openSource(manager)
+        control(dialog.contentItem, "sequenceSourceStart").text = ""
+        control(dialog.footer, "confirmSequenceSource").clicked(); verify(dialog.visible); verify(!sequenceSourceController.busy)
+        if (!sequenceProbeAvailable) skip("本机未配置实际媒体探测工作进程")
+        control(dialog.contentItem, "sequenceSourceStart").text = "0"
+        control(dialog.footer, "confirmSequenceSource").clicked(); verify(sequenceSourceController.busy)
+        manager.close(); tryCompare(sequenceSourceController, "busy", false, 15000)
+        compare(sequenceSourceController.status, "cancelled"); compare(projectController.editSequences[0].audioTracks[0].clips.length, 0)
+    }
+    function test_closeCancelsBeforeExit() {
+        if (!sequenceProbeAvailable) skip("本机未配置实际媒体探测工作进程")
+        var manager = openManager(); create(manager); var dialog = openSource(manager)
+        control(dialog.footer, "confirmSequenceSource").clicked(); verify(sequenceSourceController.busy)
+        appWindow.close(); verify(appWindow.visible)
+        tryCompare(sequenceSourceController, "busy", false, 15000); compare(sequenceSourceController.status, "cancelled")
+        compare(projectController.editSequences[0].audioTracks[0].clips.length, 0)
+    }
+    function test_keyboardAndNarrowWindow() {
+        var manager = openManager(); create(manager); add(manager)
+        appWindow.width = 800; appWindow.height = 600
+        var dialog = openClip(manager)
+        for (var name of ["sequenceClipIn", "sequenceClipOut", "sequenceClipStart", "sequenceClipGain", "sequenceClipMuted"]) {
+            var item = control(dialog.contentItem, name)
+            var state = accessibilityTestProbe.accessibleState(item)
+            verify(state.name.length > 0, name)
+            item.forceActiveFocus(); tryCompare(item, "activeFocus", true); wait(30)
+            var pos = item.mapToItem(dialog.contentItem, 0, 0)
+            verify(pos.y >= -1 && pos.y + item.height <= dialog.contentItem.height + 1, name + "未滚入可见区域")
+        }
+        keyClick(Qt.Key_Escape); tryCompare(dialog, "visible", false)
+        verify(manager.visible); keyClick(Qt.Key_Escape); tryCompare(manager, "visible", false)
+    }
+    function preview(manager) {
+        control(manager.contentItem, "openSequencePreview").clicked()
+        var dialog = findChild(appWindow, "sequencePreviewDialog"); tryCompare(dialog, "opened", true)
+        return dialog
+    }
+    function test_previewRangePlaybackAndInvalidation() {
+        if (!sequencePlaybackAvailable) skip("本机未配置实际序列播放工作进程")
+        var manager = openManager(); create(manager); add(manager); var dialog = preview(manager)
+        compare(dialog.previewPlan.endFrame, 20); compare(dialog.previewPlan.width, 640)
+        control(dialog.footer, "startSequencePreview").clicked()
+        tryCompare(sequencePreviewController, "busy", false, 30000)
+        compare(sequencePreviewController.status, "completed", sequencePreviewController.message)
+        compare(sequencePreviewController.report.playedSamples, 38400); verify(sequencePreviewController.frameAvailable)
+        var image = control(dialog.contentItem, "sequencePictureArea"); verify(image.visible)
+        waitForRendering(appWindow.contentItem)
+        verify(accessibilityTestProbe.captureWindow(appWindow, documentImportScreenshotPath + ".sequence-preview.png").saved)
+        var first = control(dialog.contentItem, "sequencePreviewFirst")
+        first.text = "30"; first.textEdited(); verify(!dialog.previewPlan.ready); verify(!sequencePreviewController.frameAvailable)
+        first.text = "5"; first.textEdited(); control(dialog.contentItem, "sequencePreviewLast").text = "15"
+        control(dialog.footer, "startSequencePreview").clicked(); tryCompare(sequencePreviewController, "busy", false, 30000)
+        compare(sequencePreviewController.status, "completed", sequencePreviewController.message)
+        compare(sequencePreviewController.report.playedSamples, 19200)
+        verify(projectController.renameEditSequence(manager.baseline, "预览后修改"))
+        verify(dialog.stale); verify(!sequencePreviewController.frameAvailable); verify(!sequencePreviewController.report.playbackCompleted)
+    }
+    function test_previewCloseCancelsPreparation() {
+        if (!sequencePlaybackAvailable) skip("本机未配置实际序列播放工作进程")
+        var manager = openManager(); create(manager); add(manager); var dialog = preview(manager)
+        control(dialog.footer, "startSequencePreview").clicked(); verify(sequencePreviewController.busy)
+        appWindow.close(); verify(appWindow.visible)
+        tryCompare(sequencePreviewController, "busy", false, 30000); compare(sequencePreviewController.status, "cancelled")
+        verify(!sequencePreviewController.report.playbackCompleted); compare(manager.sequence.audioTracks[0].clips.length, 1)
+    }
+    function test_previewCacheReuseBypassAndClear() {
+        if (!sequencePlaybackAvailable) skip("本机未配置实际序列播放工作进程")
+        var manager = openManager(); create(manager); add(manager); var dialog = preview(manager)
+        var reuse = control(dialog.contentItem, "sequencePreviewReuseCache")
+        verify(!reuse.checked); verify(accessibilityTestProbe.accessibleState(reuse).name.length > 0)
+        reuse.checked = true; reuse.toggled()
+        control(dialog.footer, "startSequencePreview").clicked(); tryCompare(sequencePreviewController, "busy", false, 30000)
+        compare(sequencePreviewController.status, "completed", sequencePreviewController.message)
+        compare(sequencePreviewController.report.pictureCache.stored, 1)
+        control(dialog.footer, "startSequencePreview").clicked(); tryCompare(sequencePreviewController, "busy", false, 30000)
+        compare(sequencePreviewController.status, "completed", sequencePreviewController.message)
+        compare(sequencePreviewController.report.pictureCache.hit, 1)
+        reuse.checked = false; reuse.toggled()
+        control(dialog.footer, "startSequencePreview").clicked(); tryCompare(sequencePreviewController, "busy", false, 30000)
+        compare(sequencePreviewController.status, "completed", sequencePreviewController.message)
+        compare(sequencePreviewController.report.pictureCache.disabled, 1)
+        control(dialog.contentItem, "clearSequencePreviewCache").clicked()
+        var confirm = findChild(appWindow, "clearSequenceCacheConfirmation"); tryCompare(confirm, "opened", true)
+        keyClick(Qt.Key_Escape); tryCompare(confirm, "visible", false)
+        reuse.checked = true; reuse.toggled()
+        control(dialog.footer, "startSequencePreview").clicked(); tryCompare(sequencePreviewController, "busy", false, 30000)
+        compare(sequencePreviewController.status, "completed", sequencePreviewController.message)
+        compare(sequencePreviewController.report.pictureCache.hit, 1)
+        control(dialog.contentItem, "clearSequencePreviewCache").clicked(); tryCompare(confirm, "opened", true)
+        var clear = control(confirm.footer, "confirmClearSequenceCache"); clear.forceActiveFocus(); keyClick(Qt.Key_Space)
+        tryCompare(confirm, "visible", false); verify(sequencePreviewController.message.indexOf("已清理") >= 0)
+        control(dialog.footer, "startSequencePreview").clicked(); tryCompare(sequencePreviewController, "busy", false, 30000)
+        compare(sequencePreviewController.status, "completed", sequencePreviewController.message)
+        compare(sequencePreviewController.report.pictureCache.stored, 1)
+        verify(sequencePreviewController.clearCache())
+    }
+    function test_subtitleMappingPlaybackAndInvalidation() {
+        if (!sequencePlaybackAvailable) skip("本机未配置实际序列播放工作进程")
+        var manager = openManager(); create(manager)
+        verify(projectController.saveDialogueLine(projectController.newDialogueSnapshot("", "", ""),
+            {text:"<跨镜头字幕>", language:"中文", speakerKind:"narration", characterId:"", delivery:{}}, false))
+        var line = projectController.dialogueLines[0].id
+        verify(dialogueAudioController.importRecording(line, localWaveFixture, "配音", "原创静音样例", "authorized", "自有样例"))
+        tryCompare(dialogueAudioController, "busy", false, 10000); compare(dialogueAudioController.status, "completed", dialogueAudioController.message)
+        var candidate = projectController.dialogueAudioSnapshot(line).candidates[0].id
+        verify(projectController.editDialogueAudio(projectController.dialogueAudioSnapshot(line), candidate, {status:"accepted"}))
+        verify(projectController.createSubtitleFromDialogue(projectController.dialogueAudioSnapshot(line)))
+        manager.refresh()
+        verify(sequenceSourceController.add(manager.baseline, manager.sequence.audioTracks[0].id, "dialogue:" + line + ":" + candidate, 0, 0))
+        tryCompare(sequenceSourceController, "busy", false, 15000); compare(sequenceSourceController.status, "completed", sequenceSourceController.message)
+        control(manager.contentItem, "openSequenceSubtitles").clicked()
+        var editor = findChild(appWindow, "sequenceSubtitleDialog"); tryCompare(editor, "opened", true)
+        compare(control(editor.contentItem, "sequenceSubtitleTrack").count, 1)
+        var sourceIn = control(editor.contentItem, "sequenceSubtitleIn")
+        sourceIn.text = "0.5"; control(editor.footer, "saveSequenceSubtitleBinding").clicked(); verify(editor.visible && editor.localError.length > 0)
+        sourceIn.text = "0"
+        for (var name of ["sequenceSubtitleTrack", "sequenceSubtitleIn", "sequenceSubtitleOut", "sequenceSubtitleStart"]) {
+            var input = control(editor.contentItem, name); verify(accessibilityTestProbe.accessibleState(input).name.length > 0)
+            input.forceActiveFocus(); tryCompare(input, "activeFocus", true)
+        }
+        control(editor.footer, "saveSequenceSubtitleBinding").clicked(); tryCompare(editor, "visible", false)
+        compare(manager.sequence.subtitleBindings.length, 1)
+        var dialog = preview(manager); compare(dialog.previewPlan.subtitles.segments.length, 1)
+        verify(dialog.previewPlan.subtitles.segments[0].audioIncluded)
+        control(dialog.footer, "startSequencePreview").clicked()
+        tryVerify(function() { return sequencePreviewController.activeSubtitles.length > 0 }, 30000)
+        compare(sequencePreviewController.activeSubtitles[0].text, "<跨镜头字幕>")
+        waitForRendering(appWindow.contentItem)
+        verify(accessibilityTestProbe.captureWindow(appWindow, documentImportScreenshotPath + ".sequence-subtitles.png").saved)
+        tryCompare(sequencePreviewController, "busy", false, 30000); compare(sequencePreviewController.status, "completed", sequencePreviewController.message)
+        compare(sequencePreviewController.activeSubtitles.length, 0); dialog.close(); tryCompare(dialog, "visible", false)
+        var audio = manager.sequence.audioTracks[0].clips[0]
+        verify(projectController.changeEditSequenceClip(manager.baseline, audio.id, {start:4800}), projectController.errorMessage); manager.refresh()
+        dialog = preview(manager); compare(dialog.previewPlan.subtitles.staleBindings, 1); compare(dialog.previewPlan.subtitles.segments.length, 0)
+        dialog.close(); tryCompare(dialog, "visible", false)
+        control(manager.contentItem, "openSequenceSubtitles").clicked(); tryCompare(editor, "opened", true)
+        var binding = control(editor.contentItem, "sequenceSubtitleBinding"); binding.currentIndex = 1; binding.activated(1)
+        control(editor.contentItem, "sequenceSubtitleStart").text = "4800"
+        control(editor.footer, "saveSequenceSubtitleBinding").clicked(); tryCompare(editor, "visible", false)
+        compare(projectController.editSequenceSubtitleInfo(manager.baseline).selection.staleBindings, 0)
+        control(manager.contentItem, "openSequenceSubtitles").clicked(); tryCompare(editor, "opened", true)
+        binding.currentIndex = 1; binding.activated(1)
+        control(editor.footer, "removeSequenceSubtitleBinding").clicked()
+        var confirmation = findChild(appWindow, "removeSequenceSubtitleConfirmation"); tryCompare(confirmation, "opened", true)
+        keyClick(Qt.Key_Escape); tryCompare(confirmation, "visible", false); compare(manager.sequence.subtitleBindings.length, 1)
+        control(editor.footer, "removeSequenceSubtitleBinding").clicked(); tryCompare(confirmation, "opened", true)
+        control(confirmation.footer, "confirmRemoveSequenceSubtitle").clicked(); tryCompare(editor, "visible", false)
+        compare(manager.sequence.subtitleBindings.length, 0); compare(projectController.subtitleTracks.length, 1)
+        compare(projectController.dialogueAudioSnapshot(line).candidates[0].status, "accepted")
+    }
+}
