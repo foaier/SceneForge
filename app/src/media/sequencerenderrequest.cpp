@@ -14,9 +14,11 @@ bool integer(const QJsonValue& value, qint64 minimum, qint64 maximum)
 }
 bool validRange(const SequenceRenderRequest& request)
 {
-    return request.firstSample >= 0 && request.endSample > request.firstSample && request.endSample <= 86400LL * 48000
+    const int channels = request.snapshot.sequence.channels;
+    return (channels == 1 || channels == 2)
+        && request.firstSample >= 0 && request.endSample > request.firstSample && request.endSample <= 86400LL * 48000
         && request.maximumBytes > 0 && request.maximumBytes <= 2LL * 1024 * 1024 * 1024
-        && request.endSample - request.firstSample <= request.maximumBytes / 4;
+        && request.endSample - request.firstSample <= request.maximumBytes / (channels * 2);
 }
 bool sha(const QString& value)
 {
@@ -49,8 +51,8 @@ bool decodeSequenceRenderRequest(const QByteArray& bytes, SequenceRenderRequest*
     SequenceRenderRequest result;
     result.firstSample = object["firstSample"].toInteger(); result.endSample = object["endSample"].toInteger();
     result.maximumBytes = object["maximumBytes"].toInteger();
-    if (!validRange(result)) return fail(error);
     if (!decodeSequenceRenderSnapshot(QJsonDocument(object["snapshot"].toObject()).toJson(QJsonDocument::Compact), &result.snapshot, error)) return false;
+    if (!validRange(result)) return fail(error);
     *output = std::move(result); return true;
 }
 QJsonObject sequenceMixReceiptJson(const SequenceMixReceipt& r, const QByteArray& requestSha256)
@@ -63,13 +65,14 @@ bool readSequenceMixReceipt(const QJsonObject& object, const SequenceRenderReque
 {
     if (error) error->clear();
     const auto count = request.endSample - request.firstSample;
+    const auto channels = request.snapshot.sequence.channels;
     if (!output || !validRange(request) || requestSha256.size() != 32 || object.size() != 7
         || object["requestSha256"] != QJsonValue(QString::fromLatin1(requestSha256.toHex()))
         || object["firstSample"] != QJsonValue(request.firstSample) || object["sampleCount"] != QJsonValue(count)
-        || object["byteCount"] != QJsonValue(count * 4) || !integer(object["clippedSamples"], 0, count * 2)
+        || object["byteCount"] != QJsonValue(count * channels * 2) || !integer(object["clippedSamples"], 0, count * channels)
         || !object["peak"].isDouble() || !std::isfinite(object["peak"].toDouble()) || object["peak"].toDouble() < 0
         || !object["sha256"].isString() || !sha(object["sha256"].toString())) return fail(error);
-    *output = {request.firstSample, count, count * 4, object["clippedSamples"].toInteger(), object["peak"].toDouble(), object["sha256"].toString()};
+    *output = {request.firstSample, count, count * channels * 2, object["clippedSamples"].toInteger(), object["peak"].toDouble(), object["sha256"].toString()};
     return true;
 }
 } // 命名空间 sceneforge::media

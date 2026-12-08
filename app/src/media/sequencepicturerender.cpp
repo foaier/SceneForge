@@ -20,7 +20,7 @@ bool writeSequencePicturePreview(const SequencePictureRequest& request, const QS
     if (QFileInfo::exists(destination)) return fail(QStringLiteral("画面目标已存在，未覆盖。"));
     try {
         SequenceMltVideoGraph graph;
-        if (!graph.prepare(request.snapshot, cancelled, error, sequencePictureSize(request))) return false;
+        if (!graph.prepare(request.snapshot, cancelled, error, sequencePictureSize(request), request.multicamGroupId)) return false;
         if (request.endFrame > graph.frameCount()) return fail(QStringLiteral("画面选区超出当前实际序列。"));
         const auto staging = destination + ".part"; QFile file(staging);
         if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) return fail(QStringLiteral("无法建立画面暂存文件。"));

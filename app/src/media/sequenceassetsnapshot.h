@@ -7,6 +7,7 @@
 
 namespace sceneforge::media {
 class VerifiedMediaSnapshot;
+class VerifiedVisualSnapshot;
 struct SequenceSnapshotLimits {
     qint64 maximumAssetBytes = 2LL * 1024 * 1024 * 1024;
     qint64 maximumTotalBytes = 8LL * 1024 * 1024 * 1024;
@@ -27,10 +28,13 @@ public:
     bool isPrepared() const { return m_prepared; }
     const project::SequenceInputPlan& plan() const { return m_plan; }
     QString assetPath(const QString& assetId) const;
+    QString imagePath(const QString& assetId) const;
+    qint64 imageBytes() const;
 private:
     bool m_prepared = false;
     QString m_root, m_projectId;
     project::SequenceInputPlan m_plan;
     std::vector<std::unique_ptr<VerifiedMediaSnapshot>> m_snapshots;
+    std::vector<std::unique_ptr<VerifiedVisualSnapshot>> m_images;
 };
 } // 命名空间 sceneforge::media

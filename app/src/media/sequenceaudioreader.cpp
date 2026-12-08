@@ -11,7 +11,7 @@ SequenceAudioReader::SequenceAudioReader(std::shared_ptr<const SequenceRenderSna
     std::vector<std::pair<qint64, qint64>> ranges;
     for (const auto& track : m_snapshot->sequence.audioTracks) if (!track.muted) for (const auto& clip : track.clips)
         if (!clip.muted && !clip.dialogueId.isEmpty()) ranges.emplace_back(clip.startSample,
-            clip.startSample + FrameTime::resampledLength(clip.sourceOut - clip.sourceIn, clip.sourceSampleRate, 48000));
+            clip.startSample + project::sequenceAudioSampleCount(clip));
     std::sort(ranges.begin(), ranges.end());
     for (const auto& range : ranges) {
         if (!m_dialogueRanges.empty() && range.first <= m_dialogueRanges.back().second)
@@ -24,10 +24,14 @@ qint64 SequenceAudioReader::lengthSamples() const
     if (!m_snapshot) return 0;
     const auto& sequence = m_snapshot->sequence; const FrameTime clock(sequence.frameRate);
     qint64 end = 0;
+    for (const auto& binding : sequence.subtitleBindings)
+        end = std::max(end,binding.startSample+(binding.sourceOutMilliseconds-binding.sourceInMilliseconds)*48);
+    for (const auto& track : sequence.graphicTracks) for (const auto& clip : track.clips)
+        end = std::max<qint64>(end, clock.sampleAt(frameAtBoundary(clip.end, sequence.frameRate), 48000));
     for (const auto& track : sequence.audioTracks) for (const auto& clip : track.clips)
-        end = std::max(end, clip.startSample + FrameTime::resampledLength(clip.sourceOut - clip.sourceIn, clip.sourceSampleRate, 48000));
+        end = std::max(end, clip.startSample + project::sequenceAudioSampleCount(clip));
     for (const auto& track : sequence.videoTracks) for (const auto& clip : track.clips)
-        end = std::max(end, clock.sampleAt(clip.startFrame + clip.sourceOut - clip.sourceIn, 48000));
+        end = std::max(end, clock.sampleAt(clip.startFrame + project::sequenceVideoFrameCount(clip, sequence.frameRate), 48000));
     return end;
 }
 bool SequenceAudioReader::readTrack(int trackIndex, qint64 firstSample, qint64 sampleCount,
@@ -65,7 +69,7 @@ bool SequenceAudioReader::readTrack(int trackIndex, qint64 firstSample, qint64 s
     if (!track.muted) for (const auto& clip : track.clips) {
         if (cancelled.load()) return fail(QStringLiteral("序列声音读取已取消。"));
         if (clip.muted) continue;
-        const auto length = FrameTime::resampledLength(clip.sourceOut - clip.sourceIn, clip.sourceSampleRate, 48000);
+        const auto length = project::sequenceAudioSampleCount(clip);
         const qint64 begin = std::max(firstSample, clip.startSample), end = std::min(firstSample + sampleCount, clip.startSample + length);
         if (begin >= end) continue;
         const auto* source = findSequenceRenderSource(*m_snapshot, clip.source.assetId, clip.source.streamIndex);
@@ -78,20 +82,39 @@ bool SequenceAudioReader::readTrack(int trackIndex, qint64 firstSample, qint64 s
             it = m_resamplers.emplace(clip.sourceSampleRate, std::make_shared<PcmResampler>(clip.sourceSampleRate)).first;
         }
         std::vector<StereoSample> samples; QString failure;
-        if (!it->second->render(source->audioFormat, clip.sourceOut - clip.sourceIn, begin - clip.startSample, end - begin,
-            [&](qint64 first, qint64 last, QString* readError) {
+        const bool handles = clip.window && clip.window->sourceHandles;
+        const auto read = [&](qint64 first, qint64 last, QString* readError) {
                 QByteArray bytes;
-                if (!readWaveAudioFrames(source->audioPath, source->audioFormat, clip.sourceIn + first, clip.sourceIn + last,
+                const auto origin = handles ? 0 : clip.sourceIn;
+                if (!readWaveAudioFrames(source->audioPath, source->audioFormat, origin + first, origin + last,
                         &bytes, readError, maximumWaveFileLimit)) return QByteArray{};
                 return bytes;
-            }, cancelled, &samples, &failure)) return fail(failure);
+            };
+        const auto first = (clip.window ? clip.window->first : 0) + begin - clip.startSample;
+        const bool rendered = handles ? it->second->renderFromSource(source->audioFormat, clip.sourceSampleCount, clip.sourceIn,
+            first, end - begin, read, cancelled, &samples, &failure)
+            : it->second->render(source->audioFormat, clip.sourceOut - clip.sourceIn, first, end - begin, read, cancelled, &samples, &failure);
+        if (!rendered) return fail(failure);
+        std::vector<StereoSample> automation;
+        if (clip.automation && !project::renderSequenceAudioAutomation(clip,begin-clip.startSample,end-begin,cancelled,&automation,&failure))
+            return fail(failure);
         const double gain = std::pow(10.0, clip.gainDb / 20.0);
         const bool ducked = m_snapshot->duckedClipIds.contains(clip.id);
         for (qint64 i = begin; i < end; ++i) for (int channel = 0; channel < 2; ++channel) {
             const double value = result[static_cast<size_t>(i - firstSample)][channel]
-                + samples[static_cast<size_t>(i - begin)][channel] * gain * (ducked ? duckGain[static_cast<size_t>(i - firstSample)] : 1.0);
+                + samples[static_cast<size_t>(i - begin)][channel] * gain
+                    * (clip.automation ? automation[static_cast<size_t>(i-begin)][channel] : 1.0)
+                    * (ducked ? duckGain[static_cast<size_t>(i - firstSample)] : 1.0);
             if (!std::isfinite(value)) return fail(QStringLiteral("序列声音混合出现非有限采样。"));
             result[static_cast<size_t>(i - firstSample)][channel] = value;
+        }
+    }
+    if (track.automation && !track.muted) {
+        std::vector<StereoSample> gains; std::string failure;
+        if (!renderAudioEnvelope(*track.automation,firstSample,sampleCount,cancelled,&gains,&failure)) return fail(QString::fromStdString(failure));
+        for (std::size_t i = 0; i < result.size(); ++i) for (int channel = 0; channel < 2; ++channel) {
+            result[i][channel] *= gains[i][channel];
+            if (!std::isfinite(result[i][channel])) return fail(QStringLiteral("轨道自动化产生非有限声音采样。"));
         }
     }
     if (cancelled.load()) return fail(QStringLiteral("序列声音读取已取消。"));

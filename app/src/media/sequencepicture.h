@@ -17,6 +17,7 @@ struct SequencePictureRequest {
     qint64 firstFrame = 0, endFrame = 0;
     qint64 maximumBytes = maximumSequencePictureBytes;
     QSize displaySize{};
+    QString multicamGroupId{};
 };
 struct SequencePictureReceipt {
     qint64 firstFrame = 0, frameCount = 0, byteCount = 0;
@@ -25,6 +26,8 @@ struct SequencePictureReceipt {
     QStringList frameSha256;
 };
 bool validSequencePictureRange(const SequencePictureRequest& request);
+// 长边等比缩小、短边取最近整数像素（至少一像素）；不要求宽高有公约数。
+QSize scaledSequenceDisplaySize(QSize original, int maximumDimension);
 QSize sequencePictureSize(const SequencePictureRequest& request);
 bool encodeSequencePictureRequest(const SequencePictureRequest& request, QByteArray* output, QString* error);
 bool decodeSequencePictureRequest(const QByteArray& bytes, SequencePictureRequest* output, QString* error);

@@ -11,7 +11,7 @@ public:
     bool prepare(const QString& workerPath, std::shared_ptr<const SequenceMediaSession> session,
         qint64 firstFrame, qint64 endFrame, const std::atomic_bool& cancelled, QString* error,
         int timeoutMilliseconds = 180000, qint64 maximumBytes = maximumSequencePictureBytes, QSize displaySize = {},
-        const SequencePictureCacheOptions& cache = {});
+        const SequencePictureCacheOptions& cache = {}, const QString& multicamGroupId = {});
     bool readFrame(qint64 position, const std::atomic_bool& cancelled, SequenceVideoFrame* output, QString* error) const;
     bool verifySources(const std::atomic_bool& cancelled, QString* error) const;
     bool matchesContext(const project::ProjectInfo& project, const project::ProjectDraft& draft) const;

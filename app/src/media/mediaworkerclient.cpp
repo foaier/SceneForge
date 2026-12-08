@@ -48,14 +48,15 @@ bool runMediaWorker(const QString& workerPath, const QString& requestPath, const
     if (!worker.isAbsolute() || !worker.isFile() || worker.isSymLink() || worker.isJunction())
         return fail(QStringLiteral("本机媒体任务组件不可用，请检查安装；原件保持不变。"));
     if (worker.fileName().compare("SceneForgeMediaProbeWorker.exe", Qt::CaseInsensitive) == 0) {
-        for (const auto* library : {"avcodec-62.dll", "avformat-62.dll", "avutil-60.dll", "swresample-6.dll"}) {
+        for (const auto* library : {"avcodec-62.dll", "avformat-62.dll", "avutil-60.dll", "swresample-6.dll", "swscale-9.dll"}) {
             const QFileInfo dependency(worker.dir().filePath(library));
             if (!dependency.isFile() || dependency.isSymLink() || dependency.isJunction())
                 return fail(QStringLiteral("本机媒体任务组件缺少运行库，请检查安装；原件保持不变。"));
         }
     }
     const bool picture = worker.fileName().compare("SceneForgePictureWorker.exe", Qt::CaseInsensitive) == 0;
-    if (picture || worker.fileName().compare("SceneForgeSequenceWorker.exe", Qt::CaseInsensitive) == 0) {
+    const bool motion = worker.fileName().compare("SceneForgeMotionWorker.exe", Qt::CaseInsensitive) == 0;
+    if (picture || motion || worker.fileName().compare("SceneForgeSequenceWorker.exe", Qt::CaseInsensitive) == 0) {
         for (const auto* library : {"libmlt-7.dll", "libmlt++-7.dll", "Qt6Core.dll", "libgcc_s_seh-1.dll",
                  "libstdc++-6.dll", "libwinpthread-1.dll", "modules/libmltcore.dll", "data/profiles/atsc_1080p_25"}) {
             const QFileInfo dependency(worker.dir().filePath(library));
@@ -64,12 +65,20 @@ bool runMediaWorker(const QString& workerPath, const QString& requestPath, const
                 return fail(QStringLiteral("本机序列渲染组件缺少运行库或配置，请检查安装；原件保持不变。"));
         }
     }
-    if (picture) {
+    if (picture || motion) {
         for (const auto* library : {"modules/libmltavformat.dll", "avfilter-11.dll", "avcodec-62.dll", "avformat-62.dll", "avutil-60.dll", "swscale-9.dll", "swresample-6.dll"}) {
             const QFileInfo dependency(worker.dir().filePath(library));
             if (!dependency.isFile() || dependency.isSymLink() || dependency.isJunction()
                 || dependency.absoluteFilePath() != dependency.canonicalFilePath())
                 return fail(QStringLiteral("本机画面渲染组件缺少运行库，请检查安装。"));
+        }
+    }
+    if (motion) {
+        for (const auto* library : {"libopencv_core4120.dll", "libopencv_imgproc4120.dll", "libopencv_video4120.dll", "libopencv_tracking4120.dll"}) {
+            const QFileInfo dependency(worker.dir().filePath(library));
+            if (!dependency.isFile() || dependency.isSymLink() || dependency.isJunction()
+                || dependency.absoluteFilePath() != dependency.canonicalFilePath())
+                return fail(QStringLiteral("本机运动分析组件缺少固定运行库，请检查安装。"));
         }
     }
     platform::MediaWorkerProcessGuard lifetime;
@@ -83,19 +92,21 @@ bool runMediaWorker(const QString& workerPath, const QString& requestPath, const
         return fail(message);
     };
     QByteArray response; qint64 stderrBytes = 0;
+    // 流清单最多包含 256 条记录；仅此已知操作使用较大的有界回执。
+    const qsizetype responseLimit = options == QStringList{"--inspect-streams"} ? 262144 : 32768;
     while (child.state() != QProcess::NotRunning) {
         if (cancelled.load()) return stop(QStringLiteral("媒体任务已取消，未保留部分结果。"));
         if (timer.elapsed() >= timeoutMilliseconds) return stop(QStringLiteral("媒体任务超时，未保留部分结果。"));
         child.waitForFinished(25);
         response += child.readAllStandardOutput(); stderrBytes += child.readAllStandardError().size();
-        if (response.size() > 32768 || stderrBytes > 65536) return stop(QStringLiteral("媒体任务响应超出资源上限。"));
+        if (response.size() > responseLimit || stderrBytes > 65536) return stop(QStringLiteral("媒体任务响应超出资源上限。"));
     }
     response += child.readAllStandardOutput(); stderrBytes += child.readAllStandardError().size();
     if (cancelled.load()) return fail(QStringLiteral("媒体任务已取消，未采用返回结果。"));
     if (timer.elapsed() >= timeoutMilliseconds) return fail(QStringLiteral("媒体任务超时，未采用返回结果。"));
     if (child.error() == QProcess::FailedToStart || child.exitStatus() != QProcess::NormalExit)
         return fail(QStringLiteral("媒体任务组件无法启动或意外退出；可检查安装后重试。"));
-    if (response.size() > 32768 || stderrBytes > 65536) return fail(QStringLiteral("媒体任务响应超出资源上限。"));
+    if (response.size() > responseLimit || stderrBytes > 65536) return fail(QStringLiteral("媒体任务响应超出资源上限。"));
     QJsonParseError parse; const auto document = QJsonDocument::fromJson(response, &parse);
     if (parse.error != QJsonParseError::NoError || !document.isObject()) return fail(QStringLiteral("媒体任务没有返回有效回执。"));
     const auto object = document.object();

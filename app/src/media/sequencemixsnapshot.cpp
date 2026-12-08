@@ -1,5 +1,6 @@
 #include "sequencemixsnapshot.h"
 #include "mediaworkerclient.h"
+#include "sequencemulticamview.h"
 #include <QCryptographicHash>
 #include <QElapsedTimer>
 #include <QFile>
@@ -31,7 +32,11 @@ bool verifyOutput(const QString& path, const SequenceMixReceipt& receipt, const 
 QString SequenceMixSnapshot::path() const
 { return m_directory ? m_directory->filePath("preview.pcm") : QString{}; }
 WaveAudioInfo SequenceMixSnapshot::format() const
-{ return m_directory ? WaveAudioInfo{2, 48000, 16, 4, m_receipt.sampleCount, 0, m_receipt.byteCount} : WaveAudioInfo{}; }
+{
+    if (!m_directory || !m_session) return {};
+    const auto channels = m_session->plan()->sequence.channels;
+    return {channels, 48000, 16, channels * 2, m_receipt.sampleCount, 0, m_receipt.byteCount};
+}
 bool SequenceMixSnapshot::matchesContext(const project::ProjectInfo& project, const project::ProjectDraft& draft) const
 { return m_session && m_session->matchesContext(project, draft); }
 bool SequenceMixSnapshot::verifySources(const std::atomic_bool& cancelled, QString* error) const
@@ -44,7 +49,8 @@ bool SequenceMixSnapshot::verifySources(const std::atomic_bool& cancelled, QStri
         && m_session->verifySources(cancelled, error);
 }
 bool SequenceMixSnapshot::prepare(const QString& workerPath, std::shared_ptr<const SequenceMediaSession> session,
-    qint64 firstSample, qint64 endSample, const std::atomic_bool& cancelled, QString* error, int timeoutMilliseconds, qint64 maximumBytes)
+    qint64 firstSample, qint64 endSample, const std::atomic_bool& cancelled, QString* error, int timeoutMilliseconds, qint64 maximumBytes,
+    const QString& multicamGroupId)
 {
     if (error) error->clear();
     const auto fail = [&](const QString& message) { if (error) *error = message; return false; };
@@ -55,6 +61,7 @@ bool SequenceMixSnapshot::prepare(const QString& workerPath, std::shared_ptr<con
         if (!session->verifySources(cancelled, error)) return false;
         SequenceRenderRequest request; request.firstSample = firstSample; request.endSample = endSample; request.maximumBytes = maximumBytes;
         if (!makeSequenceRenderSnapshot(*session, &request.snapshot, error)) return false;
+        if (!multicamGroupId.isEmpty() && !isolateSequenceMulticamAudio(&request.snapshot, multicamGroupId, firstSample, endSample, error)) return false;
         QByteArray bytes;
         if (!encodeSequenceRenderRequest(request, &bytes, error)) return false;
         auto directory = std::make_unique<platform::MediaTemporaryDirectory>("sequence-render");

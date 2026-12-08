@@ -3,7 +3,7 @@
 #include "../platform/mediatemporarydirectory.h"
 #include "mediaprobebudget.h"
 #include <Mlt.h>
-#include <QCoreApplication>
+#include <QGuiApplication>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -22,7 +22,11 @@ int respond(const QJsonObject& result, int status)
 }
 int main(int argc, char** argv)
 {
-    QCoreApplication application(argc, argv);
+    // 仅加载系统字体服务，不创建窗口；不继承调用方的 offscreen 测试字体目录。
+    qputenv("QT_QPA_PLATFORM", "windows");
+    QGuiApplication application(argc, argv);
+    // 图片解码插件仅从本组件包加载，避免开发机 Qt 插件掩盖发布包缺失。
+    QCoreApplication::setLibraryPaths({application.applicationDirPath()});
     const auto fail = [](const QString& message) { return respond({{"formatVersion", 1}, {"ok", false}, {"error", message}}, 1); };
     try {
         QString error;
@@ -38,7 +42,7 @@ int main(int argc, char** argv)
         sceneforge::media::SequencePictureRequest request;
         if (!sceneforge::media::decodeSequencePictureRequest(bytes, &request, &error)) return fail(error);
         const QDir root(application.applicationDirPath());
-        for (const auto* name : {"modules/libmltcore.dll", "modules/libmltavformat.dll", "data/profiles/atsc_1080p_25"}) {
+        for (const auto* name : {"modules/libmltcore.dll", "modules/libmltavformat.dll", "data/profiles/atsc_1080p_25", "imageformats/qjpeg.dll"}) {
             const QFileInfo info(root.filePath(name));
             if (!info.isFile() || info.isSymLink() || info.isJunction() || info.canonicalFilePath() != info.absoluteFilePath())
                 return fail(QStringLiteral("画面引擎的固定模块或配置缺失。"));

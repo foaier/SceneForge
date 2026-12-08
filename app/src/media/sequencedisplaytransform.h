@@ -1,5 +1,7 @@
 #pragma once
 #include <QByteArray>
+#include <QSize>
+#include <QRect>
 #include <memory>
 
 namespace sceneforge::media {
@@ -12,10 +14,11 @@ struct SequenceDisplayInput {
 // HDR 固定采用 100 nit 参考和 1000 nit 峰值策略，不推断 HDR 显示器能力。
 class SequenceDisplayTransform final {
 public:
-    SequenceDisplayTransform(const SequenceDisplayInput& input, int outputWidth, int outputHeight);
+    SequenceDisplayTransform(const SequenceDisplayInput& input, int outputWidth, int outputHeight, QSize canvasSize = {});
     ~SequenceDisplayTransform();
     QByteArray convert(const unsigned char* yuv420p10);
     QString description() const;
+    QRect contentArea() const;
 private:
     struct State;
     std::unique_ptr<State> m_state;

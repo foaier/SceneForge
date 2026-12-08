@@ -9,7 +9,7 @@ class SequenceMixSnapshot final {
 public:
     bool prepare(const QString& workerPath, std::shared_ptr<const SequenceMediaSession> session,
         qint64 firstSample, qint64 endSample, const std::atomic_bool& cancelled, QString* error,
-        int timeoutMilliseconds = 180000, qint64 maximumBytes = 2LL * 1024 * 1024 * 1024);
+        int timeoutMilliseconds = 180000, qint64 maximumBytes = 2LL * 1024 * 1024 * 1024, const QString& multicamGroupId = {});
     QString path() const;
     WaveAudioInfo format() const;
     SequenceMixReceipt receipt() const { return m_receipt; }

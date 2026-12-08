@@ -1,6 +1,12 @@
 #include "sequencemltvideograph.h"
 #include "sequencemltvideosource.h"
 #include "sequencevideocolor.h"
+#include "sequencegraphicrender.h"
+#include "sequencesubtitlerender.h"
+#include "sequenceimagerender.h"
+#include "sequencemulticamrender.h"
+#include "sequencelayeredrender.h"
+#include "../project/sequencemotionbinding.h"
 #include <algorithm>
 #include <stdexcept>
 
@@ -17,8 +23,12 @@ struct SequenceMltVideoGraph::State {
     QSize displaySize;
     qint64 frames = 0;
     bool finished = false;
+    bool layered = false;
+    QList<project::ResolvedVideoTransition> transitions;
     QString error;
     std::unique_ptr<Mlt::Tractor> graph;
+    SequenceImageRenderer images;
+    std::unique_ptr<SequenceMulticamRenderer> multicam;
 };
 SequenceMltVideoGraph::SequenceMltVideoGraph() = default;
 SequenceMltVideoGraph::~SequenceMltVideoGraph() = default;
@@ -31,7 +41,8 @@ bool SequenceMltVideoGraph::prepare(std::shared_ptr<const SequenceMediaSession> 
     if (!session->verifySources(*cancelled, error) || !makeSequenceRenderSnapshot(*session, &snapshot, error) || !prepare(snapshot, cancelled, error)) return false;
     m_state->session = std::move(session); return true;
 }
-bool SequenceMltVideoGraph::prepare(const SequenceRenderSnapshot& snapshot, std::shared_ptr<std::atomic_bool> cancelled, QString* error, QSize displaySize)
+bool SequenceMltVideoGraph::prepare(const SequenceRenderSnapshot& snapshot, std::shared_ptr<std::atomic_bool> cancelled, QString* error, QSize displaySize,
+    const QString& multicamGroupId)
 {
     if (error) error->clear();
     try {
@@ -41,18 +52,37 @@ bool SequenceMltVideoGraph::prepare(const SequenceRenderSnapshot& snapshot, std:
         require(mlt_version_get_int() == LIBMLT_VERSION_INT, QStringLiteral("视频引擎运行库与已验证版本不符。"));
         QString failure; require(verifySequenceRenderSources(snapshot, *cancelled, &failure), failure);
         const auto& sequence = snapshot.sequence; const FrameTime clock(sequence.frameRate);
+        require(project::validateSequenceMotionBindings(sequence,&failure),failure);
         SequencePictureRequest extent; extent.snapshot = snapshot; extent.endFrame = 1; extent.displaySize = displaySize;
         require(validSequencePictureRange(extent), QStringLiteral("预览尺寸或画幅比例不符，请降低规格并保持原画幅。"));
         auto state = std::make_unique<State>(); state->cancelled = cancelled;
         state->displaySize = sequencePictureSize(extent);
         state->snapshot = std::make_shared<const SequenceRenderSnapshot>(snapshot);
+        require(project::resolveSequenceActiveTransitions(sequence, &state->transitions, &failure), failure);
+        state->layered = !state->transitions.isEmpty();
+        if (!multicamGroupId.isEmpty()) {
+            state->multicam = std::make_unique<SequenceMulticamRenderer>();
+            require(state->multicam->prepare(snapshot, multicamGroupId, state->displaySize, cancelled, &failure), failure);
+            state->frames = state->multicam->endFrame(); m_state = std::move(state); return true;
+        }
+        require(validateSequenceGraphicFonts(sequence, &failure), failure);
+        require(validateSequenceSubtitleFonts(snapshot.subtitles,&failure),failure);
+        require(state->images.prepare(snapshot, state->displaySize, cancelled, &failure), failure);
+        for (const auto& track : sequence.graphicTracks) for (const auto& clip : track.clips)
+            state->frames = std::max<qint64>(state->frames, frameAtBoundary(clip.end, sequence.frameRate));
+        for (const auto& binding : sequence.subtitleBindings) {
+            const auto end = binding.startSample+(binding.sourceOutMilliseconds-binding.sourceInMilliseconds)*48;
+            state->frames = std::max(state->frames,clock.frameAtSample(end-1,48000)+1);
+        }
         for (const auto& source : snapshot.sources) if (source.probe.mediaType == "video") {
             SequenceDisplayInput input; require(sequenceVideoDisplayInput(source.probe, &input, &failure), failure);
         }
-        for (const auto& track : sequence.videoTracks) for (const auto& clip : track.clips)
-            state->frames = std::max(state->frames, clip.startFrame + clip.sourceOut - clip.sourceIn);
+        for (const auto& track : sequence.videoTracks) for (const auto& clip : track.clips) {
+            state->frames = std::max(state->frames, clip.startFrame + project::sequenceVideoFrameCount(clip, sequence.frameRate));
+            state->layered = state->layered || !clip.effects.isEmpty();
+        }
         for (const auto& track : sequence.audioTracks) for (const auto& clip : track.clips) {
-            const auto end = clip.startSample + FrameTime::resampledLength(clip.sourceOut - clip.sourceIn, clip.sourceSampleRate, 48000);
+            const auto end = clip.startSample + project::sequenceAudioSampleCount(clip);
             state->frames = std::max(state->frames, clock.frameAtSample(end - 1, 48000) + 1);
         }
         require(state->frames > 0, QStringLiteral("实际序列没有可显示范围。"));
@@ -60,7 +90,7 @@ bool SequenceMltVideoGraph::prepare(const SequenceRenderSnapshot& snapshot, std:
         profile.set_width(state->displaySize.width()); profile.set_height(state->displaySize.height());
         profile.set_frame_rate(sequence.frameRate.numerator, sequence.frameRate.denominator); profile.set_sample_aspect(1, 1);
         profile.set_display_aspect(sequence.width, sequence.height); profile.set_progressive(1); profile.set_colorspace(709); profile.set_explicit(1);
-        state->sources = std::make_shared<SequenceVideoSourcePool>(state->displaySize.width(), state->displaySize.height(), cancelled);
+        state->sources = std::make_shared<SequenceVideoSourcePool>(state->displaySize.width(), state->displaySize.height(), cancelled, QSize(sequence.width, sequence.height));
         state->graph = std::make_unique<Mlt::Tractor>(profile);
         auto background = sequenceVideoSource(profile, nullptr, state->frames, state->sources);
         require(state->graph->set_track(*background, 0) == 0, QStringLiteral("无法建立序列黑场底轨。"));
@@ -74,9 +104,10 @@ bool SequenceMltVideoGraph::prepare(const SequenceRenderSnapshot& snapshot, std:
                 if (clip.startFrame > cursor) require(playlist.blank(int(clip.startFrame - cursor - 1)) == 0, QStringLiteral("无法建立镜头间空隙。"));
                 const auto* source = findSequenceRenderSource(*state->snapshot, clip.source.assetId, clip.source.streamIndex);
                 require(source != nullptr, QStringLiteral("视频片段的实际来源已失效。"));
-                auto producer = sequenceVideoSource(profile, source, source->probe.frameCount, state->sources);
-                require(playlist.append(*producer, int(clip.sourceIn), int(clip.sourceOut - 1)) == 0, QStringLiteral("无法接入片段实际源帧范围。"));
-                cursor = clip.startFrame + clip.sourceOut - clip.sourceIn;
+                const auto length = project::sequenceVideoFrameCount(clip, sequence.frameRate);
+                auto producer = sequenceVideoSource(profile, source, length, state->sources, &clip);
+                require(playlist.append(*producer, 0, int(length - 1)) == 0, QStringLiteral("无法接入片段实际源帧范围。"));
+                cursor = clip.startFrame + length;
             }
             if (cursor < state->frames) require(playlist.blank(int(state->frames - cursor - 1)) == 0, QStringLiteral("无法建立视频轨尾部空隙。"));
             playlist.set("hide", 2);
@@ -96,6 +127,17 @@ bool SequenceMltVideoGraph::readFrame(qint64 position, SequenceVideoFrame* outpu
     if (!state.error.isEmpty()) return fail(state.error);
     try {
         require(!state.cancelled->load(), QStringLiteral("序列画面读取已取消。"));
+        if (state.multicam) {
+            QString failure; require(state.multicam->readFrame(position, output, &failure), failure); return true;
+        }
+        if (state.layered) {
+            SequenceVideoFrame result; QString failure;
+            require(renderSequenceVideoLayers(*state.snapshot, state.sources.get(), state.displaySize, position, *state.cancelled, &result, &failure, state.transitions), failure);
+            require(compositeSequenceGraphics(state.snapshot->sequence, &result, &failure, &state.images), failure);
+            require(compositeSequenceSubtitles(state.snapshot->subtitles,state.snapshot->sequence.frameRate,&result,&failure),failure);
+            require(!state.cancelled->load(), QStringLiteral("序列画面读取已取消。"));
+            *output = std::move(result); return true;
+        }
         require(state.graph->seek(int(position)) == 0, QStringLiteral("序列画面定位失败。"));
         std::unique_ptr<Mlt::Frame> frame(state.graph->get_frame());
         require(frame && frame->is_valid(), QStringLiteral("无法取得实际序列画面。"));
@@ -107,6 +149,9 @@ bool SequenceMltVideoGraph::readFrame(qint64 position, SequenceVideoFrame* outpu
             && !frame->get_int("test_image") && frame->get_int("color_trc") == 13 && frame->get_int("full_range") == 1,
             QStringLiteral("序列显示画面的格式、尺寸或色彩范围异常。"));
         SequenceVideoFrame result{position, width, height, QByteArray(reinterpret_cast<const char*>(pixels), qsizetype(width) * height * 8)};
+        QString graphicsError;
+        require(compositeSequenceGraphics(state.snapshot->sequence, &result, &graphicsError, &state.images), graphicsError);
+        require(compositeSequenceSubtitles(state.snapshot->subtitles,state.snapshot->sequence.frameRate,&result,&graphicsError),graphicsError);
         require(!state.cancelled->load(), QStringLiteral("序列画面读取已取消。"));
         *output = std::move(result); return true;
     } catch (const std::exception& exception) { state.error = QString::fromUtf8(exception.what()); return fail(state.error); }

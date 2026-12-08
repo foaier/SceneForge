@@ -1,4 +1,5 @@
 #include "sequencemediasession.h"
+#include "videoproxyworkflow.h"
 #include <QCryptographicHash>
 #include <QElapsedTimer>
 #include <QFile>
@@ -11,9 +12,17 @@ const project::SequenceInputPlan* SequenceMediaSession::plan() const
 { return m_originals ? &m_originals->plan() : nullptr; }
 QString SequenceMediaSession::originalPath(const QString& id) const
 { return m_originals ? m_originals->assetPath(id) : QString{}; }
+QString SequenceMediaSession::imagePath(const QString& id) const
+{ return m_originals ? m_originals->imagePath(id) : QString{}; }
 const DecodedWaveSnapshot* SequenceMediaSession::audio(const QString& id, int stream) const
 {
     for (const auto& source : m_audio) if (source.assetId == id && source.streamIndex == stream) return source.cache.get();
+    return nullptr;
+}
+const StoredVideoProxySnapshot* SequenceMediaSession::videoProxy(const QString& id, int stream) const
+{
+    for (const auto& proxy : m_videoProxies)
+        if (proxy->record().assetId == id && proxy->record().source.streamIndex == stream) return proxy.get();
     return nullptr;
 }
 bool SequenceMediaSession::matchesContext(const project::ProjectInfo& project, const project::ProjectDraft& draft) const
@@ -23,6 +32,7 @@ bool SequenceMediaSession::verifySources(const std::atomic_bool& cancelled, QStr
     if (error) error->clear();
     if (!m_originals) { if (error) *error = QStringLiteral("实际序列尚未完成媒体准备。"); return false; }
     if (!m_originals->verifyOriginals(cancelled, error)) return false;
+    for (const auto& proxy : m_videoProxies) if (!proxy->verify(cancelled, error)) return false;
     for (const auto& source : m_audio) {
         WaveAudioInfo actual;
         if (!probeWaveAudio(source.cache->path(), &actual, error, maximumWaveFileLimit)) return false;
@@ -77,7 +87,7 @@ bool SequenceMediaSession::prepare(const project::ProjectInfo& project, const pr
     SequenceDecodedMedia decoded; notify("probing");
     if (!probeSequenceMedia(*originals, workerPath, cancelled, &decoded, error, remaining(),
         [&](int done, int total) { notify("probing", done, total); })) return false;
-    qint64 sourceBytes = 0, audioBytes = 0; int audioCount = 0;
+    qint64 sourceBytes = originals->imageBytes(), audioBytes = 0; int audioCount = 0;
     for (const auto& asset : originals->plan().assets) sourceBytes += asset.fileSize;
     // 在生成首份声音缓存前核对完整预算；同一资产/流只计算一次。
     for (const auto& source : decoded.sources) if (source.probe.mediaType == "audio") {
@@ -97,11 +107,23 @@ bool SequenceMediaSession::prepare(const project::ProjectInfo& project, const pr
         audio.push_back({source.assetId, facts.streamIndex, std::move(cache)});
         notify("audio", static_cast<int>(audio.size()), audioCount);
     }
+    std::vector<std::unique_ptr<StoredVideoProxySnapshot>> videoProxies; qint64 proxyBytes = 0;
+    if (limits.useVideoProxies) {
+        const auto root = projectVideoProxyRoot(project.path); notify("proxies");
+        for (const auto& source : decoded.sources) if (source.probe.mediaType == "video") {
+            if (remaining() <= 0 || cancelled.load()) return fail(QStringLiteral("代理预览准备已取消或超时。"));
+            const auto budget = std::min(2LL * 1024 * 1024 * 1024, limits.maximumTemporaryBytes - sourceBytes - audioBytes - proxyBytes);
+            auto proxy = std::make_unique<StoredVideoProxySnapshot>();
+            if (!proxy->prepare(root, source.assetId, source.probe, workerPath, cancelled, error, budget)) return false;
+            proxyBytes += proxy->record().proxy.fileSize; videoProxies.push_back(std::move(proxy));
+        }
+    }
     notify("verifying");
     if (!originals->verifyOriginals(cancelled, error)) return false;
     if (cancelled.load()) return fail(QStringLiteral("序列媒体准备已取消。"));
     if (remaining() <= 0) return fail(QStringLiteral("序列媒体准备超时。"));
     m_originals = std::move(originals); m_decoded = std::move(decoded); m_audio = std::move(audio); m_audioBytes = audioBytes;
+    m_videoProxies = std::move(videoProxies); m_videoProxyBytes = proxyBytes;
     return true;
 }
 } // 命名空间 sceneforge::media

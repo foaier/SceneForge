@@ -1,5 +1,6 @@
 #include "sequencepicture.h"
 #include "sequencerenderrequest.h"
+#include "sequencemulticamview.h"
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <algorithm>
@@ -22,13 +23,28 @@ bool sha(const QString& value)
 }
 QSize sequencePictureSize(const SequencePictureRequest& r)
 { return r.displaySize == QSize{} ? QSize(r.snapshot.sequence.width, r.snapshot.sequence.height) : r.displaySize; }
+QSize scaledSequenceDisplaySize(QSize original, int maximumDimension)
+{
+    if (original.width() < 16 || original.height() < 16 || original.width() > 8192 || original.height() > 8192
+        || maximumDimension < 1 || maximumDimension > 8192) return {};
+    const int originalLong = std::max(original.width(), original.height());
+    const int targetLong = std::min(originalLong, maximumDimension);
+    const auto scale = [&](int size) { return int(std::max<qint64>(1, (qint64(size) * targetLong + originalLong / 2) / originalLong)); };
+    return {scale(original.width()), scale(original.height())};
+}
 bool validSequencePictureRange(const SequencePictureRequest& r)
 {
     const auto& s = r.snapshot.sequence;
     const auto size = sequencePictureSize(r); const qint64 pixels = qint64(size.width()) * size.height();
-    return size.width() >= 16 && size.height() >= 16 && size.width() <= s.width && size.height() <= s.height
+    if (!r.multicamGroupId.isEmpty()) {
+        SequenceMulticamView view;
+        if (!resolveSequenceMulticamView(s, r.multicamGroupId, &view, nullptr)
+            || r.firstFrame < view.firstFrame || r.endFrame > view.endFrame
+            || !validSequenceMulticamDisplay(s, view, size)) return false;
+    }
+    return size.width() >= 1 && size.height() >= 1 && size.width() <= s.width && size.height() <= s.height
         && size.width() <= 8192 && size.height() <= 8192 && pixels <= 16LL * 1024 * 1024
-        && qint64(size.width()) * s.height == qint64(size.height()) * s.width
+        && size == scaledSequenceDisplaySize({s.width, s.height}, std::max(size.width(), size.height()))
         && r.firstFrame >= 0 && r.endFrame > r.firstFrame && r.endFrame <= 86400LL * 240
         && r.endFrame - r.firstFrame <= maximumSequencePictureFrames && r.maximumBytes > 0
         && r.maximumBytes <= maximumSequencePictureBytes && r.endFrame - r.firstFrame <= r.maximumBytes / (pixels * 8);
@@ -40,9 +56,11 @@ bool encodeSequencePictureRequest(const SequencePictureRequest& request, QByteAr
     QByteArray snapshot;
     if (!encodeSequenceRenderSnapshot(request.snapshot, &snapshot, error)) return false;
     const auto size = sequencePictureSize(request);
-    const auto bytes = QJsonDocument(QJsonObject{{"formatVersion", 2}, {"snapshot", QJsonDocument::fromJson(snapshot).object()},
+    QJsonObject object{{"formatVersion", request.multicamGroupId.isEmpty() ? 2 : 3}, {"snapshot", QJsonDocument::fromJson(snapshot).object()},
         {"firstFrame", request.firstFrame}, {"endFrame", request.endFrame}, {"maximumBytes", request.maximumBytes},
-        {"displayWidth", size.width()}, {"displayHeight", size.height()}}).toJson(QJsonDocument::Compact);
+        {"displayWidth", size.width()}, {"displayHeight", size.height()}};
+    if (!request.multicamGroupId.isEmpty()) object.insert("multicamGroupId", request.multicamGroupId);
+    const auto bytes = QJsonDocument(object).toJson(QJsonDocument::Compact);
     if (bytes.size() > maximumSequenceRequestBytes) return fail(error);
     *output = bytes; return true;
 }
@@ -53,11 +71,14 @@ bool decodeSequencePictureRequest(const QByteArray& bytes, SequencePictureReques
     QJsonParseError parse; const auto document = QJsonDocument::fromJson(bytes, &parse);
     if (parse.error != QJsonParseError::NoError || !document.isObject()) return fail(error);
     const auto object = document.object();
-    if (object.size() != 7 || object["formatVersion"] != QJsonValue(2) || !object["snapshot"].isObject()
-        || !integer(object["displayWidth"], 16, 8192) || !integer(object["displayHeight"], 16, 8192)
+    const bool multicam = object["formatVersion"] == QJsonValue(3);
+    if ((multicam && (object.size() != 8 || !object["multicamGroupId"].isString() || object["multicamGroupId"].toString().isEmpty()))
+        || (!multicam && (object.size() != 7 || object["formatVersion"] != QJsonValue(2))) || !object["snapshot"].isObject()
+        || !integer(object["displayWidth"], 1, 8192) || !integer(object["displayHeight"], 1, 8192)
         || !integer(object["firstFrame"], 0, 86400LL * 240) || !integer(object["endFrame"], 1, 86400LL * 240)
         || !integer(object["maximumBytes"], 1, maximumSequencePictureBytes)) return fail(error);
     SequencePictureRequest result;
+    if (multicam) result.multicamGroupId = object["multicamGroupId"].toString();
     result.firstFrame = object["firstFrame"].toInteger(); result.endFrame = object["endFrame"].toInteger();
     result.maximumBytes = object["maximumBytes"].toInteger();
     result.displaySize = {object["displayWidth"].toInt(), object["displayHeight"].toInt()};

@@ -1,5 +1,5 @@
 #pragma once
-#include "sequencerendersnapshot.h"
+#include "decodedmediaprobe.h"
 #include "sequencedisplaytransform.h"
 
 namespace sceneforge::media {

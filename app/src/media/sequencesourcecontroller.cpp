@@ -1,7 +1,7 @@
 #include "sequencesourcecontroller.h"
 #include "decodedmediaprobeclient.h"
 #include "verifiedmediasnapshot.h"
-#include "sequencevideocolor.h"
+#include "mediacompatibility.h"
 #include "../project/projectcontroller.h"
 #include <QCoreApplication>
 #include <QDir>
@@ -37,12 +37,28 @@ QVariantList SequenceSourceController::choices(const QVariantMap& baseline, cons
     const auto* sequence = find(draft, baseline); if (!sequence) return {};
     QVariantList result;
     for (const auto& choice : project::sequenceSourceChoices(draft, *sequence, type))
-        result.append(QVariantMap{{"key", choice.key}, {"label", choice.label}, {"rightsStatus", choice.asset.rightsStatus}});
+        result.append(QVariantMap{{"key", choice.key}, {"assetId", choice.asset.id}, {"label", choice.label}, {"rightsStatus", choice.asset.rightsStatus}});
     return result;
 }
 bool SequenceSourceController::add(const QVariantMap& baseline, const QString& trackId, const QString& choiceKey, int streamIndex, double start)
+{ return startAdd(baseline, trackId, choiceKey, streamIndex, start, {}); }
+bool SequenceSourceController::confirmLimited(const QString& token, bool accepted)
+{
+    if (busy() || m_status != "confirmation_required" || token.isEmpty() || token != m_reviewToken || !accepted) return false;
+    const auto baseline = m_baseline; const auto choiceKey = m_choice.key, trackId = m_trackId;
+    const auto revision = m_result->probe.revisionId; const auto streamIndex = m_streamIndex; const auto start = m_start;
+    return startAdd(baseline, trackId, choiceKey, streamIndex, double(start), revision);
+}
+void SequenceSourceController::clearReview()
+{
+    m_supportReport.clear(); m_reviewToken.clear();
+    if (busy()) cancel();
+    else { m_baseline.clear(); m_status = "idle"; m_message.clear(); emit changed(); }
+}
+bool SequenceSourceController::startAdd(const QVariantMap& baseline, const QString& trackId, const QString& choiceKey, int streamIndex, double start, const QString& acceptedRevision)
 {
     if (busy()) return false;
+    m_supportReport.clear(); m_reviewToken.clear(); m_baseline.clear();
     const auto fail = [&](const QString& message) { m_status = "failed"; m_message = message; emit changed(); return false; };
     if (!std::isfinite(start) || start < 0 || start > 86400LL * 48000 || std::floor(start) != start || streamIndex < 0 || streamIndex > 255)
         return fail(QStringLiteral("片段位置须为非负整数，媒体流序号须为 0–255。"));
@@ -57,8 +73,10 @@ bool SequenceSourceController::add(const QVariantMap& baseline, const QString& t
     if (type.isEmpty() || selected == available.cend()) return fail(QStringLiteral("轨道或所选素材已不存在，请重新选择。"));
     if (!m_projects->beginAudioIo()) return fail(m_projects->errorMessage());
     m_baseline = baseline; m_choice = *selected; m_trackId = trackId; m_start = qint64(start); m_invalidated = false;
+    m_streamIndex = streamIndex; m_acceptedRevision = acceptedRevision;
+    const project::SequenceFormat target{sequence->width, sequence->height, sequence->channels, sequence->frameRate};
     m_cancelled = std::make_shared<std::atomic_bool>(false); m_result = std::make_shared<Result>();
-    m_thread = QThread::create([root = info.path, choice = m_choice, type, rate = sequence->frameRate, streamIndex,
+    m_thread = QThread::create([root = info.path, choice = m_choice, type, streamIndex, target,
         worker = m_worker, cancelled = m_cancelled, result = m_result] {
         try {
             VerifiedMediaSnapshot source;
@@ -66,26 +84,27 @@ bool SequenceSourceController::add(const QVariantMap& baseline, const QString& t
             if (!probeMediaInWorker(worker, {source.path(), choice.asset.sha256, choice.asset.fileSize, streamIndex}, *cancelled, &result->probe, &result->error)) return;
             const auto& probe = result->probe;
             if (probe.mediaType != type) { result->error = QStringLiteral("所选媒体流不是目标轨道的类型，请检查画面/声音流序号。"); return; }
-            if (type == "video") {
-                SequenceDisplayInput display;
-                if (!sequenceVideoDisplayInput(probe, &display, &result->error)) return;
-                if (probe.frameRate != rate) { result->error = QStringLiteral("实际视频帧率与剪辑不一致，请使用相同帧率的来源或另建剪辑。不会自动改速。"); return; }
-            } else if (!probe.continuous || !probe.timestampsKnown || !probe.endKnown || probe.sampleRate > 96000 || probe.channels > 2) {
-                result->error = QStringLiteral("当前声音剪辑需要连续时间、8–96 kHz 单/双声道来源。"); return;
+            result->report = describeMediaCompatibility(probe, target);
+            if (!result->report.value("canProcess").toBool()) {
+                result->error = result->report.value("description").toString(); return;
             }
             if (choice.sourceOut > probe.sampleCount && type == "audio") { result->error = QStringLiteral("候选范围超出实际解码采样数，请先复核录音。"); return; }
             result->success = source.verifyOriginal(*cancelled, &result->error) && !cancelled->load();
         } catch (...) { result->error = QStringLiteral("实际素材探测异常，未向剪辑添加片段。"); }
     });
     connect(m_thread, &QThread::finished, this, &SequenceSourceController::finish);
-    m_status = "preparing"; m_message = QStringLiteral("正在核验原件和实际媒体范围，可取消；完成后添加到所选轨道。");
+    m_status = "preparing"; m_message = QStringLiteral("正在核验原件和实际媒体范围；有限支持会先显示限制并等待确认，可随时取消。");
     m_thread->start(); emit changed(); return true;
 }
 void SequenceSourceController::invalidate()
 {
-    if (!busy() || m_invalidated) return;
+    if ((!busy() && m_status != "confirmation_required") || m_invalidated) return;
     project::ProjectInfo info; project::ProjectDraft draft;
-    if (!m_projects->captureEditSequence(m_baseline, &info, &draft, nullptr)) { m_invalidated = true; cancel(); }
+    if (!m_projects->captureEditSequence(m_baseline, &info, &draft, nullptr)) {
+        m_invalidated = true; m_reviewToken.clear(); m_supportReport.clear();
+        if (busy()) cancel();
+        else { m_status = "stale"; m_message = QStringLiteral("作品或剪辑已变化，旧限制确认已失效，请重新核验。"); emit changed(); }
+    }
 }
 void SequenceSourceController::cancel()
 {
@@ -97,8 +116,19 @@ void SequenceSourceController::finish()
     invalidate(); m_thread->deleteLater(); m_thread = nullptr; m_projects->endAudioIo();
     if (m_invalidated) { m_status = "stale"; m_message = QStringLiteral("作品或剪辑已变化，旧素材探测结果未写入。请重新选择。" ); }
     else if (m_cancelled->load()) { m_status = "cancelled"; m_message = QStringLiteral("已取消添加，原素材与剪辑保持不变。" ); }
-    else if (!m_result->success) { m_status = "failed"; m_message = m_result->error; }
+    else if (!m_result->success) { m_status = "failed"; m_message = m_result->error; m_supportReport = m_result->report; }
+    else if (!m_acceptedRevision.isEmpty() && m_result->probe.revisionId != m_acceptedRevision) {
+        m_status = "stale"; m_message = QStringLiteral("确认后的实际素材属性发生变化，未添加片段，请重新核验。");
+    }
+    else if (m_result->report.value("requiresConfirmation").toBool() && m_acceptedRevision.isEmpty()) {
+        m_status = "confirmation_required"; m_supportReport = m_result->report;
+        m_supportReport.insert("sourceName", m_choice.asset.sourceName);
+        m_reviewToken = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        m_message = QStringLiteral("此素材属于有限支持。请查看具体限制，确认后重新核验原件并添加。当前剪辑尚未修改。");
+        emit changed(); return;
+    }
     else {
+        m_status = "saving"; m_supportReport = m_result->report;
         const auto& probe = m_result->probe; bool saved = false;
         const project::SequenceSource source{m_choice.asset.id, probe.sha256, probe.revisionId, probe.streamIndex};
         const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);

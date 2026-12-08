@@ -41,14 +41,23 @@ QByteArray sequenceRendererDigest(const QString& worker, const std::atomic_bool&
 }
 QByteArray sequencePictureCacheKey(const SequencePictureRequest& request, const QByteArray& rendererDigest)
 {
-    if (rendererDigest.size() != 32) return {};
+    // 尚未封存系统字体文件身份，含标题时每次重绘，避免字体变更后复用旧字形。
+    if (rendererDigest.size() != 32 || !request.snapshot.subtitles.isEmpty() || project::sequenceGraphicsUseFonts(request.snapshot.sequence.graphicTracks)) return {};
     QByteArray encoded; if (!encodeSequencePictureRequest(request, &encoded, nullptr)) return {};
     auto value = QJsonDocument::fromJson(encoded).object(); auto snapshot = value["snapshot"].toObject();
     QJsonArray sources;
     for (const auto& item : snapshot["sources"].toArray()) {
-        auto source = item.toObject(); source.remove("originalPath"); source.remove("audioPath"); sources.append(source);
+        auto source = item.toObject(); source.remove("originalPath"); source.remove("audioPath");
+        if (source.contains("proxy")) { auto proxy = source["proxy"].toObject(); proxy.remove("path"); source["proxy"] = proxy; }
+        sources.append(source);
     }
-    snapshot["sources"] = sources; value["snapshot"] = snapshot;
+    snapshot["sources"] = sources;
+    if (snapshot.contains("images")) {
+        QJsonArray images;
+        for (const auto& item : snapshot["images"].toArray()) { auto source = item.toObject(); source.remove("path"); images.append(source); }
+        snapshot["images"] = images;
+    }
+    value["snapshot"] = snapshot;
     value["renderer"] = QString::fromLatin1(rendererDigest.toHex());
     value["cachePolicy"] = "sequence-picture-cache-v1";
     // 任务临时路径不可作为跨次身份；完整剪辑、来源探测、内容摘要、显示范围和引擎摘要必须保留。

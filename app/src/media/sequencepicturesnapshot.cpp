@@ -71,7 +71,7 @@ bool SequencePictureSnapshot::readFrame(qint64 position, const std::atomic_bool&
 }
 bool SequencePictureSnapshot::prepare(const QString& workerPath, std::shared_ptr<const SequenceMediaSession> session,
     qint64 firstFrame, qint64 endFrame, const std::atomic_bool& cancelled, QString* error, int timeoutMilliseconds, qint64 maximumBytes, QSize displaySize,
-    const SequencePictureCacheOptions& cache)
+    const SequencePictureCacheOptions& cache, const QString& multicamGroupId)
 {
     if (error) error->clear();
     const auto fail = [&](const QString& message) { if (error) *error = message; return false; };
@@ -81,6 +81,7 @@ bool SequencePictureSnapshot::prepare(const QString& workerPath, std::shared_ptr
     try {
         if (!session->verifySources(cancelled, error)) return false;
         SequencePictureRequest request; request.firstFrame = firstFrame; request.endFrame = endFrame; request.maximumBytes = maximumBytes;
+        request.multicamGroupId = multicamGroupId;
         request.displaySize = displaySize;
         if (!makeSequenceRenderSnapshot(*session, &request.snapshot, error)) return false;
         QByteArray bytes;
@@ -96,7 +97,7 @@ bool SequencePictureSnapshot::prepare(const QString& workerPath, std::shared_ptr
         const auto key = cache.root.isEmpty() ? QByteArray{} : sequencePictureCacheKey(request, cache.rendererDigest);
         const bool cacheReady = !key.isEmpty() && sequenceRendererDigest(workerPath, cancelled) == cache.rendererDigest;
         auto cacheRead = SequenceCacheRead::Unavailable;
-        QString cacheState = cache.root.isEmpty() ? "disabled" : "unavailable";
+        QString cacheState = cache.root.isEmpty() || !request.snapshot.subtitles.isEmpty() || project::sequenceGraphicsUseFonts(request.snapshot.sequence.graphicTracks) ? "disabled" : "unavailable";
         if (cacheReady) cacheRead = restoreSequencePictures(cache, key, request, directory->filePath("frames.rgba64"), cancelled, &receipt);
         if (cacheRead == SequenceCacheRead::Hit) cacheState = "hit";
         else {

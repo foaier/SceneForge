@@ -1,8 +1,10 @@
 #include "sequencemltvideosource.h"
 #include "sequencevideocolor.h"
+#include "frameratemapping.h"
 #include <QFileInfo>
 #include <QtEndian>
 #include <cstdlib>
+#include <algorithm>
 #include <cstring>
 #include <stdexcept>
 
@@ -15,20 +17,23 @@ struct NativeSource {
     Mlt::Profile profile;
     std::unique_ptr<Mlt::Producer> producer;
     std::unique_ptr<SequenceDisplayTransform> transform;
-    NativeSource(const SequenceRenderSource& item, int width, int height) : source(item) {
-        QString error; require(sequenceVideoDisplayInput(item.probe, &input, &error), error);
+    NativeSource(const SequenceRenderSource& item, int width, int height, QSize canvasSize) : source(item) {
+        const auto& decoded = item.proxy ? item.proxy->record.proxy : item.probe;
+        const auto path = item.proxy ? item.proxy->path : item.originalPath;
+        QString error; require(sequenceVideoDisplayInput(decoded, &input, &error), error);
         profile.set_width(input.width); profile.set_height(input.height);
         profile.set_frame_rate(item.probe.frameRate.numerator, item.probe.frameRate.denominator);
         profile.set_sample_aspect(input.aspectNumerator, input.aspectDenominator);
         profile.set_progressive(1); profile.set_colorspace(input.matrix == 9 ? 2020 : 709); profile.set_explicit(1);
-        producer = std::make_unique<Mlt::Producer>(profile, "avformat", item.originalPath.toUtf8().constData());
+        producer = std::make_unique<Mlt::Producer>(profile, "avformat", path.toUtf8().constData());
         require(producer->is_valid(), QStringLiteral("无法打开实际视频解码来源。"));
-        producer->set("audio_index", -1); producer->set("video_index", item.probe.streamIndex); producer->set("threads", 2);
+        producer->set("audio_index", -1); producer->set("video_index", decoded.streamIndex); producer->set("threads", 2);
         producer->set("length", int(item.probe.frameCount)); producer->set_in_and_out(0, int(item.probe.frameCount - 1));
-        transform = std::make_unique<SequenceDisplayTransform>(input, width, height);
+        transform = std::make_unique<SequenceDisplayTransform>(input, width, height, canvasSize);
     }
     QByteArray frame(qint64 position) {
-        require(position >= 0 && position < source.probe.frameCount && QFileInfo::exists(source.originalPath), QStringLiteral("视频源帧越界或来源已丢失。"));
+        const auto path = source.proxy ? source.proxy->path : source.originalPath;
+        require(position >= 0 && position < source.probe.frameCount && QFileInfo::exists(path), QStringLiteral("视频源帧越界或来源已丢失。"));
         require(producer->seek(int(position)) == 0, QStringLiteral("实际视频源帧定位失败。"));
         std::unique_ptr<Mlt::Frame> decoded(producer->get_frame());
         require(decoded && decoded->is_valid(), QStringLiteral("无法取得实际视频帧。"));
@@ -46,13 +51,19 @@ struct SourceBinding {
     const SequenceRenderSource* source;
     std::shared_ptr<SequenceVideoSourcePool> pool;
     int width, height;
+    FrameRate timelineRate;
+    std::optional<project::SequenceVideoClip> clip;
 };
 int getImage(mlt_frame frame, uint8_t** image, mlt_image_format* format, int* width, int* height, int) noexcept
 {
     auto* binding = static_cast<SourceBinding*>(mlt_frame_pop_service(frame));
     if (!binding || !binding->pool->error.isEmpty()) return 1;
     try {
-        const auto pixels = binding->pool->render(binding->source, mlt_properties_get_int64(MLT_FRAME_PROPERTIES(frame), "sceneforge_source_frame"));
+        auto position = mlt_properties_get_int64(MLT_FRAME_PROPERTIES(frame), "sceneforge_source_frame");
+        if (binding->source) {
+            position = project::sequenceVideoSourcePosition(*binding->clip, binding->timelineRate, position);
+        }
+        const auto pixels = binding->pool->render(binding->source, position);
         std::unique_ptr<void, decltype(&std::free)> memory(std::malloc(size_t(pixels.size())), &std::free);
         if (!memory) throw std::bad_alloc();
         std::memcpy(memory.get(), pixels.constData(), size_t(pixels.size()));
@@ -82,11 +93,12 @@ int getFrame(mlt_producer producer, mlt_frame_ptr result, int) noexcept
 }
 struct SequenceVideoSourcePool::State {
     int width, height;
+    QSize canvasSize;
     std::shared_ptr<std::atomic_bool> cancelled;
     std::unique_ptr<NativeSource> native;
 };
-SequenceVideoSourcePool::SequenceVideoSourcePool(int width, int height, std::shared_ptr<std::atomic_bool> cancelled)
-    : m_state(std::make_unique<State>(State{width, height, std::move(cancelled), {}})) {}
+SequenceVideoSourcePool::SequenceVideoSourcePool(int width, int height, std::shared_ptr<std::atomic_bool> cancelled, QSize canvasSize)
+    : m_state(std::make_unique<State>(State{width, height, canvasSize, std::move(cancelled), {}})) {}
 SequenceVideoSourcePool::~SequenceVideoSourcePool() = default;
 QByteArray SequenceVideoSourcePool::render(const SequenceRenderSource* source, qint64 position)
 {
@@ -98,17 +110,29 @@ QByteArray SequenceVideoSourcePool::render(const SequenceRenderSource* source, q
         return pixels;
     }
     if (!state.native || state.native->source.assetId != source->assetId || state.native->source.probe.streamIndex != source->probe.streamIndex) {
-        state.native.reset(); state.native = std::make_unique<NativeSource>(*source, state.width, state.height);
+        state.native.reset(); state.native = std::make_unique<NativeSource>(*source, state.width, state.height, state.canvasSize);
     }
     auto pixels = state.native->frame(position);
     require(!state.cancelled->load(), QStringLiteral("序列画面渲染已取消。")); return pixels;
 }
-std::unique_ptr<Mlt::Producer> sequenceVideoSource(Mlt::Profile& profile, const SequenceRenderSource* source,
-    qint64 length, const std::shared_ptr<SequenceVideoSourcePool>& pool)
+SequenceEffectLayer SequenceVideoSourcePool::renderLayer(const SequenceRenderSource& source, qint64 position,
+    const QList<project::SequenceVideoEffect>& effects)
 {
+    const auto pixels = render(&source, position); auto& state = *m_state;
+    const QImage borrowed(reinterpret_cast<const uchar*>(pixels.constData()), state.width, state.height, state.width * 8, QImage::Format_RGBA64);
+    SequenceEffectLayer layer; QString failure;
+    require(renderSequenceVideoEffects(borrowed.copy(), state.canvasSize.isEmpty() ? QSize(state.width, state.height) : state.canvasSize,
+        state.native->transform->contentArea(), position, effects, &layer, &failure), failure);
+    require(!state.cancelled->load(), QStringLiteral("画面效果处理已取消。")); return layer;
+}
+std::unique_ptr<Mlt::Producer> sequenceVideoSource(Mlt::Profile& profile, const SequenceRenderSource* source,
+    qint64 length, const std::shared_ptr<SequenceVideoSourcePool>& pool, const project::SequenceVideoClip* clip)
+{
+    require((source != nullptr) == (clip != nullptr), QStringLiteral("视频来源与片段映射不一致。"));
     const auto raw = mlt_producer_new(profile.get_profile()); require(raw != nullptr, QStringLiteral("无法建立序列视频源。"));
     auto producer = std::make_unique<Mlt::Producer>(raw); mlt_producer_close(raw);
-    auto binding = std::make_unique<SourceBinding>(SourceBinding{source, pool, profile.width(), profile.height()});
+    auto binding = std::make_unique<SourceBinding>(SourceBinding{source, pool, profile.width(), profile.height(),
+        {profile.frame_rate_num(), profile.frame_rate_den()}, clip ? std::optional(*clip) : std::nullopt});
     require(producer->set("sceneforge_video_source", binding.get(), 0, [](void* value) { delete static_cast<SourceBinding*>(value); }) == 0,
         QStringLiteral("无法登记序列画面来源。"));
     binding.release(); raw->get_frame = getFrame;

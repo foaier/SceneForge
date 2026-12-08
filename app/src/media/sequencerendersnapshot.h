@@ -1,18 +1,30 @@
 #pragma once
 #include "decodedmediaprobe.h"
+#include "videoproxyrecord.h"
 #include "waveaudio.h"
+#include "sequencesubtitleoverlay.h"
 #include "../project/editsequence.h"
 #include <QList>
 #include <QSet>
 #include <memory>
+#include <optional>
 
 namespace sceneforge::media {
 class SequenceMediaSession;
+struct SequenceRenderProxy {
+    QString path;
+    VideoProxyRecord record;
+};
 struct SequenceRenderSource {
     QString assetId, originalPath;
     DecodedStreamProbe probe;
     QString audioPath, audioSha256;
     WaveAudioInfo audioFormat;
+    std::optional<SequenceRenderProxy> proxy{};
+};
+struct SequenceRenderImage {
+    QString assetId, path, sha256;
+    qint64 fileSize = 0;
 };
 // 仅为独立引擎传递剪辑和任务副本；不携带剧本、授权正文或作品数据库路径。
 struct SequenceRenderSnapshot {
@@ -20,6 +32,8 @@ struct SequenceRenderSnapshot {
     QByteArray contextDigest;
     QList<SequenceRenderSource> sources;
     QSet<QString> duckedClipIds;
+    QList<SequenceRenderImage> images{};
+    QList<SequenceSubtitleOverlay> subtitles{};
 };
 bool makeSequenceRenderSnapshot(const SequenceMediaSession& session, SequenceRenderSnapshot* output, QString* error);
 bool validateSequenceRenderSnapshot(const SequenceRenderSnapshot& snapshot, QString* error);

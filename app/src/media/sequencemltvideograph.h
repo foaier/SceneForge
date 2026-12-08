@@ -10,7 +10,8 @@ class SequenceMltVideoGraph final {
 public:
     SequenceMltVideoGraph();
     ~SequenceMltVideoGraph();
-    bool prepare(const SequenceRenderSnapshot& snapshot, std::shared_ptr<std::atomic_bool> cancelled, QString* error, QSize displaySize = {});
+    bool prepare(const SequenceRenderSnapshot& snapshot, std::shared_ptr<std::atomic_bool> cancelled, QString* error,
+        QSize displaySize = {}, const QString& multicamGroupId = {});
     bool prepare(std::shared_ptr<const SequenceMediaSession> session, std::shared_ptr<std::atomic_bool> cancelled, QString* error);
     bool readFrame(qint64 position, SequenceVideoFrame* output, QString* error);
     bool finish(QString* error);

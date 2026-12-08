@@ -160,7 +160,14 @@ bool SequenceMltAudioGraph::readFrame(qint64 position, SequenceAudioBlock* outpu
         checked(samples && format == mlt_audio_f32le && frequency == 48000 && channels == 2 && count == result.sampleCount,
             QStringLiteral("媒体引擎返回的实际声音格式或帧采样数不符。"));
         for (int index = 0; index < count * 2; ++index) checked(std::isfinite(samples[index]), QStringLiteral("媒体混音含非有限采样。"));
-        result.pcm = QByteArray(reinterpret_cast<const char*>(samples), count * 2 * sizeof(float));
+        if (state.snapshot->sequence.channels == 1) {
+            result.pcm.resize(count * sizeof(float));
+            for (int index = 0; index < count; ++index) {
+                // 混音完成后降为单声道。先升为 double 相加，避免有限 float 的中间加法溢出。
+                const float mono = static_cast<float>((double(samples[index * 2]) + double(samples[index * 2 + 1])) * 0.5);
+                qToLittleEndian<quint32>(std::bit_cast<quint32>(mono), result.pcm.data() + index * sizeof(float));
+            }
+        } else result.pcm = QByteArray(reinterpret_cast<const char*>(samples), count * 2 * sizeof(float));
         checked(!state.cancelled->load(), QStringLiteral("序列声音渲染已取消。"));
         *output = std::move(result); return true;
     } catch (const std::exception& exception) { state.error = QString::fromUtf8(exception.what()); return fail(state.error); }

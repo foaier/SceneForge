@@ -1,5 +1,7 @@
 #include "../media/decodedmediaprobe.h"
 #include "../media/decodedwavecache.h"
+#include "../media/mediastreaminventory.h"
+#include "../media/videoproxygenerator.h"
 #include "mediaprobebudget.h"
 #include <QCoreApplication>
 #include <QFile>
@@ -37,7 +39,9 @@ int main(int argc, char** argv)
     QString budgetError;
     if (!applyMediaProbeBudget(&budgetError)) return fail(budgetError);
     const bool normalize = arguments.size() == 3 && arguments[1] == "--normalize-audio";
-    if (arguments.size() != 2 && !normalize) return fail(QStringLiteral("需要一份本机媒体任务请求。"));
+    const bool inventory = arguments.size() == 3 && arguments[1] == "--inspect-streams";
+    const bool proxy = arguments.size() == 3 && arguments[1] == "--make-video-proxy";
+    if (arguments.size() != 2 && !normalize && !inventory && !proxy) return fail(QStringLiteral("需要一份本机媒体任务请求。"));
     QFile file(arguments.last()); const QFileInfo info(file);
     if (!info.isAbsolute() || !info.isFile() || info.isSymLink() || !file.open(QIODevice::ReadOnly)
         || file.size() <= 0 || file.size() > 16384) return fail(QStringLiteral("媒体探测请求文件无效。"));
@@ -46,6 +50,7 @@ int main(int argc, char** argv)
     const auto object = document.object(); const auto keys = object.keys();
     QSet<QString> expectedKeys{"formatVersion", "path", "sha256", "fileSize", "streamIndex", "timeoutMilliseconds"};
     if (normalize) { expectedKeys.insert("expectedProbe"); expectedKeys.insert("maximumBytes"); }
+    if (proxy) { expectedKeys.insert("expectedProbe"); expectedKeys.insert("maximumBytes"); expectedKeys.insert("maximumDimension"); }
     if (QSet<QString>(keys.begin(), keys.end()) != expectedKeys
         || object["formatVersion"] != QJsonValue(1) || !object["path"].isString() || !object["sha256"].isString()
         || !integer(object["fileSize"], 1, 2LL * 1024 * 1024 * 1024) || !integer(object["streamIndex"], 0, 255)
@@ -53,6 +58,23 @@ int main(int argc, char** argv)
     sceneforge::media::DecodedProbeRequest request{object["path"].toString(), object["sha256"].toString(),
         object["fileSize"].toInteger(), object["streamIndex"].toInt(), object["timeoutMilliseconds"].toInt()};
     sceneforge::media::DecodedStreamProbe probe; QString error; const std::atomic_bool cancelled{false};
+    if (proxy) {
+        if (!integer(object["maximumBytes"], 4096, 2LL * 1024 * 1024 * 1024)
+            || !integer(object["maximumDimension"], 320, 1920)
+            || !sceneforge::media::readDecodedProbe(object["expectedProbe"].toObject(), &probe, &error))
+            return fail(QStringLiteral("视频代理请求缺少有效的来源基线、尺寸或空间限额。"));
+        sceneforge::media::VideoProxyResult result;
+        if (!sceneforge::media::writeVideoProxy(request, probe, object["maximumDimension"].toInt(), info.dir().filePath("proxy.mkv"),
+            object["maximumBytes"].toInteger(), cancelled, &result, &error)) return fail(error);
+        return respond({{"formatVersion", 1}, {"ok", true}, {"proxy", QJsonObject{
+            {"source", sceneforge::media::decodedProbeJson(result.source)}, {"decoded", sceneforge::media::decodedProbeJson(result.proxy)},
+            {"maximumDimension", result.plan.maximumDimension}}}}, 0);
+    }
+    if (inventory) {
+        sceneforge::media::MediaStreamInventory streams;
+        if (!sceneforge::media::inspectMediaStreams(request, cancelled, &streams, &error)) return fail(error);
+        return respond({{"formatVersion", 1}, {"ok", true}, {"inventory", sceneforge::media::mediaStreamInventoryJson(streams)}}, 0);
+    }
     if (normalize) {
         if (!integer(object["maximumBytes"], 45, 1024LL * 1024 * 1024)
             || !sceneforge::media::readDecodedProbe(object["expectedProbe"].toObject(), &probe, &error))

@@ -19,9 +19,11 @@ bool writeSequenceMixPreview(const SequenceRenderSnapshot& snapshot, qint64 firs
 {
     if (error) error->clear();
     const auto fail = [&](const QString& message) { if (error) *error = message; return false; };
+    const auto channels = snapshot.sequence.channels;
     if (!output || !cancelled || firstSample < 0 || endSample <= firstSample
+        || (channels != 1 && channels != 2)
         || maximumBytes <= 0 || maximumBytes > 2LL * 1024 * 1024 * 1024
-        || endSample - firstSample > maximumBytes / 4)
+        || endSample - firstSample > maximumBytes / (channels * 2))
         return fail(QStringLiteral("序列试听范围或输出空间限额无效。"));
     if (QFileInfo(destination).fileName() != "preview.pcm"
         || (!platform::isMediaTemporaryFile(destination, "sound-mix", false)
@@ -51,8 +53,8 @@ bool writeSequenceMixPreview(const SequenceRenderSnapshot& snapshot, qint64 firs
             const auto begin = std::max(firstSample, block.firstSample);
             const auto end = std::min(endSample, block.firstSample + block.sampleCount);
             // 视频帧之外的采样不进入选区文件、峰值或限幅计数。
-            const auto selected = block.pcm.mid((begin - block.firstSample) * 8, (end - begin) * 8);
-            WaveAudioInfo format{2, 48000, 32, 8, end - begin, 0, selected.size()};
+            const auto selected = block.pcm.mid((begin - block.firstSample) * channels * 4, (end - begin) * channels * 4);
+            WaveAudioInfo format{channels, 48000, 32, channels * 4, end - begin, 0, selected.size()};
             format.floatingPoint = true;
             for (qsizetype offset = 0; offset < selected.size(); offset += 4)
                 peak = std::max(peak, std::abs(double(std::bit_cast<float>(qFromLittleEndian<quint32>(selected.constData() + offset)))));
@@ -64,14 +66,14 @@ bool writeSequenceMixPreview(const SequenceRenderSnapshot& snapshot, qint64 firs
             if (progress) progress(written, total);
         }
         if (cancelled->load()) return fail(QStringLiteral("序列试听准备已取消。"));
-        if (written != total || file.size() != total * 4 || !file.flush())
+        if (written != total || file.size() != total * channels * 2 || !file.flush())
             return fail(QStringLiteral("序列试听副本没有完整保存。"));
         file.close();
         if (!graph.finish(error)) return false;
         if (cancelled->load()) return fail(QStringLiteral("序列试听准备已取消。"));
         // 静态重命名不改变清理器中的暂存路径；失败不能删除已存在的目标。
         if (!QFile::rename(staging, destination)) return fail(QStringLiteral("无法发布序列试听副本，既有目标保持不变。"));
-        *output = {firstSample, total, total * 4, conversion.clippedSamples, peak, QString::fromLatin1(hash.result().toHex())};
+        *output = {firstSample, total, total * channels * 2, conversion.clippedSamples, peak, QString::fromLatin1(hash.result().toHex())};
         return true;
     } catch (const std::exception&) { return fail(QStringLiteral("序列试听准备异常，未发布部分结果。")); }
 }

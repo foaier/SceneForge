@@ -1,6 +1,8 @@
 #include "sequencerendersnapshot.h"
 #include "sequencemediasession.h"
 #include "../platform/mediatemporarydirectory.h"
+#include "../project/visualasset.h"
+#include <QUuid>
 #include <QCryptographicHash>
 #include <QFile>
 #include <QFileInfo>
@@ -41,7 +43,8 @@ bool makeSequenceRenderSnapshot(const SequenceMediaSession& session, SequenceRen
 {
     if (error) error->clear();
     if (!output || !session.isPrepared()) return fail(error, QStringLiteral("剪辑媒体会话尚未完成。"));
-    SequenceRenderSnapshot result{session.plan()->sequence, session.plan()->contextDigest, {}, session.plan()->duckedClipIds};
+    SequenceRenderSnapshot result{session.plan()->sequence, session.plan()->contextDigest, {}, session.plan()->duckedClipIds, {}};
+    result.subtitles = session.plan()->subtitles;
     for (const auto& source : session.decoded().sources) {
         SequenceRenderSource item{source.assetId, session.originalPath(source.assetId), source.probe, {}, {}, {}};
         if (source.probe.mediaType == "audio") {
@@ -49,7 +52,13 @@ bool makeSequenceRenderSnapshot(const SequenceMediaSession& session, SequenceRen
             if (!audio) return fail(error, QStringLiteral("剪辑声音缓存未准备。"));
             item.audioPath = audio->path(); item.audioSha256 = audio->sha256(); item.audioFormat = audio->format();
         }
+        if (const auto* proxy = session.videoProxy(source.assetId, source.probe.streamIndex))
+            item.proxy = SequenceRenderProxy{proxy->path(), proxy->record()};
         result.sources.append(std::move(item));
+    }
+    for (const auto& asset : session.plan()->images) {
+        const auto path = session.imagePath(asset["id"].toString());
+        result.images.append({asset["id"].toString(), path, asset["sha256"].toString(), QFileInfo(path).size()});
     }
     if (!validateSequenceRenderSnapshot(result, error)) return false;
     *output = std::move(result); return true;
@@ -58,11 +67,28 @@ bool validateSequenceRenderSnapshot(const SequenceRenderSnapshot& snapshot, QStr
 {
     if (error) error->clear();
     if (!project::validateEditSequence(snapshot.sequence, error)) return false;
-    if (snapshot.contextDigest.size() != 32 || snapshot.sources.size() > 512)
+    if (!validateSequenceSubtitleOverlays(snapshot.subtitles,error)) return false;
+    qsizetype previousBinding = -1;
+    for (qsizetype i = 0; i < snapshot.subtitles.size(); ++i) {
+        const auto& overlay = snapshot.subtitles[i]; const auto& bindings = snapshot.sequence.subtitleBindings;
+        const auto found = std::find_if(bindings.cbegin(),bindings.cend(),[&](const auto& b) { return b.id == overlay.bindingId; });
+        const auto index = std::distance(bindings.cbegin(),found);
+        if (found == bindings.cend() || index <= previousBinding || !found->visible)
+            return fail(error,QStringLiteral("字幕合成顺序、显示状态或关联来源无效。"));
+        previousBinding = index;
+        const auto expected = found->style && found->style->enabled ? *found->style
+            : project::defaultSequenceSubtitleStyle(int(snapshot.subtitles.size()-i-1));
+        if (overlay.style != expected) return fail(error,QStringLiteral("字幕合成样式与当前剪辑不符。"));
+        const auto last = found->startSample + (found->sourceOutMilliseconds-found->sourceInMilliseconds)*48;
+        for (const auto& cue : overlay.cues)
+            if (cue.firstSample < found->startSample || cue.endSample > last)
+                return fail(error,QStringLiteral("字幕合成范围超出已确认的来源映射。"));
+    }
+    if (snapshot.contextDigest.size() != 32 || snapshot.sources.size() + snapshot.images.size() > 512)
         return fail(error, QStringLiteral("剪辑任务上下文或来源数量无效。"));
     QSet<QPair<QString, int>> used, registered; QMap<QString, QPair<QString, qint64>> originals;
     QMap<QString, QString> assetPaths;
-    QSet<QString> cachePaths; qint64 originalBytes = 0, audioBytes = 0;
+    QSet<QString> cachePaths; qint64 originalBytes = 0, audioBytes = 0, proxyBytes = 0;
     for (const auto& source : snapshot.sources) {
         DecodedStreamProbe checked;
         if (!readDecodedProbe(decodedProbeJson(source.probe), &checked, error)) return false;
@@ -78,6 +104,14 @@ bool validateSequenceRenderSnapshot(const SequenceRenderSnapshot& snapshot, QStr
             return fail(error, QStringLiteral("同一任务原件的身份不一致。"));
         if (!originals.contains(source.originalPath)) { originals.insert(source.originalPath, identity); originalBytes += source.probe.fileSize; }
         const auto& probe = source.probe;
+        if (source.proxy) {
+            const auto& proxy = *source.proxy; VideoProxyRecord checkedRecord;
+            if (probe.mediaType != "video" || !readVideoProxyRecord(videoProxyRecordJson(proxy.record), &checkedRecord, error)
+                || proxy.record.assetId != source.assetId || decodedProbeJson(proxy.record.source) != decodedProbeJson(probe)
+                || !platform::isMediaTemporaryFile(proxy.path, "video-proxy") || QFileInfo(proxy.path).fileName() != "proxy.mkv"
+                || cachePaths.contains(proxy.path)) return fail(error, QStringLiteral("代理读取副本的归属、原件或对应关系无效。"));
+            cachePaths.insert(proxy.path); proxyBytes += proxy.record.proxy.fileSize;
+        }
         if (probe.mediaType == "audio") {
             const auto& format = source.audioFormat;
             if (!probe.timestampsKnown || !probe.endKnown || !probe.continuous || probe.sampleRate < 8000 || probe.sampleRate > 96000 || probe.channels > 2
@@ -92,7 +126,7 @@ bool validateSequenceRenderSnapshot(const SequenceRenderSnapshot& snapshot, QStr
             cachePaths.insert(source.audioPath); audioBytes += format.dataBytes + 44;
         } else if (!source.audioPath.isEmpty() || !source.audioSha256.isEmpty() || source.audioFormat != WaveAudioInfo{})
             return fail(error, QStringLiteral("视频来源不应携带声音缓存。"));
-        if (originalBytes + audioBytes > 8LL * 1024 * 1024 * 1024)
+        if (originalBytes + audioBytes + proxyBytes > 8LL * 1024 * 1024 * 1024)
             return fail(error, QStringLiteral("剪辑任务副本超过累计空间限额。"));
     }
     const auto sourceFor = [&](const project::SequenceSource& requested) {
@@ -116,7 +150,24 @@ bool validateSequenceRenderSnapshot(const SequenceRenderSnapshot& snapshot, QStr
             || !source->probe.timestampsKnown || !source->probe.endKnown || source->probe.frameRate != clip.sourceRate || source->probe.frameCount != clip.sourceFrameCount)
             return fail(error, QStringLiteral("剪辑视频片段与任务来源不一致。"));
     }
-    if (used != registered) return fail(error, QStringLiteral("剪辑任务包含缺失或未使用的来源。"));
+    QMap<QString, const SequenceRenderImage*> images; QSet<QString> imagePaths, usedImages;
+    for (const auto& source : snapshot.images) {
+        const QUuid id(source.assetId);
+        if (id.isNull() || id.toString(QUuid::WithoutBraces) != source.assetId || images.contains(source.assetId)
+            || !sha(source.sha256) || source.fileSize <= 0 || source.fileSize > project::maximumVisualImageBytes
+            || !platform::isMediaTemporaryFile(source.path, "media-check")
+            || imagePaths.contains(source.path) || originals.contains(source.path))
+            return fail(error, QStringLiteral("图片任务来源的身份、路径、摘要或长度无效。"));
+        images.insert(source.assetId, &source); imagePaths.insert(source.path); originalBytes += source.fileSize;
+    }
+    if (originalBytes + audioBytes + proxyBytes > 8LL * 1024 * 1024 * 1024) return fail(error, QStringLiteral("剪辑图片及媒体副本超过累计限额。"));
+    for (const auto& track : snapshot.sequence.graphicTracks) for (const auto& clip : track.clips) if (clip.image) {
+        const auto* image = images.value(clip.image->assetId, nullptr);
+        if (!image || image->sha256 != clip.image->sha256) return fail(error, QStringLiteral("图片片段与任务原图不一致。"));
+        usedImages.insert(clip.image->assetId);
+    }
+    if (used != registered || usedImages != QSet<QString>(images.keyBegin(), images.keyEnd()))
+        return fail(error, QStringLiteral("剪辑任务包含缺失或未使用的来源。"));
     return true;
 }
 bool verifySequenceRenderSources(const SequenceRenderSnapshot& snapshot, const std::atomic_bool& cancelled, QString* error)
@@ -124,6 +175,7 @@ bool verifySequenceRenderSources(const SequenceRenderSnapshot& snapshot, const s
     if (!validateSequenceRenderSnapshot(snapshot, error)) return false;
     QSet<QString> verified;
     for (const auto& source : snapshot.sources) {
+        if (source.proxy && !verifyFile(source.proxy->path, source.proxy->record.proxy.fileSize, source.proxy->record.proxy.sha256, cancelled, error)) return false;
         if (!verified.contains(source.originalPath)) {
             if (!verifyFile(source.originalPath, source.probe.fileSize, source.probe.sha256, cancelled, error)) return false;
             verified.insert(source.originalPath);
@@ -135,6 +187,8 @@ bool verifySequenceRenderSources(const SequenceRenderSnapshot& snapshot, const s
             if (!verifyFile(source.audioPath, actual.dataBytes + 44, source.audioSha256, cancelled, error)) return false;
         }
     }
+    for (const auto& source : snapshot.images)
+        if (!verifyFile(source.path, source.fileSize, source.sha256, cancelled, error)) return false;
     return !cancelled.load() || fail(error, QStringLiteral("剪辑任务复核已取消。"));
 }
 }

@@ -3,6 +3,7 @@
 #include <QStringList>
 #include <QtEndian>
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <stdexcept>
 extern "C" {
@@ -29,7 +30,7 @@ struct SequenceDisplayTransform::State {
     qint64 submitted = 0;
     ~State() { avfilter_graph_free(&graph); }
 };
-SequenceDisplayTransform::SequenceDisplayTransform(const SequenceDisplayInput& input, int outputWidth, int outputHeight)
+SequenceDisplayTransform::SequenceDisplayTransform(const SequenceDisplayInput& input, int outputWidth, int outputHeight, QSize canvasSize)
     : m_state(std::make_unique<State>())
 {
     const bool sdr = input.matrix == 1 && input.primaries == 1 && input.transfer == 1;
@@ -37,16 +38,20 @@ SequenceDisplayTransform::SequenceDisplayTransform(const SequenceDisplayInput& i
     if ((!sdr && !hdr) || input.width < 16 || input.height < 16 || input.width > 8192 || input.height > 8192
         || input.width % 2 || input.height % 2 || (input.range != 1 && input.range != 2)
         || input.chroma < 1 || input.chroma > 6 || input.aspectNumerator < 1 || input.aspectDenominator < 1
-        || outputWidth < 16 || outputHeight < 16 || outputWidth > 8192 || outputHeight > 8192
+        || outputWidth < 1 || outputHeight < 1 || outputWidth > 8192 || outputHeight > 8192
         || qint64(outputWidth) * outputHeight > 16LL * 1024 * 1024)
         throw std::runtime_error("画面色彩、尺寸、采样位置或显示比例不受当前转换支持。");
     auto& state = *m_state; state.input = input; state.outputWidth = outputWidth; state.outputHeight = outputHeight;
-    const qint64 displayWidth = qint64(input.width) * input.aspectNumerator;
-    const qint64 displayHeight = qint64(input.height) * input.aspectDenominator;
-    if (displayWidth * outputHeight >= displayHeight * outputWidth) {
-        state.fitWidth = outputWidth; state.fitHeight = int(std::max<qint64>(1, (displayHeight * outputWidth + displayWidth / 2) / displayWidth));
+    if (canvasSize == QSize{}) canvasSize = {outputWidth, outputHeight};
+    if (canvasSize.width() < 1 || canvasSize.height() < 1 || canvasSize.width() > 8192 || canvasSize.height() > 8192)
+        throw std::runtime_error("画面显示画布范围无效。");
+    const double sourceAspect = double(input.width) * input.aspectNumerator / (double(input.height) * input.aspectDenominator);
+    const double canvasAspect = double(canvasSize.width()) / canvasSize.height();
+    // 在原版本的显示画幅内适配，再量化到预览像素；不能把取整后的栅格比例当成新画幅。
+    if (sourceAspect >= canvasAspect) {
+        state.fitWidth = outputWidth; state.fitHeight = int(std::clamp(std::lround(outputHeight * canvasAspect / sourceAspect), 1L, long(outputHeight)));
     } else {
-        state.fitHeight = outputHeight; state.fitWidth = int(std::max<qint64>(1, (displayWidth * outputHeight + displayHeight / 2) / displayHeight));
+        state.fitHeight = outputHeight; state.fitWidth = int(std::clamp(std::lround(outputWidth * sourceAspect / canvasAspect), 1L, long(outputWidth)));
     }
     state.graph = avfilter_graph_alloc(); if (!state.graph) throw std::bad_alloc();
     state.graph->nb_threads = 1;
@@ -78,6 +83,11 @@ SequenceDisplayTransform::SequenceDisplayTransform(const SequenceDisplayInput& i
 }
 SequenceDisplayTransform::~SequenceDisplayTransform() = default;
 QString SequenceDisplayTransform::description() const { return m_state->chain; }
+QRect SequenceDisplayTransform::contentArea() const
+{
+    const auto& state = *m_state;
+    return {(state.outputWidth - state.fitWidth) / 2, (state.outputHeight - state.fitHeight) / 2, state.fitWidth, state.fitHeight};
+}
 QByteArray SequenceDisplayTransform::convert(const unsigned char* pixels)
 {
     if (!pixels) throw std::runtime_error("缺少实际解码画面。");
