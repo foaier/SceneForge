@@ -15,7 +15,7 @@ namespace sceneforge::platform {
 PcmStreamResult streamPcmAudio(const media::WaveAudioInfo& format, qint64 totalFrames,
     const std::function<qint64(char*, qint64)>& reader, const std::atomic_bool& cancelled,
     const std::function<void()>& started, const std::function<bool(qint64)>& position,
-    const std::atomic_bool* paused, int positionPollMilliseconds)
+    const std::atomic_bool* paused, int positionPollMilliseconds, const std::function<bool()>& interruptRequested)
 {
     PcmStreamResult result;
     if (cancelled.load()) { result.cancelled = true; return result; }
@@ -73,6 +73,10 @@ PcmStreamResult streamPcmAudio(const media::WaveAudioInfo& format, qint64 totalF
     QElapsedTimer progress; progress.start();
     while (remaining > 0 || std::any_of(state->buffers.cbegin(), state->buffers.cend(), [](const auto& b) { return b.submitted; })) {
         if (cancelled.load()) { result.cancelled = true; cleanup(); return result; }
+        // 定位只中断本次设备播放，清空已排队的旧声音；与用户取消整个任务分别报告。
+        try {
+            if (interruptRequested && interruptRequested()) { result.interrupted = true; cleanup(); return result; }
+        } catch (...) { result.error = QStringLiteral("播放定位通知发生异常，试听已停止。"); cleanup(); return result; }
         const bool shouldPause = paused && paused->load();
         if (playing && shouldPause != devicePaused) {
             code = shouldPause ? waveOutPause(state->device) : waveOutRestart(state->device);
@@ -155,6 +159,7 @@ PcmStreamResult streamPcmAudio(const media::WaveAudioInfo& format, qint64 totalF
     Q_UNUSED(started)
     Q_UNUSED(position)
     Q_UNUSED(paused)
+    Q_UNUSED(interruptRequested)
     result.error = QStringLiteral("当前系统尚未配置流式 PCM 试听后端。");
 #endif
     return result;

@@ -39,6 +39,13 @@ bool PcmResampler::render(const WaveAudioInfo& format, qint64 sourceFrames, qint
     qint64 outputFrames, const PcmFrameReader& readFrames, const std::atomic_bool& cancelled,
     std::vector<StereoSample>* output, QString* error) const
 {
+    if (firstOutputFrame < 0) { output->clear(); *error = QStringLiteral("重采样区间超出所选源片段。"); return false; }
+    return renderFromSource(format, sourceFrames, 0, firstOutputFrame, outputFrames, readFrames, cancelled, output, error);
+}
+bool PcmResampler::renderFromSource(const WaveAudioInfo& format, qint64 sourceFrames, qint64 sourceOrigin,
+    qint64 firstOutputFrame, qint64 outputFrames, const PcmFrameReader& readFrames, const std::atomic_bool& cancelled,
+    std::vector<StereoSample>* output, QString* error) const
+{
     output->clear(); error->clear();
     const auto stop = [&] {
         if (!cancelled.load()) return false;
@@ -47,15 +54,17 @@ bool PcmResampler::render(const WaveAudioInfo& format, qint64 sourceFrames, qint
     const auto fail = [&](const QString& message) { output->clear(); *error = message; return false; };
     if (stop()) return false;
     if (format.sampleRate != m_inputRate || !supportedPcmFormat(format) || sourceFrames <= 0
-        || sourceFrames > maximumWaveFileLimit / format.frameBytes || firstOutputFrame < 0
+        || sourceFrames > maximumWaveFileLimit / format.frameBytes || sourceOrigin < 0 || sourceOrigin >= sourceFrames
+        || firstOutputFrame < -86400LL * outputRate || firstOutputFrame > 86400LL * outputRate
         || outputFrames <= 0 || outputFrames > outputRate || !readFrames)
         return fail(QStringLiteral("重采样格式或区间无效，单块最多一秒输出。"));
-    const auto totalOutputFrames = (sourceFrames * outputRate + m_inputRate - 1) / m_inputRate;
-    if (firstOutputFrame >= totalOutputFrames || outputFrames > totalOutputFrames - firstOutputFrame)
+    const auto firstNumerator = sourceOrigin * outputRate + firstOutputFrame * m_inputRate;
+    const auto lastNumerator = firstNumerator + (outputFrames - 1) * m_inputRate;
+    if (firstNumerator < 0 || lastNumerator >= sourceFrames * outputRate)
         return fail(QStringLiteral("重采样区间超出所选源片段。"));
     const int margin = m_inputRate == outputRate ? 0 : radius;
-    const auto readFirst = std::max(qint64(0), firstOutputFrame * m_inputRate / outputRate - margin);
-    const auto readEnd = std::min(sourceFrames, (firstOutputFrame + outputFrames - 1) * m_inputRate / outputRate + margin + 1);
+    const auto readFirst = std::max(qint64(0), firstNumerator / outputRate - margin);
+    const auto readEnd = std::min(sourceFrames, lastNumerator / outputRate + margin + 1);
     try {
         const auto bytes = readFrames(readFirst, readEnd, error);
         if (stop()) return false;
@@ -78,7 +87,7 @@ bool PcmResampler::render(const WaveAudioInfo& format, qint64 sourceFrames, qint
         if (silent) return !stop();
         for (qint64 frame = 0; frame < outputFrames; ++frame) {
             if ((frame & 255) == 0 && stop()) return false;
-            const auto numerator = (firstOutputFrame + frame) * m_inputRate;
+            const auto numerator = firstNumerator + frame * m_inputRate;
             const auto center = numerator / outputRate;
             if (m_inputRate == outputRate) { (*output)[size_t(frame)] = decoded[size_t(center - readFirst)]; continue; }
             const auto phasePosition = (numerator % outputRate) * m_phases;
@@ -88,7 +97,7 @@ bool PcmResampler::render(const WaveAudioInfo& format, qint64 sourceFrames, qint
             const auto* next = weights + taps;
             StereoSample value{0, 0};
             for (int tap = 0; tap < taps; ++tap) {
-                // 片段边缘以端点延拓；绝不读回用户裁掉的前后内容，也不延长片段时长。
+                // 在调用方允许的源范围边缘延拓；普通裁切只传选区，余量模式传完整原件。
                 const auto index = std::clamp(center + tap - radius, qint64(0), sourceFrames - 1) - readFirst;
                 const auto& input = decoded[size_t(index)];
                 const double weight = weights[tap] + (next[tap] - weights[tap]) * fraction;

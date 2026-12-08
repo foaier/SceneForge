@@ -7,6 +7,7 @@ namespace sceneforge::platform {
 struct PcmStreamResult {
     bool success = false;
     bool cancelled = false;
+    bool interrupted = false;
     bool cleanupFailed = false;
     QString error;
     QString warning;
@@ -21,5 +22,5 @@ PcmStreamResult streamPcmAudio(const media::WaveAudioInfo& format, qint64 totalF
     const std::function<qint64(char*, qint64)>& reader, const std::atomic_bool& cancelled,
     const std::function<void()>& started = {},
     const std::function<bool(qint64)>& position = {}, const std::atomic_bool* paused = nullptr,
-    int positionPollMilliseconds = 20);
+    int positionPollMilliseconds = 20, const std::function<bool()>& interruptRequested = {});
 }

@@ -137,6 +137,33 @@ void coordinatesAndBounds()
     const auto edge = render(single, 1); require(edge.size() == 6 && std::abs(edge.back()[0] - .25) < 1e-12, "one-sample clip changed duration or overread");
     std::cout << "PASS exact block/window equivalence, bounded halo, 20 format/DC combinations, same-rate identity, one-sample edges and compensated impulse timing\n";
 }
+void sourceHandleCoordinates()
+{
+    Signal signal(44100); signal.sine(1000, 700); PcmResampler sampler(44100);
+    std::atomic_bool cancelled{false}; QString error; std::vector<StereoSample> full, selected, block;
+    require(sampler.render(signal.format, signal.format.frameCount, 0, 9600, signal.reader(), cancelled, &full, &error), "full source reference");
+    // 147 个原生采样恰好对应 160 个输出采样，前后余量必须等于原件相同位置的实际结果。
+    require(sampler.renderFromSource(signal.format, signal.format.frameCount, 147, -100, 1000, signal.reader(), cancelled, &selected, &error)
+        && std::equal(selected.begin(), selected.end(), full.begin() + 60), "signed handle phase differs from whole source");
+    require(sampler.renderFromSource(signal.format, signal.format.frameCount, 147, 8977, 463, signal.reader(), cancelled, &selected, &error)
+        && std::equal(selected.begin(), selected.end(), full.begin() + 9137), "tail handle or original edge changed");
+    // 非整输出采样的原生锚点，依据已知双声道正弦的实际时间检查相位，不能四舍五入锚点。
+    require(sampler.renderFromSource(signal.format, signal.format.frameCount, 137, 1000, 2000, signal.reader(), cancelled, &selected, &error), "fractional source anchor");
+    double maximum = 0;
+    for (int i = 0; i < 2000; ++i) {
+        const double time = 137.0 / 44100 + (1000 + i) / 48000.0;
+        maximum = std::max(maximum, std::abs(selected[size_t(i)][0] - .25 * std::sin(2 * pi * 1000 * time)));
+        maximum = std::max(maximum, std::abs(selected[size_t(i)][1] - .125 * std::sin(2 * pi * 700 * time)));
+    }
+    require(maximum < .00006, "fractional handle phase rounded away");
+    require(sampler.renderFromSource(signal.format, signal.format.frameCount, 137, 2003, 997, signal.reader(), cancelled, &block, &error)
+        && std::equal(block.begin(), block.end(), selected.begin() + 1003), "random handle read differs");
+    require(!sampler.renderFromSource(signal.format, signal.format.frameCount, 137, -150, 100, signal.reader(), cancelled, &block, &error)
+        && block.empty(), "read before original source accepted");
+    require(!sampler.renderFromSource(signal.format, signal.format.frameCount, 147, 9440, 1, signal.reader(), cancelled, &block, &error)
+        && block.empty(), "read after original source accepted");
+    std::cout << "PASS signed source handles, full-source identity, fractional native anchor, random windows and raw source bounds; max_error=" << maximum << '\n';
+}
 void productPathAndFailures()
 {
     Signal signal(96000); signal.sine(30000); std::atomic_bool cancelled{false}; QString error;
@@ -178,7 +205,7 @@ void productPathAndFailures()
 int main(int argc, char** argv)
 {
     QCoreApplication app(argc, argv);
-    try { spectralQuality(); coordinatesAndBounds(); productPathAndFailures(); }
+    try { spectralQuality(); coordinatesAndBounds(); sourceHandleCoordinates(); productPathAndFailures(); }
     catch (const std::exception& error) { std::cerr << "FAIL " << error.what() << '\n'; return 1; }
     return 0;
 }

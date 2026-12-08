@@ -50,6 +50,14 @@ void deviceStream()
     cancelled.store(false);
     result = platform::streamPcmAudio(format, 1600, zeroes, cancelled);
     require(result.success, "device could not restart: " + result.error);
+    bool interrupt = false;
+    result = platform::streamPcmAudio(format, 16000, zeroes, cancelled, [&] { interrupt = true; }, {}, nullptr, 5, [&] { return interrupt; });
+    require(result.interrupted && !result.cancelled && !result.success && !result.cleanupFailed, "seek interruption was cancellation or leaked device");
+    result = platform::streamPcmAudio(format, 1600, zeroes, cancelled);
+    require(result.success, "device could not restart after seek interruption: " + result.error);
+    result = platform::streamPcmAudio(format, 1600, zeroes, cancelled, {}, {}, nullptr, 5,
+        []() -> bool { throw std::runtime_error("interrupt failure"); });
+    require(!result.success && !result.cleanupFailed && !result.error.isEmpty(), "throwing interruption leaked device");
     format.frameBytes = 3; require(!platform::streamPcmAudio(format, 1600, zeroes, cancelled).success, "invalid format accepted");
     std::cout << "PASS real silent device ring refill, bounded memory, short read, cancel, restart and invalid format\n";
 }
