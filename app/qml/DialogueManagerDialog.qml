@@ -8,6 +8,16 @@ Dialog {
     required property var projects
     required property var audio
     property string localError: ""
+    function showOrigin(lineId, candidateId) {
+        var snapshot = projects.dialogueAudioSnapshot(lineId)
+        if (!snapshot.line || snapshot.line.id !== lineId || candidateId && !(snapshot.candidates || []).some(function(item) { return item.id === candidateId })) return false
+        audioEditor.showLine(lineId); if (candidateId) audioEditor.reload(candidateId)
+        return true
+    }
+    function showSubtitleOrigin(trackId) {
+        if (!projects.subtitleTracks.some(function(track) { return track.id === trackId })) return false
+        subtitles.showTrack(trackId); return true
+    }
     title: qsTr("逐句对白 · ") + projects.currentEpisodeTitle
     modal: true; focus: true
     parent: Overlay.overlay
@@ -19,9 +29,9 @@ Dialog {
     palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
     background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     header: Label { text: dialog.title; color: "#ECEDEF"; padding: 12; font.pixelSize: 18; background: Rectangle { color: "#27292D" } }
-    SubtitleManagerDialog { id: subtitles; projects: dialog.projects; onInspectLine: function(lineId) { audioEditor.showLine(lineId) } }
+    SubtitleManagerDialog { id: subtitles; parent: dialog.parent; projects: dialog.projects; onInspectLine: function(lineId) { audioEditor.showLine(lineId) } }
     DialogueEditorDialog { id: editor; projects: dialog.projects }
-    DialogueAudioDialog { id: audioEditor; projects: dialog.projects; audio: dialog.audio }
+    DialogueAudioDialog { id: audioEditor; parent: dialog.parent; projects: dialog.projects; audio: dialog.audio }
     NativeSpeechBatchDialog { id: speechBatch; projects: dialog.projects; batch: speechBatchController; speech: speechGenerationController }
     DialogueAudioReviewDialog { id: audioReview; projects: dialog.projects; onInspectLine: function(lineId) { audioEditor.showLine(lineId) } }
     Dialog {

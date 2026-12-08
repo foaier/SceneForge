@@ -1,6 +1,12 @@
 #include "media/soundmixpreviewcontroller.h"
 #include "media/sequencesourcecontroller.h"
+#include "media/sequenceformatinspector.h"
+#include "media/mediacapabilitycontroller.h"
+#include "media/videoproxycontroller.h"
 #include "media/sequencepreviewcontroller.h"
+#include "media/sequenceeffectreferencecontroller.h"
+#include "media/sequencemotioncontroller.h"
+#include "media/displayscopesimageprovider.h"
 #include <QGuiApplication>
 #include <QQmlContext>
 #include <QQmlApplicationEngine>
@@ -13,6 +19,7 @@
 #include "ai/aivideogenerationcontroller.h"
 #include "platform/windowscredentialstore.h"
 #include "project/projectcontroller.h"
+#include "project/maskgeometrycontroller.h"
 #include "documents/documentimportcontroller.h"
 #include "documents/documentexportcontroller.h"
 #include "media/dialogueaudiocontroller.h"
@@ -35,6 +42,7 @@ int main(int argc, char* argv[])
     QQmlApplicationEngine engine;
     sceneforge::media::MediaTemporaryCleanupController mediaTemporaryCleanupController;
     sceneforge::project::ProjectController projectController;
+    sceneforge::project::MaskGeometryController maskGeometryController;
     sceneforge::media::DialogueAudioController dialogueAudioController(&projectController);
     sceneforge::media::AudioSignalCheckController audioSignalCheckController(&projectController);
     sceneforge::media::SpeechGenerationController speechGenerationController(&projectController);
@@ -44,7 +52,12 @@ int main(int argc, char* argv[])
     sceneforge::media::DialoguePreviewController dialoguePreviewController(&projectController);
     sceneforge::media::SoundMixPreviewController soundMixPreviewController(&projectController);
     sceneforge::media::SequenceSourceController sequenceSourceController(&projectController);
+    sceneforge::media::SequenceFormatInspector sequenceFormatInspector(&projectController);
+    sceneforge::media::MediaCapabilityController mediaCapabilityController(&projectController);
+    sceneforge::media::VideoProxyController videoProxyController(&projectController);
     sceneforge::media::SequencePreviewController sequencePreviewController(&projectController);
+    sceneforge::media::SequenceEffectReferenceController sequenceEffectReferenceController(&projectController);
+    sceneforge::media::SequenceMotionController sequenceMotionController(&projectController);
     sceneforge::media::SoundAudioController soundAudioController(&projectController);
     sceneforge::documents::DocumentImportController documentImportController(&projectController);
     sceneforge::documents::DocumentExportController documentExportController(&projectController);
@@ -58,6 +71,7 @@ int main(int argc, char* argv[])
         &projectController, &aiSettingsController, &credentialStore);
 
     engine.rootContext()->setContextProperty("projectController", &projectController);
+    engine.rootContext()->setContextProperty("maskGeometryController", &maskGeometryController);
     engine.rootContext()->setContextProperty("mediaTemporaryCleanupController", &mediaTemporaryCleanupController);
     engine.rootContext()->setContextProperty("dialogueAudioController", &dialogueAudioController);
     engine.rootContext()->setContextProperty("audioSignalCheckController", &audioSignalCheckController);
@@ -69,8 +83,14 @@ int main(int argc, char* argv[])
     engine.addImageProvider("dialogue-preview", new sceneforge::media::PreviewImageProvider(dialoguePreviewController.frames()));
     engine.rootContext()->setContextProperty("soundMixPreviewController", &soundMixPreviewController);
     engine.rootContext()->setContextProperty("sequenceSourceController", &sequenceSourceController);
+    engine.rootContext()->setContextProperty("sequenceFormatInspector", &sequenceFormatInspector);
+    engine.rootContext()->setContextProperty("mediaCapabilityController", &mediaCapabilityController);
+    engine.rootContext()->setContextProperty("videoProxyController", &videoProxyController);
     engine.rootContext()->setContextProperty("sequencePreviewController", &sequencePreviewController);
+    engine.rootContext()->setContextProperty("sequenceEffectReferenceController", &sequenceEffectReferenceController);
+    engine.rootContext()->setContextProperty("sequenceMotionController", &sequenceMotionController);
     engine.addImageProvider("sequence-preview", new sceneforge::media::PreviewImageProvider(sequencePreviewController.frames()));
+    engine.addImageProvider("sequence-scopes", new sceneforge::media::DisplayScopesImageProvider(sequencePreviewController.scopes()->images()));
     engine.addImageProvider("sound-mix-preview", new sceneforge::media::PreviewImageProvider(soundMixPreviewController.frames()));
     engine.rootContext()->setContextProperty("soundAudioController", &soundAudioController);
     engine.rootContext()->setContextProperty("documentImportController", &documentImportController);

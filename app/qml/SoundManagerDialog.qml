@@ -23,6 +23,13 @@ Dialog {
     function showManager() {
         load(projects.soundCues.length ? projects.soundCues[0].id : ""); open()
     }
+    function showOrigin(id, candidateId) {
+        var snapshot = projects.soundCueSnapshot(id)
+        if (!snapshot.cue || snapshot.cue.id !== id || candidateId && !(snapshot.candidates || []).some(function(item) { return item.id === candidateId })) return false
+        if (candidateId) { candidates.showLine(id); candidates.reload(candidateId) }
+        else { load(id); open() }
+        return true
+    }
     function load(id) {
         cueId = id; baseline = projects.soundCueSnapshot(id); localError = ""
         var cue = baseline.cue || {}, d = cue.directions || {}
@@ -54,7 +61,7 @@ Dialog {
         load(cueId || projects.soundCues[projects.soundCues.length - 1].id)
     }
     onClosed: audio.cancel()
-    AudioCandidateDialog { id: candidates; objectName: "soundCandidateDialog"; projects: dialog.projects; audio: dialog.audio; soundMode: true }
+    AudioCandidateDialog { id: candidates; objectName: "soundCandidateDialog"; parent: dialog.parent; projects: dialog.projects; audio: dialog.audio; soundMode: true }
     SoundMixDialog { id: mix; projects: dialog.projects; audio: dialog.audio; picturePreview: dialog.mixPreview }
     Dialog {
         id: removal; objectName: "removeSoundConfirmation"; title: qsTr("移除此声音条目？")

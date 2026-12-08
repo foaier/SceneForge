@@ -29,6 +29,81 @@ ApplicationWindow {
     readonly property color secondaryText: "#A5A8AE"
     readonly property color accentColor: "#C49A57"
     readonly property var projectControllerReference: projectController
+    property var sequenceOriginReturn: ({})
+    property string sequenceOriginError: ""
+    property int sequenceOriginNavigation: 0
+    function originField(item, name) {
+        if (item.objectName === name) return item
+        for (var child of (item.children || [])) { var found = originField(child, name); if (found) return found }
+        return null
+    }
+    function openSequenceOrigin(target, back) {
+        if (target.projectId !== projectController.currentProjectId || target.root !== projectController.currentProjectPath) return
+        sequenceOriginReturn = back; sequenceOriginError = ""
+        if (target.episodeId && !projectController.selectEpisode(target.episodeId)) { sequenceOriginError = projectController.errorMessage; return }
+        var navigation = ++sequenceOriginNavigation
+        Qt.callLater(function() {
+            if (navigation !== window.sequenceOriginNavigation || target.projectId !== projectController.currentProjectId || target.root !== projectController.currentProjectPath
+                    || target.episodeId && target.episodeId !== projectController.currentEpisodeId) return
+            var field = null
+            if (target.kind === "shot") {
+                var shot = projectController.shots.find(function(item) { return item.id === target.id })
+                if (shot) { shotDesignDialog.showShot(shot); return }
+            } else if (target.kind === "scene") {
+                if (projectController.sceneDetailsSnapshot(target.id).scene) { sceneDetailsDialog.showScene(target.id); return }
+            } else if (target.kind === "dialogue" || target.kind === "dialogueCandidate") {
+                if (dialogueManagerDialog.showOrigin(target.kind === "dialogue" ? target.id : target.parentId,
+                    target.kind === "dialogueCandidate" ? target.id : "")) return
+            } else if (target.kind === "sound" || target.kind === "soundCandidate") {
+                if (soundManagerDialog.showOrigin(target.kind === "sound" ? target.id : target.parentId,
+                    target.kind === "soundCandidate" ? target.id : "")) return
+            } else if (target.kind === "subtitle") { if (dialogueManagerDialog.showSubtitleOrigin(target.id)) return
+            } else if (target.kind === "visual") {
+                if (visualAssetsDialog.showImageOrigin(target.id, target.parentId)) return
+            } else if (target.kind === "bible") {
+                for (var b = 0; b < bibleItemRepeater.count; ++b) {
+                    var bible = bibleItemRepeater.itemAt(b)
+                    if (bible.bibleItem.id === target.id) { field = originField(bible, "bibleOriginLabel"); break }
+                }
+            } else if (target.kind === "script") {
+                if (!target.versionId && projectController.scriptTextEditable) field = scriptTextField
+                else if (!target.versionId) {
+                    for (var i = 0; i < scriptBlockRepeater.count; ++i) {
+                        var block = scriptBlockRepeater.itemAt(i)
+                        if (block.modelData.id === target.id) { field = originField(block, "scriptBlockEditor_" + target.id); break }
+                    }
+                } else for (var v = 0; v < scriptVersionsRepeater.count; ++v) {
+                    var version = scriptVersionsRepeater.itemAt(v)
+                    if (version.versionInfo.id === target.versionId) { field = originField(version, "scriptVersionBlock_" + target.id); break }
+                }
+            }
+            if (field && field.visible) {
+                field.forceActiveFocus(Qt.OtherFocusReason)
+                if (typeof field.cursorPosition === "number") field.cursorPosition = 0
+                FocusNavigation.reveal(field)
+            }
+            else window.sequenceOriginError = qsTr("来源当前不可定位，请返回剪辑重新读取关联。")
+        })
+    }
+    function returnToSequenceOrigin() {
+        ++sequenceOriginNavigation
+        var back = sequenceOriginReturn
+        if (back.projectId !== projectController.currentProjectId || back.root !== projectController.currentProjectPath) { sequenceOriginReturn = ({}); return }
+        if (!projectController.selectEpisode(back.episodeId)) { sequenceOriginError = projectController.errorMessage; return }
+        if (!projectController.editSequenceSnapshot(back.versionId).sequence) { sequenceOriginError = qsTr("原剪辑版本已不存在。"); return }
+        sequenceOriginReturn = ({}); sequenceOriginError = ""; sequenceManagerDialog.showOrigins(back.versionId, back.contentId)
+    }
+    Connections {
+        target: projectController
+        function onEpisodeChanged() { ++window.sequenceOriginNavigation }
+        function onProjectChanged() {
+            if (window.sequenceOriginReturn.projectId !== projectController.currentProjectId
+                    || window.sequenceOriginReturn.root !== projectController.currentProjectPath) {
+                window.sequenceOriginReturn = ({}); window.sequenceOriginError = ""
+                ++window.sequenceOriginNavigation
+            }
+        }
+    }
     function openImpactScene(episodeId, sceneId) {
         if (!projectController.selectEpisode(episodeId)) return
         const snapshot = projectController.sceneDetailsSnapshot(sceneId)
@@ -372,6 +447,9 @@ ApplicationWindow {
             close.accepted = false
             if (sequencePreviewController.busy) { sequencePreviewController.cancel() }
             else if (sequenceSourceController.busy) { sequenceSourceController.cancel(); sequenceManagerDialog.open() }
+            else if (sequenceFormatInspector.busy) { sequenceFormatInspector.cancel(); sequenceManagerDialog.open() }
+            else if (mediaCapabilityController.busy) { mediaCapabilityController.cancel(); sequenceManagerDialog.open() }
+            else if (videoProxyController.busy) { videoProxyController.cancel(); sequenceManagerDialog.open() }
             else if (audioSignalCheckController.busy) { audioSignalCheckController.cancel() }
             else if (soundMixPreviewController.busy) { soundMixPreviewController.cancel(); soundManagerDialog.open() }
             else if (dialoguePreviewController.busy) { dialoguePreviewController.cancel(); dialogueManagerDialog.open() }
@@ -499,7 +577,8 @@ ApplicationWindow {
         projects: projectController
     }
     SoundManagerDialog { id: soundManagerDialog; projects: projectController; audio: soundAudioController; mixPreview: soundMixPreviewController }
-    SequenceManagerDialog { id: sequenceManagerDialog; projects: projectController; sources: sequenceSourceController; preview: sequencePreviewController }
+    SequenceManagerDialog { id: sequenceManagerDialog; projects: projectController; sources: sequenceSourceController; preview: sequencePreviewController; inspector: sequenceFormatInspector; capabilities: mediaCapabilityController; proxies: videoProxyController
+        onOriginRequested: function(target, back) { window.openSequenceOrigin(target, back) } }
     VoiceAuthorizationDialog { id: voiceAuthorizationDialog; projects: projectController }
     DialogueManagerDialog {
         id: dialogueManagerDialog
@@ -844,6 +923,14 @@ ApplicationWindow {
             }
         }
 
+        RowLayout {
+            Layout.fillWidth: true; Layout.leftMargin: 28; Layout.rightMargin: 28
+            visible: Boolean(window.sequenceOriginReturn.versionId)
+            Button { objectName: "returnToSequenceOrigin"; text: qsTr("返回剪辑来源"); enabled: !projectController.audioIoBusy
+                onClicked: window.returnToSequenceOrigin() }
+            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: window.sequenceOriginError ? "#FFB4A9" : secondaryText
+                text: window.sequenceOriginError || qsTr("正在查看剪辑关联的来源。关闭来源窗口后，可返回原剪辑版本。") }
+        }
         ScrollView {
             id: pageScroll
             objectName: "projectPageScroll"
@@ -1559,7 +1646,7 @@ ApplicationWindow {
                         }
 
                         Repeater {
-                            objectName: "bibleItemRepeater"
+                            id: bibleItemRepeater; objectName: "bibleItemRepeater"
                             model: projectController.bibleItems
                             delegate: Rectangle {
                                 objectName: "bibleItemDelegate"
@@ -1579,6 +1666,8 @@ ApplicationWindow {
                                     RowLayout {
                                         Layout.fillWidth: true
                                         Text {
+                                            objectName: "bibleOriginLabel"
+                                            Accessible.name: window.bibleTypeLabel(bibleItem.itemType) + " · " + bibleItem.name
                                             text: window.bibleTypeLabel(bibleItem.itemType)
                                             color: accentColor
                                             font.pixelSize: 12

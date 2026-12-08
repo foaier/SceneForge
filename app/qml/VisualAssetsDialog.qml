@@ -69,6 +69,11 @@ Dialog {
     function showReference(id) {
         referenceId = id; selectedId = ""; refresh(); controller.clearError(); open()
     }
+    function showImageOrigin(id, assetId) {
+        var snapshot = controller.visualReferenceSnapshot(id)
+        if (!snapshot.reference || !(snapshot.reference.assets || []).some(function(item) { return item.id === assetId })) return false
+        referenceId = id; selectedId = assetId; refresh(); controller.clearError(); open(); return true
+    }
     function imageTaskStatus(status) {
         return ({awaiting_confirmation: qsTr("待确认"), running: qsTr("生成中"), succeeded: qsTr("已返回候选"),
                  failed: qsTr("失败"), cancelled: qsTr("已取消"), interrupted: qsTr("已中断")})[status] || status

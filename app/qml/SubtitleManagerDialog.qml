@@ -6,6 +6,9 @@ Dialog {
     id: dialog
     objectName: "subtitleManagerDialog"
     required property var projects
+    property string selectedTrackId: ""
+    function showTrack(id) { selectedTrackId = id; open() }
+    onClosed: selectedTrackId = ""
     signal inspectLine(string lineId)
     title: qsTr("字幕与配音对照")
     modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
@@ -28,7 +31,7 @@ Dialog {
                 width: scroll.availableWidth
                 Label { visible: dialog.projects.subtitleTracks.length === 0; text: qsTr("本集尚未创建字幕草案。"); padding: 12 }
                 Repeater {
-                    model: dialog.projects.subtitleTracks
+                    model: dialog.projects.subtitleTracks.filter(function(track) { return !dialog.selectedTrackId || track.id === dialog.selectedTrackId })
                     delegate: ColumnLayout {
                         id: trackGroup
                         required property var modelData
