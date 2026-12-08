@@ -2,6 +2,7 @@
 
 #include "projectinfo.h"
 #include "projectdraft.h"
+#include "editsequencehistory.h"
 #include "../platform/trash.h"
 
 #include <QList>
@@ -43,7 +44,8 @@ public:
     bool moveToTrash(QString* errorMessage, const platform::TrashOperation& operation = {});
     bool saveDraft(const ProjectDraft& draft,
                    QString* errorMessage, const QHash<QString, QString>& mergedEpisodes = {},
-                   const QHash<QString, QString>& mergedTargets = {});
+                   const QHash<QString, QString>& mergedTargets = {}, const SequenceHistoryMove* historyMove = nullptr);
+    bool editSequenceHistory(const EditSequenceDraft& sequence, SequenceEditHistory* history, QString* error) const;
     QVariantList loadHistory(const QString& scopeType,
                              const QString& scopeId,
                              QString* errorMessage) const;

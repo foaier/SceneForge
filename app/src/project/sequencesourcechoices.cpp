@@ -39,11 +39,17 @@ QList<SequenceSourceChoice> sequenceSourceChoices(const ProjectDraft& draft, con
                 choices.last().label += " · " + choices.last().asset.sourceName; linked.insert(link.assetId);
             }
         }
-    for (const auto& asset : draft.mediaAssets) if (asset.mediaType == mediaType && !linked.contains(asset.id)
+    // 视频容器内的声音流可独立选入声音轨，仍须由实际解码检查流类型。
+    for (const auto& asset : draft.mediaAssets) if ((asset.mediaType == mediaType || (mediaType == "audio" && asset.mediaType == "video")) && !linked.contains(asset.id)
         && (mediaType != "audio" || !candidates.contains(asset.id))) {
-        SequenceSourceChoice choice; choice.key = "asset:" + asset.id; choice.label = QStringLiteral("素材 · ") + asset.sourceName;
+        SequenceSourceChoice choice; choice.key = "asset:" + asset.id;
+        choice.label = (mediaType == "audio" && asset.mediaType == "video" ? QStringLiteral("视频内声音 · ") : QStringLiteral("素材 · ")) + asset.sourceName;
         choice.asset = asset; choices.append(choice);
     }
+    // 声音轨优先展示已登记声音，视频内声音作为补充，避免默认选中视频流。
+    if (mediaType == "audio") std::stable_partition(choices.begin(), choices.end(), [](const auto& choice) {
+        return choice.asset.mediaType == "audio";
+    });
     return choices;
 }
 } // 命名空间 sceneforge::project

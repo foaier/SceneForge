@@ -51,10 +51,10 @@ QVariantMap ProjectController::dialogueAudioSnapshot(const QString& lineId) cons
     result.insert("input", dialogueAudioInput(m_draft, *line));
     return result;
 }
-bool ProjectController::commitAudioDraft(ProjectDraft&& candidate, const QString& message)
+bool ProjectController::commitAudioDraft(ProjectDraft&& candidate, const QString& message, const SequenceHistoryMove* historyMove)
 {
     QString error;
-    if (!m_repository.saveDraft(candidate, &error)) { setError(error); return false; }
+    if (!m_repository.saveDraft(candidate, &error, {}, {}, historyMove)) { setError(error); return false; }
     m_draft = std::move(candidate);
     ++m_structureRevision;
     markSaved();

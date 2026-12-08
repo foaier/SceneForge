@@ -1,8 +1,23 @@
 #pragma once
 
 #include "../media/frametime.h"
+#include "../media/frameboundary.h"
+#include "sequenceannotation.h"
+#include "sequencecontentgroup.h"
+#include "sequencegraphic.h"
+#include "sequencewindow.h"
+#include "sequencesyncgroup.h"
+#include "sequenceproductionrecord.h"
+#include "sequencemulticamgroup.h"
+#include "sequencevideoeffect.h"
+#include "sequencevideoretime.h"
+#include "sequencevideotransition.h"
+#include "sequencesubtitlestyle.h"
+#include "sequenceaudioautomation.h"
 #include <QList>
 #include <QString>
+#include <QStringList>
+#include <optional>
 
 namespace sceneforge::project {
 
@@ -19,6 +34,13 @@ struct SequenceVideoClip {
     media::FrameRate sourceRate;
     qint64 sourceFrameCount = 0;
     qint64 sourceIn = 0, sourceOut = 0, startFrame = 0;
+    // 0 表示按素材时长向上覆盖；换帧率时保存按共同边界对齐的占用帧数。
+    qint64 timelineFrames = 0;
+    std::optional<SequenceVideoTiming> timing = std::nullopt;
+    std::optional<SequenceVideoWindow> window = std::nullopt;
+    std::optional<SequenceMulticamOrigin> multicam = std::nullopt;
+    QList<SequenceVideoEffect> effects = {};
+    std::optional<SequenceVideoRetime> retime = std::nullopt;
     bool operator==(const SequenceVideoClip&) const = default;
 };
 
@@ -30,6 +52,8 @@ struct SequenceAudioClip {
     qint64 sourceIn = 0, sourceOut = 0, startSample = 0;
     double gainDb = 0;
     bool muted = false;
+    std::optional<SequenceAudioWindow> window = std::nullopt;
+    std::optional<SequenceAudioAutomation> automation{};
     bool operator==(const SequenceAudioClip&) const = default;
 };
 
@@ -44,13 +68,23 @@ struct SequenceAudioTrack {
     QString id, name;
     bool muted = false;
     QList<SequenceAudioClip> clips;
+    std::optional<media::AudioEnvelope> automation{};
     bool operator==(const SequenceAudioTrack&) const = default;
 };
 
+// 跨分集／语言复用时固定来源范围；省略时沿用本集同语言的旧规则。
+struct SequenceSubtitleOrigin {
+    QString episodeId, language;
+    bool operator==(const SequenceSubtitleOrigin&) const = default;
+};
 // 字幕仍独立保存正文；此处只记录已确认的来源范围和到实际序列采样坐标的映射。
 struct SequenceSubtitleBinding {
     QString id, trackId, trackRevisionId, timelineDigest;
     qint64 sourceInMilliseconds = 0, sourceOutMilliseconds = 0, startSample = 0;
+    // 列表顺序决定同时显示时的上下顺序；隐藏不删除来源或重新确认时间映射。
+    bool visible = true;
+    std::optional<SequenceSubtitleOrigin> origin = std::nullopt;
+    std::optional<SequenceSubtitleStyle> style{};
     bool operator==(const SequenceSubtitleBinding&) const = default;
 };
 
@@ -61,14 +95,25 @@ struct EditSequenceDraft {
     QString name, language;
     media::FrameRate frameRate;
     int width = 1920, height = 1080, sampleRate = 48000;
+    int channels = 2;
     QList<SequenceVideoTrack> videoTracks;
     QList<SequenceAudioTrack> audioTracks;
     QList<SequenceSubtitleBinding> subtitleBindings;
+    QList<SequenceAnnotation> annotations = {};
+    QList<SequenceContentGroup> groups = {};
+    QList<SequenceGraphicTrack> graphicTracks = {};
+    QStringList lockedIds = {};
+    QList<SequenceSyncGroup> syncGroups = {};
+    QList<SequenceProductionRecord> productionRecords = {};
+    QList<SequenceMulticamGroup> multicamGroups = {};
+    QList<SequenceVideoTransition> videoTransitions = {};
     bool operator==(const EditSequenceDraft&) const = default;
 };
 
 // 仅校验结构与时间约束；不证明文件存在、实际媒体探测正确或引擎支持播放。
 bool validateEditSequence(const EditSequenceDraft& sequence, QString* error);
+qint64 sequenceVideoFrameCount(const SequenceVideoClip& clip, media::FrameRate rate);
+qint64 sequenceAudioSampleCount(const SequenceAudioClip& clip);
 // 失败不修改传入版本；调用方提供完整旧修订，避免旧窗口覆盖新编辑。
 bool replaceSequenceVideoClips(EditSequenceDraft* sequence, const QString& expectedRevision,
     const QString& trackId, const QList<SequenceVideoClip>& clips, QString* error);

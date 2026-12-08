@@ -369,7 +369,7 @@ bool applyPackageContents(const QString& databasePath,
                             "DELETE FROM media_assets WHERE relative_path LIKE 'media/originals/dialogue-audio/%'")))
                         failure = QStringLiteral("无法排除对白录音原件记录：") + sqlError;
                 }
-                if (failure.isEmpty() && !sanitizeEditSequencesForPackage(database, contents.storyAndScript, contents.storyboard, contents.versions, &failure)) {
+                if (failure.isEmpty() && !sanitizeEditSequencesForPackage(database, contents.storyAndScript, contents.storyboard, contents.versions, &failure, contents.visualReferences)) {
                     // 序列及其历史遵循同一资料范围，失败由外层事务回滚。
                 }
                 if (failure.isEmpty() && !sanitizeSubtitlesForPackage(database, contents.storyAndScript, contents.creativeBible, contents.storyboard, contents.versions, &failure)) {
@@ -504,7 +504,9 @@ bool applyPackageContents(const QString& databasePath,
                     }
                 }
                 if (failure.isEmpty() && database.commit()) {
-                    success = true;
+                    // 筛选只删除逻辑记录仍会留下空闲页；发布前压实资料包副本，避免携带已排除的历史正文。
+                    if (execute(QStringLiteral("VACUUM"))) success = true;
+                    else assignError(errorMessage, QStringLiteral("无法清理资料包数据库中的已排除内容：") + sqlError);
                 } else {
                     if (failure.isEmpty()) {
                         failure = QStringLiteral("无法提交资料包内容筛选：")

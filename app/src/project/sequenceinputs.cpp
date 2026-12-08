@@ -1,6 +1,8 @@
 #include "sequenceinputs.h"
 #include "editsequencecodec.h"
 #include "shotmediaasset.h"
+#include "sequenceimageinputs.h"
+#include "sequencesubtitleoverlays.h"
 #include <QCryptographicHash>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -32,8 +34,13 @@ bool collectSequenceInputs(const ProjectDraft& draft, const QString& versionId,
     if (!encodeEditSequence(*found, &encoded, error)) return false;
     const auto episode = std::find_if(draft.episodes.cbegin(), draft.episodes.cend(), [&](const auto& e) { return e.id == found->episodeId; });
     if (episode == draft.episodes.cend()) return fail(error, QStringLiteral("剪辑版本所属剧集不存在。"));
+    const auto knownEpisode = [&](const QString& id) {
+        return std::any_of(draft.episodes.cbegin(), draft.episodes.cend(), [&](const auto& item) { return item.id == id; });
+    };
     SequenceInputPlan result; result.sequence = *found;
+    if (!collectSequenceSubtitleOverlays(draft,*found,&result.subtitles,error)) return false;
     QJsonArray references, assets, subtitles, authorizations;
+    if (!collectSequenceImages(draft, &result, &references, error)) return false;
     QSet<QString> assetIds;
     const auto issue = [&](const QString& clip, const QString& code, const QString& message) {
         result.issues.append({clip, code, message});
@@ -42,7 +49,8 @@ bool collectSequenceInputs(const ProjectDraft& draft, const QString& versionId,
         const auto asset = std::find_if(draft.mediaAssets.cbegin(), draft.mediaAssets.cend(), [&](const auto& a) { return a.id == source.assetId; });
         if (asset == draft.mediaAssets.cend()) return fail(error, QStringLiteral("剪辑原件登记已缺失，不能按名称替换来源。"));
         if (!validateMediaAsset(*asset, error)) return false;
-        if (asset->mediaType != type || asset->sha256 != source.sha256)
+        const bool typeAllowed = asset->mediaType == type || (type == "audio" && asset->mediaType == "video");
+        if (!typeAllowed || asset->sha256 != source.sha256)
             return fail(error, QStringLiteral("剪辑来源的类型或摘要与当前登记不一致，原版本保留。"));
         if (std::count_if(draft.mediaAssets.cbegin(), draft.mediaAssets.cend(), [&](const auto& a) { return a.id == source.assetId; }) != 1)
             return fail(error, QStringLiteral("剪辑原件登记身份重复。"));
@@ -56,13 +64,15 @@ bool collectSequenceInputs(const ProjectDraft& draft, const QString& versionId,
         if (!addAsset(clip.source, "video", clip.id)) return false;
         QJsonObject reference{{"clipId", clip.id}};
         if (!clip.shotId.isEmpty()) {
-            const auto shot = std::find_if(episode->shots.cbegin(), episode->shots.cend(), [&](const auto& s) { return s.id == clip.shotId; });
-            if (shot == episode->shots.cend()) issue(clip.id, "shot_missing", QStringLiteral("原镜头已删除或移至其他分集；剪辑仍保留原身份与时间。"));
+            const ShotDraft* shot = nullptr; QString sourceEpisode;
+            for (const auto& owner : draft.episodes) for (const auto& item : owner.shots) if (item.id == clip.shotId) { shot = &item; sourceEpisode = owner.id; }
+            if (!shot) issue(clip.id, "shot_missing", QStringLiteral("原镜头已删除；剪辑仍保留原身份与时间。"));
             else {
+                if (sourceEpisode != found->episodeId) issue(clip.id, "shot_other_episode", QStringLiteral("镜头来源位于其他分集，保留原镜头及素材关系。"));
                 QJsonArray links;
                 for (const auto& link : shot->mediaAssets)
                     links.append(QJsonObject{{"assetId", link.assetId}, {"usage", link.usage}, {"sortOrder", link.sortOrder}});
-                reference["shot"] = QJsonObject{{"id", shot->id}, {"sceneId", shot->sceneId}, {"media", links}};
+                reference["shot"] = QJsonObject{{"id", shot->id}, {"episodeId", sourceEpisode}, {"sceneId", shot->sceneId}, {"media", links}};
                 if (std::none_of(shot->mediaAssets.cbegin(), shot->mediaAssets.cend(), [&](const auto& link) { return link.assetId == clip.source.assetId; }))
                     issue(clip.id, "shot_media_changed", QStringLiteral("镜头当前已不再关联该视频，剪辑不会自动换成新素材。"));
             }
@@ -76,9 +86,10 @@ bool collectSequenceInputs(const ProjectDraft& draft, const QString& versionId,
         QString purpose;
         if (!clip.dialogueId.isEmpty()) {
             const auto* line = findDialogueLine(draft, clip.dialogueId);
-            if (!line || line->episodeId != found->episodeId)
-                issue(clip.id, "dialogue_missing", QStringLiteral("原对白已删除或移至其他分集。"));
+            if (!line || !knownEpisode(line->episodeId))
+                issue(clip.id, "dialogue_missing", QStringLiteral("原对白或所属分集已删除。"));
             else {
+                if (line->episodeId != found->episodeId) issue(clip.id, "dialogue_other_episode", QStringLiteral("对白来源位于其他分集，继续核对其原候选、授权和内容变化。"));
                 purpose = line->speakerKind == "narration" ? QStringLiteral("narration") : QStringLiteral("dialogue");
                 const auto view = dialogueLineView(draft, *line);
                 reference["dialogue"] = QJsonObject::fromVariantMap(view);
@@ -97,9 +108,10 @@ bool collectSequenceInputs(const ProjectDraft& draft, const QString& versionId,
             }
         } else if (!clip.soundCueId.isEmpty()) {
             const auto* cue = findSoundCue(draft, clip.soundCueId);
-            if (!cue || cue->episodeId != found->episodeId)
-                issue(clip.id, "sound_missing", QStringLiteral("原声音条目已删除或移至其他分集。"));
+            if (!cue || !knownEpisode(cue->episodeId))
+                issue(clip.id, "sound_missing", QStringLiteral("原声音条目或所属分集已删除。"));
             else {
+                if (cue->episodeId != found->episodeId) issue(clip.id, "sound_other_episode", QStringLiteral("声音条目来源位于其他分集，继续核对其原候选、授权和内容变化。"));
                 purpose = cue->category == "music" ? QStringLiteral("music") : QStringLiteral("effect");
                 const auto view = soundCueView(draft, *cue);
                 reference["sound"] = QJsonObject::fromVariantMap(view);
@@ -133,9 +145,11 @@ bool collectSequenceInputs(const ProjectDraft& draft, const QString& versionId,
             issue(clip.id, "voice_authorization", warning.toMap().value("message").toString());
         references.append(reference);
     }
-    // 正式字幕和授权变化会使准备中的对照失效，不借用其他语言字幕。
+    // 显式复用的外部字幕也参与上下文摘要，来源变化须使准备中的对照失效。
+    QSet<QString> linkedSubtitles;
+    for (const auto& link : found->subtitleBindings) linkedSubtitles.insert(link.trackId);
     for (const auto& track : draft.subtitleTracks)
-        if (track.episodeId == found->episodeId && track.language.compare(found->language, Qt::CaseInsensitive) == 0)
+        if (linkedSubtitles.contains(track.id) || (track.episodeId == found->episodeId && track.language.compare(found->language, Qt::CaseInsensitive) == 0))
             subtitles.append(QJsonObject::fromVariantMap(subtitleTrackMap(track)));
     for (const auto& authorization : draft.voiceAuthorizations) {
         bool used = false;
@@ -153,7 +167,7 @@ bool collectSequenceInputs(const ProjectDraft& draft, const QString& versionId,
         // 重叠可能是有意混音，只提示定位试听；相邻的半开区间不算重叠。
         if (clip->startSample < previousEnd)
             issue(clip->id, "audio_overlap", QStringLiteral("声音片段与其他未静音片段重叠，请试听核对混合效果。"));
-        const auto end = clip->startSample + media::FrameTime::resampledLength(clip->sourceOut - clip->sourceIn, clip->sourceSampleRate, 48000);
+        const auto end = clip->startSample + sequenceAudioSampleCount(*clip);
         previousEnd = std::max(previousEnd, end);
         if (!clip->dialogueId.isEmpty()) {
             if (clip->startSample < dialogueEnd)

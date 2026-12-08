@@ -1,5 +1,6 @@
 #pragma once
 #include "projectdraft.h"
+#include "../media/sequencesubtitleoverlay.h"
 #include <QSet>
 
 namespace sceneforge::project {
@@ -10,9 +11,11 @@ struct SequenceInputIssue {
 struct SequenceInputPlan {
     EditSequenceDraft sequence;
     QList<MediaAssetDraft> assets;
+    QList<QVariantMap> images;
     QList<SequenceInputIssue> issues;
     QByteArray contextDigest;
     QSet<QString> duckedClipIds;
+    QList<media::SequenceSubtitleOverlay> subtitles{};
 };
 // 失败不覆盖已有计划；关系缺失保留警告，媒体登记缺失/摘要改变则无法封存原件。
 bool collectSequenceInputs(const ProjectDraft& draft, const QString& versionId,

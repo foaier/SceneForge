@@ -283,6 +283,8 @@ QVariantMap inspectProjectPackage(const ProjectInfo& project, const ProjectPacka
     rows.append(contents.creativeBible ? QStringLiteral("纳入创作圣经：%1 条设定").arg(counts.value(QStringLiteral("bible")).toInt()) : QStringLiteral("排除创作圣经"));
     rows.append(contents.storyboard ? QStringLiteral("纳入分镜：%1 条").arg(counts.value(QStringLiteral("shots")).toInt()) : QStringLiteral("排除分镜"));
     rows.append(contents.visualReferences ? QStringLiteral("纳入视觉参考：%1 条、图片来源记录 %2 条").arg(counts.value(QStringLiteral("references")).toInt()).arg(visualSources.size()) : QStringLiteral("排除视觉参考与其图片"));
+    if (!contents.visualReferences)
+        rows.append(QStringLiteral("若剪辑版本或其历史使用了图片、或将图片登记为替代素材，将同时排除剪辑版本及剪辑历史，避免留下不完整的图片来源关系。"));
     rows.append(contents.versions && contents.storyAndScript
         ? QStringLiteral("纳入剧本版本：%1 份，以及所选范围的修改历史").arg(counts.value(QStringLiteral("versions")).toInt())
         : QStringLiteral("排除剧本版本与修改历史"));

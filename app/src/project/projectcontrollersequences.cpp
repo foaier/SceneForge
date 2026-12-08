@@ -1,4 +1,5 @@
 #include "projectcontroller.h"
+#include "sequencelocks.h"
 #include "editsequencecodec.h"
 #include "sequenceinputs.h"
 #include <QJsonDocument>
@@ -84,7 +85,7 @@ QString ProjectController::copyEditSequence(const QVariantMap& baseline, const Q
     }
     setError(QStringLiteral("请先选择一个剪辑版本。")); return {};
 }
-bool ProjectController::commitEditSequence(const QVariantMap& baseline, EditSequenceDraft candidate, const QString& message)
+bool ProjectController::commitEditSequence(const QVariantMap& baseline, EditSequenceDraft candidate, const QString& message, bool restoreLocks)
 {
     if (!ensureNoPackageTask()) return false;
     ProjectInfo project; ProjectDraft draft; QString error;
@@ -96,6 +97,10 @@ bool ProjectController::commitEditSequence(const QVariantMap& baseline, EditSequ
         setError(QStringLiteral("剪辑版本身份、归属或旧修订不符，未写入。")); return false;
     }
     if (candidate == *found) return true;
+    auto protectedCandidate = candidate;
+    // 已确认的历史恢复可带回历史锁；当前有锁时仍须先解除，不隐式绕过保护。
+    if (restoreLocks && found->lockedIds.isEmpty()) protectedCandidate.lockedIds.clear();
+    if (!validateSequenceLockedEdit(*found, protectedCandidate, &error)) { setError(error); return false; }
     candidate.revisionId = id();
     if (!validateEditSequence(candidate, &error)) { setError(error); return false; }
     *found = std::move(candidate);

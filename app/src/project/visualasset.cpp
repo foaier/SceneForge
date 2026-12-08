@@ -13,7 +13,7 @@
 
 namespace sceneforge::project {
 namespace {
-constexpr qint64 maximumBytes = 32 * 1024 * 1024;
+constexpr qint64 maximumBytes = maximumVisualImageBytes;
 bool safeParent(const QString& root, const QString& path)
 {
     const auto base = QFileInfo(root).canonicalFilePath();
@@ -103,7 +103,7 @@ bool storeVisualImageBytes(const QString& root, const QByteArray& bytes,
     QImageReader reader(&buffer);
     const auto format = reader.format();
     const auto size = reader.size();
-    if ((format != "png" && format != "jpeg") || !size.isValid() || qint64(size.width()) * size.height() > 16000000
+    if ((format != "png" && format != "jpeg") || !size.isValid() || qint64(size.width()) * size.height() > maximumVisualImagePixels
         || reader.read().isNull()) { *error = QStringLiteral("图片无法解码、格式不支持或超过 1600 万像素。"); return false; }
     const auto directory = QDir(root).filePath("media/originals/visual-assets");
     // 建目录前先拒绝已存在的链接祖先，避免在作品之外产生副作用。

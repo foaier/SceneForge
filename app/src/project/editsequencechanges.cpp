@@ -1,4 +1,6 @@
 #include "editsequence.h"
+#include "sequencegroups.h"
+#include "sequencelocks.h"
 #include <QUuid>
 
 namespace sceneforge::project {
@@ -18,8 +20,9 @@ bool replace(EditSequenceDraft* sequence, const QString& expectedRevision, const
         if (track.id != trackId) continue;
         if (track.clips == clips) return true;
         track.clips = clips;
+        pruneSequenceGroups(&candidate);
         candidate.revisionId = newId();
-        if (!validateEditSequence(candidate, error)) return false;
+        if (!validateEditSequence(candidate, error) || !validateSequenceLockedEdit(*sequence, candidate, error)) return false;
         *sequence = std::move(candidate);
         return true;
     }

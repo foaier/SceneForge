@@ -114,15 +114,31 @@ bool saveEditSequences(const QSqlDatabase& database, const QList<EditSequenceDra
     return true;
 }
 
-bool sanitizeEditSequencesForPackage(const QSqlDatabase& database, bool story, bool storyboard, bool versions, QString* error)
+bool sanitizeEditSequencesForPackage(const QSqlDatabase& database, bool story, bool storyboard, bool versions, QString* error, bool visualReferences)
 {
     if (!database.tables().contains(QStringLiteral("edit_sequence_versions"))) return true;
     QList<EditSequenceDraft> sequences;
     if (!loadEditSequences(database, &sequences, error)) return false;
-    // 现有资料包没有单独剪辑范围；归入版本，且其镜头/对白关联依赖故事与分镜。
+    bool excludedImages = false;
+    if (!visualReferences) {
+        // 图片也可能只登记为替代素材或只存在于历史；排除图片范围时一并排除其来源记录。
+        const QString imageCondition = "((j.key='image' AND j.type='object') OR (j.key='kind' AND j.value='visual'))";
+        QStringList checks{QString("SELECT EXISTS(SELECT 1 FROM edit_sequence_versions v,json_tree(v.data_json) j WHERE %1)").arg(imageCondition),
+            QString("SELECT EXISTS(SELECT 1 FROM content_history h,json_tree(h.snapshot_json,'$.editSequences') j WHERE %1)").arg(imageCondition)};
+        if (database.tables().contains(QStringLiteral("edit_sequence_history")))
+            checks.append(QString("SELECT EXISTS(SELECT 1 FROM edit_sequence_history h,json_tree(h.data_json) j WHERE %1)").arg(imageCondition));
+        for (const auto& sql : checks) {
+            QSqlQuery query(database);
+            if (!query.exec(sql) || !query.next()) return sqlFailed(query, error);
+            excludedImages = excludedImages || query.value(0).toBool();
+        }
+    }
+    // 现有资料包没有单独剪辑范围；归入版本，且其镜头/对白/图片关联依赖所选内容。
     // 排除任一依赖时整体排除，避免留下看似完整的序列或泄漏旧身份/版本名称。
-    if (!story || !storyboard || !versions) {
+    if (!story || !storyboard || !versions || excludedImages) {
         QSqlQuery query(database);
+        if (database.tables().contains(QStringLiteral("edit_sequence_history"))
+            && !query.exec(QStringLiteral("DELETE FROM edit_sequence_history"))) return sqlFailed(query, error);
         if (!query.exec(QStringLiteral("DELETE FROM edit_sequence_versions"))
             || !query.exec(QStringLiteral("UPDATE content_history SET snapshot_json=json_remove(snapshot_json,'$.editSequences') "
                                           "WHERE scope_type='project'"))) return sqlFailed(query, error);

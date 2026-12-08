@@ -1255,8 +1255,11 @@ bool ProjectController::duplicateEpisode(const QString& episodeId)
             blockId = blockIdMap.value(blockId);
         }
     }
+    QHash<QString, QString> visualReferenceIds;
     for (VisualReferenceDraft& reference : copy.visualReferences) {
+        const auto oldReferenceId = reference.id;
         reference.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        visualReferenceIds.insert(oldReferenceId, reference.id);
         reference.sceneId = sceneIdMap.value(reference.sceneId);
         for (QString& shotId : reference.shotIds) {
             shotId = shotIdMap.value(shotId);
@@ -1282,7 +1285,7 @@ bool ProjectController::duplicateEpisode(const QString& episodeId)
     const auto dialogueIds = copyEpisodeDialogueLines(&m_draft, episodeId, copy.id, blockIdMap, sceneIdMap, versionIdMap, versionBlockIdMap, shotIdMap, &candidateIds);
     copyEpisodeSoundCues(&m_draft, episodeId, copy.id, sceneIdMap, shotIdMap, &cueIds, &candidateIds);
     const auto subtitleIds = copyEpisodeSubtitles(&m_draft, episodeId, copy.id, dialogueIds, shotIdMap);
-    copyEpisodeEditSequences(&m_draft, episodeId, copy.id, shotIdMap, dialogueIds, cueIds, candidateIds, subtitleIds);
+    copyEpisodeEditSequences(&m_draft, episodeId, copy.id, shotIdMap, dialogueIds, cueIds, candidateIds, subtitleIds, sceneIdMap, visualReferenceIds);
     m_draft.episodes.insert(insertIndex, copy);
     for (qsizetype index = 0; index < m_draft.episodes.size(); ++index) {
         m_draft.episodes[index].sortOrder = static_cast<int>(index);

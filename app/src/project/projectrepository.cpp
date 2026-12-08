@@ -20,6 +20,7 @@
 #include "subtitletrackstore.h"
 #include "editsequencestore.h"
 #include "editsequencecodec.h"
+#include "editsequencehistorystore.h"
 #include "scriptcatalog.h"
 #include "storyimpactanalyzer.h"
 #include "../platform/librarypathvalidator.h"
@@ -1685,7 +1686,8 @@ bool ProjectRepository::loadDraft(ProjectDraft* draft,
         || !validateDialogueLines(loaded, errorMessage) || !validateDialogueAudio(loaded, errorMessage)) return false;
     if (!loadVoiceAuthorizations(m_database, &loaded.voiceAuthorizations, errorMessage) || !validateVoiceAuthorizations(loaded, errorMessage)) return false;
     if (!loadSubtitleTracks(m_database, &loaded.subtitleTracks, errorMessage) || !validateSubtitleTracks(loaded, errorMessage)) return false;
-    if (!loadEditSequences(m_database, &loaded.editSequences, errorMessage) || !validateProjectEditSequences(loaded, errorMessage)) return false;
+    if (!loadEditSequences(m_database, &loaded.editSequences, errorMessage) || !validateProjectEditSequences(loaded, errorMessage)
+        || !validateStoredSequenceHistories(m_database, loaded.editSequences, errorMessage)) return false;
     if (!loadSoundCues(m_database, &loaded.soundCues, errorMessage) || !validateSoundCues(loaded, errorMessage)) return false;
     *draft = loaded;
     if (errorMessage != nullptr) {
@@ -1696,7 +1698,7 @@ bool ProjectRepository::loadDraft(ProjectDraft* draft,
 
 bool ProjectRepository::saveDraft(const ProjectDraft& inputDraft,
                                   QString* errorMessage, const QHash<QString, QString>& mergedEpisodes,
-                                  const QHash<QString, QString>& mergedTargets)
+                                  const QHash<QString, QString>& mergedTargets, const SequenceHistoryMove* historyMove)
 {
     ProjectDraft draft = inputDraft;
     for (EpisodeDraft& episode : draft.episodes) {
@@ -3082,6 +3084,7 @@ bool ProjectRepository::saveDraft(const ProjectDraft& inputDraft,
     if (!saveDialogueLines(m_database, draft.dialogueLines, errorMessage)
         || !saveSoundCues(m_database, draft.soundCues, errorMessage)
         || !saveSubtitleTracks(m_database, draft.subtitleTracks, errorMessage)
+        || !saveSequenceHistories(m_database, previousDraft.editSequences, draft.editSequences, historyMove, errorMessage)
         || !saveEditSequences(m_database, draft.editSequences, errorMessage)
         || !saveVoiceAuthorizations(m_database, draft.voiceAuthorizations, errorMessage)) {
         rollback();
@@ -3446,14 +3449,17 @@ bool ProjectRepository::migrateProjectDatabase(QSqlDatabase& database,
                     &schemaVersion, errorMessage)) {
         return false;
     }
-    if (schemaVersion.toInt() == 37) {
+    if (schemaVersion.toInt() == 63) {
         return true;
     }
-    if (schemaVersion.toInt() < 1 || schemaVersion.toInt() > 37) {
+    if (schemaVersion.toInt() < 1 || schemaVersion.toInt() > 63) {
         assignError(errorMessage, QStringLiteral("作品数据库版本不受当前应用支持。"));
         return false;
     }
 
+    if (schemaVersion.toInt() < 38 && database.tables().contains(QStringLiteral("edit_sequence_history"))) {
+        assignError(errorMessage, QStringLiteral("旧版数据库包含未来剪辑历史表，未执行迁移，请保留原件供检查。")); return false;
+    }
     if (schemaVersion.toInt() < 36 && database.tables().contains(QStringLiteral("edit_sequence_versions"))) {
         assignError(errorMessage, QStringLiteral("旧版数据库包含未来剪辑表，未执行迁移，请保留原件供检查。")); return false;
     }
@@ -3463,6 +3469,31 @@ bool ProjectRepository::migrateProjectDatabase(QSqlDatabase& database,
 
     // 在任何逐版本写入之前拒绝未来字段，避免先升级到 v33 才发现来源版本不合法。
     if (schemaVersion.toInt() >= 25 && schemaVersion.toInt() < 34 && !validateNoPrematureDialogueMix(database, errorMessage)) return false;
+    if (schemaVersion.toInt() >= 36 && schemaVersion.toInt() < 39 && !validatePreSequenceFormat(database, errorMessage)) return false;
+    if (schemaVersion.toInt() == 39 && !validatePreSequenceTiming(database, errorMessage)) return false;
+    if (schemaVersion.toInt() == 40 && !validatePreSequenceAnnotations(database, errorMessage)) return false;
+    if (schemaVersion.toInt() == 41 && !validatePreSequenceGroups(database, errorMessage)) return false;
+    if (schemaVersion.toInt() == 42 && !validatePreSubtitlePresentation(database, errorMessage)) return false;
+    if (schemaVersion.toInt() == 45 && !validatePreSequenceImages(database, errorMessage)) return false;
+    if (schemaVersion.toInt() == 46 && !validatePreSequenceLocks(database, errorMessage)) return false;
+    if (schemaVersion.toInt() == 47 && !validatePreSequenceWindows(database, errorMessage)) return false;
+    if (schemaVersion.toInt() == 48 && !validatePreSequenceHandles(database, errorMessage)) return false;
+    if (schemaVersion.toInt() == 49 && !validatePreSequenceSynchronization(database, errorMessage)) return false;
+    if (schemaVersion.toInt() == 50 && !validatePreSequenceProduction(database, errorMessage)) return false;
+    if (schemaVersion.toInt() == 51 && !validatePreSequenceMulticam(database, errorMessage)) return false;
+    if (schemaVersion.toInt() == 52 && !validatePreSequenceVideoEffects(database, errorMessage)) return false;
+    if (schemaVersion.toInt() == 53 && !validatePreSequenceVideoRetime(database, errorMessage)) return false;
+    if (schemaVersion.toInt() == 54 && !validatePreSequenceVideoTransitions(database, errorMessage)) return false;
+    if (schemaVersion.toInt() == 55 && !validatePreSequenceColorGrade(database, errorMessage)) return false;
+    if (schemaVersion.toInt() == 56 && !validatePreSequenceVideoMask(database, errorMessage)) return false;
+    if (schemaVersion.toInt() == 57 && !validatePreSequenceChromaKey(database, errorMessage)) return false;
+    if (schemaVersion.toInt() == 58 && !validatePreSequenceImageFilters(database, errorMessage)) return false;
+    if (schemaVersion.toInt() == 59 && !validatePreSequenceMotion(database, errorMessage)) return false;
+    if (schemaVersion.toInt() == 60 && !validatePreGraphicAnimation(database, errorMessage)) return false;
+    if (schemaVersion.toInt() == 61 && !validatePreSequenceSubtitleStyle(database, errorMessage)) return false;
+    if (schemaVersion.toInt() == 62 && !validatePreSequenceAudioAutomation(database, errorMessage)) return false;
+    if (schemaVersion.toInt() == 44 && !validatePreSequenceGraphics(database, errorMessage)) return false;
+    if (schemaVersion.toInt() == 43 && !validatePreSubtitleOrigin(database, errorMessage)) return false;
 
     const QString migrationBackupDirectory = QDir(projectPath).filePath(
         QStringLiteral("backups/migrations"));
@@ -3530,12 +3561,194 @@ bool ProjectRepository::migrateProjectDatabase(QSqlDatabase& database,
         }
     };
 
+    if (schemaVersion.toInt() == 62) {
+        if (!validatePreSequenceAudioAutomation(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=63"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("声音自动化升级提交失败。")); rollback(); return false; }
+        return true;
+    }
+    if (schemaVersion.toInt() == 61) {
+        if (!validatePreSequenceSubtitleStyle(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=62"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("字幕样式升级提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+    if (schemaVersion.toInt() == 60) {
+        if (!validatePreGraphicAnimation(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=61"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("图形动画升级提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+    if (schemaVersion.toInt() == 59) {
+        if (!validatePreSequenceMotion(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=60"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("剪辑运动轨迹升级提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+    if (schemaVersion.toInt() == 58) {
+        if (!validatePreSequenceImageFilters(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=59"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("剪辑画面滤镜升级提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+    if (schemaVersion.toInt() == 57) {
+        if (!validatePreSequenceChromaKey(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=58"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("剪辑色键升级提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+    if (schemaVersion.toInt() == 56) {
+        if (!validatePreSequenceVideoMask(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=57"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("剪辑遮罩升级提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+    if (schemaVersion.toInt() == 55) {
+        if (!validatePreSequenceColorGrade(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=56"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("剪辑调色升级提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+    if (schemaVersion.toInt() == 54) {
+        if (!validatePreSequenceVideoTransitions(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=55"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("剪辑画面转场升级提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+    if (schemaVersion.toInt() == 53) {
+        if (!validatePreSequenceVideoRetime(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=54"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("剪辑时间重映射升级提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+    if (schemaVersion.toInt() == 52) {
+        if (!validatePreSequenceVideoEffects(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=53"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("剪辑画面效果升级提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+    if (schemaVersion.toInt() == 51) {
+        if (!validatePreSequenceMulticam(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=52"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("剪辑多机位升级提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+    if (schemaVersion.toInt() == 50) {
+        if (!validatePreSequenceProduction(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=51"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("剪辑制作状态升级提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+    if (schemaVersion.toInt() == 49) {
+        if (!validatePreSequenceSynchronization(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=50"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("剪辑同步关系升级提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+    if (schemaVersion.toInt() == 48) {
+        if (!validatePreSequenceHandles(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=49"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("剪辑素材余量升级提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+    if (schemaVersion.toInt() == 47) {
+        if (!validatePreSequenceWindows(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=48"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("剪辑播放选区升级提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+    if (schemaVersion.toInt() == 46) {
+        if (!validatePreSequenceLocks(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=47"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("剪辑锁定保护升级提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+    if (schemaVersion.toInt() == 45) {
+        if (!validatePreSequenceImages(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=46"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("静态图片剪辑升级提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+    if (schemaVersion.toInt() == 44) {
+        if (!validatePreSequenceGraphics(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=45"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("图形轨升级提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+    if (schemaVersion.toInt() == 43) {
+        if (!validatePreSubtitleOrigin(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=44"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("跨分集字幕来源升级提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+    if (schemaVersion.toInt() == 42) {
+        if (!validatePreSubtitlePresentation(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=43"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("字幕显示状态升级提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+    if (schemaVersion.toInt() == 41) {
+        if (!validatePreSequenceGroups(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=42"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("剪辑分组升级提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+    if (schemaVersion.toInt() == 40) {
+        if (!validatePreSequenceAnnotations(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=41"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("剪辑标记升级提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+    if (schemaVersion.toInt() == 39) {
+        if (!validatePreSequenceTiming(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=40"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("剪辑精确边界升级提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+    if (schemaVersion.toInt() == 38) {
+        if (!validatePreSequenceFormat(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=39"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("剪辑规格升级提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+    if (schemaVersion.toInt() == 37) {
+        if (!migrateSequenceHistories(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=38"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("剪辑历史迁移提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
     if (schemaVersion.toInt() == 36) {
         if (!migrateSequenceSubtitleBindings(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=37"))) {
             rollback(); return false;
         }
         if (!database.commit()) { assignError(errorMessage, QStringLiteral("剪辑字幕关联迁移提交失败。")); rollback(); return false; }
-        return true;
+        return migrateProjectDatabase(database, projectPath, errorMessage);
     }
     if (schemaVersion.toInt() == 35) {
         QList<SubtitleTrackDraft> subtitles;
@@ -4990,8 +5203,9 @@ bool ProjectRepository::initializeProjectDatabase(QSqlDatabase& database,
         || !createSoundCueTable(database, errorMessage)
         || !createSubtitleTrackTable(database, errorMessage)
         || !createEditSequenceTable(database, errorMessage)
+        || !createSequenceHistoryTable(database, errorMessage)
         || !createVoiceAuthorizationTable(database, errorMessage)
-        || !execute(QStringLiteral("PRAGMA user_version=37"))) {
+        || !execute(QStringLiteral("PRAGMA user_version=63"))) {
         rollback();
         return false;
     }
@@ -5025,7 +5239,7 @@ bool ProjectRepository::readProjectInfo(QSqlDatabase& database,
                     &schemaVersion, errorMessage)) {
         return false;
     }
-    if (schemaVersion.toInt() < 1 || schemaVersion.toInt() > 37) {
+    if (schemaVersion.toInt() < 1 || schemaVersion.toInt() > 63) {
         assignError(errorMessage, QStringLiteral("作品数据库版本不受当前应用支持。"));
         return false;
     }
