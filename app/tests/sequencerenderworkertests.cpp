@@ -3,6 +3,8 @@
 #include "../src/media/sequenceaudioreader.h"
 #include "../src/project/shotmediaasset.h"
 #include "../src/project/sequencefineedit.h"
+#include "../src/project/sequencecut.h"
+#include "../src/project/sequencegroups.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDirIterator>
@@ -81,6 +83,61 @@ struct Fixture {
         require(makeSequenceRenderSnapshot(*session, &r.snapshot, &error), error); return r;
     }
 };
+void automation(Fixture& f, const QString& probeWorker, const QString& worker)
+{
+    auto draft = f.draft; auto& sequence = draft.editSequences[0]; sequence.audioTracks.resize(1);
+    auto& track = sequence.audioTracks[0]; auto& clip = track.clips[0];
+    AudioEnvelope envelope; envelope.gainDb.keys = {{0,-12},{72000,0}};
+    envelope.balance.value = -.5; envelope.fadeIn = AudioFadeRange{0,12000}; envelope.fadeOut = AudioFadeRange{60000,72000};
+    clip.automation = SequenceAudioAutomation{sequenceAudioSourceStart(clip),envelope};
+    track.automation = AudioEnvelope{}; track.automation->gainDb.value = -3;
+    track.automation->balance.keys = {{0,0},{80000,.5}};
+    const auto render = [&](const ProjectDraft& candidate, qint64 first, qint64 end) {
+        auto session = std::make_shared<SequenceMediaSession>();
+        require(session->prepare(f.project,candidate,sequence.versionId,probeWorker,f.cancelled,&f.error),f.error);
+        SequenceMixSnapshot mix; require(mix.prepare(worker,session,first,end,f.cancelled,&f.error),f.error);
+        require(mix.verifySources(f.cancelled,&f.error),f.error); return read(mix.path());
+    };
+    const auto original = render(draft,11,72011);
+    for (qint64 i = 0; i < 72000; ++i) for (int channel = 0; channel < 2; ++channel) {
+        const double fade = std::min(1.0,double(i)/12000) * std::min(1.0,double(72000-i)/12000);
+        const double gain = std::pow(10.0,(-12+12*double(i)/72000-3)/20) * fade;
+        const double balance = channel ? .5 : 1-.5*double(i+11)/80000;
+        const double expected = pattern(i+17,channel) * gain * balance;
+        require(std::abs(qFromLittleEndian<qint16>(original.constData()+i*4+channel*2)-std::lround(expected)) <= 1,
+            "isolated audio automation differs from independent sample reference");
+    }
+    SequenceCutPlan cut;
+    require(planSequenceCut(sequence,{"split",clip.id,{},21123},&cut,&f.error),f.error);
+    auto split = draft; split.editSequences[0] = cut.sequence;
+    require(render(split,11,72011) == original,"split restarted audio automation");
+    const auto& parts = cut.sequence.audioTracks[0].clips; SequenceCutPlan merged;
+    require(planSequenceCut(cut.sequence,{"merge",parts[0].id,parts[1].id,0},&merged,&f.error),f.error);
+    auto joined = draft; joined.editSequences[0] = merged.sequence;
+    require(render(joined,11,72011) == original,"merge changed audio automation");
+    auto cropped = draft; auto& trimmed = cropped.editSequences[0].audioTracks[0].clips[0];
+    trimmed.window = SequenceAudioWindow{17003,72000}; trimmed.startSample += 17003;
+    require(render(cropped,17014,72011) == original.mid(17003*4),"crop restarted audio curve or track envelope");
+    auto moved = draft; moved.editSequences[0].audioTracks[0].clips[0].startSample += 4800;
+    const auto shifted = render(moved,4811,76811);
+    require(shifted != original,"track envelope incorrectly moved with clip");
+    for (qint64 i : {13000LL,31000LL,61000LL}) {
+        require(qFromLittleEndian<qint16>(shifted.constData()+i*4+2) == qFromLittleEndian<qint16>(original.constData()+i*4+2),
+            "moving a clip changed its source-anchored right channel envelope");
+    }
+    auto source = sequence; const auto groupId = id(); source.groups.append({groupId,id(),"声音单元","custom",{},QStringList{clip.id}});
+    auto target = sequence; target.audioTracks.clear(); target.episodeId = id(); EditSequenceDraft reused; QStringList notices;
+    require(reuseSequenceGroup(source,groupId,target,100,&reused,&notices,&f.error),f.error);
+    const auto shift = reused.audioTracks[0].clips[0].startSample-clip.startSample;
+    require(reused.audioTracks[0].automation->offsetSamples == -shift
+        && reused.audioTracks[0].clips[0].automation == clip.automation,"cross-episode reuse lost time basis");
+    auto disabled = draft; disabled.editSequences[0].audioTracks[0].automation->enabled = false;
+    disabled.editSequences[0].audioTracks[0].clips[0].automation->envelope.enabled = false;
+    const auto dry = render(disabled,11,72011);
+    for (qint64 i = 0; i < 72000; ++i) for (int channel = 0; channel < 2; ++channel)
+        require(qFromLittleEndian<qint16>(dry.constData()+i*4+channel*2) == pattern(i+17,channel),"disabled automation changed dry PCM");
+    std::cout << "PASS isolated automation sample oracle, fades/balance/track gain, split/merge/crop/move/reuse and dry comparison\n";
+}
 void codec(Fixture& f)
 {
     const auto request = f.request(); QByteArray bytes;
@@ -400,6 +457,7 @@ int main(int argc, char** argv)
         qputenv("MLT_REPOSITORY", "Z:/invalid-development-plugin-path"); qputenv("MLT_PROFILES_PATH", "Z:/invalid-profiles");
         workerSuccess(fixture, app.arguments()[2]); directRequest(fixture, app.arguments()[2]);
         signedHandleWorker(fixture, app.arguments()[1], app.arguments()[2]);
+        automation(fixture, app.arguments()[1], app.arguments()[2]);
         monoWorker(fixture, app.arguments()[1], app.arguments()[2]);
         ducking(fixture, app.arguments()[1], app.arguments()[2]);
         failures(fixture, app.arguments()[2], app.arguments()[3]); inFlightCancellation(fixture, app.arguments()[2]);

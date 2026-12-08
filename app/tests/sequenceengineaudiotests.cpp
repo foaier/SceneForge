@@ -143,6 +143,34 @@ void render(Fixture& f, FrameRate rate, qint64 shift)
     std::cout << "PASS actual MLT rate=" << rate.numerator << '/' << rate.denominator << " shift=" << shift
         << " frames=" << positions.size() << " max_error=" << maximumError << " overlap/mute/gain/trim/gap/random/cancel/source-failure\n";
 }
+void automationResample(Fixture& f)
+{
+    f.sequence({30000,1001}); auto track = f.draft.editSequences[0].audioTracks[1];
+    auto& clip = track.clips[0]; clip.gainDb = 0;
+    AudioEnvelope envelope; envelope.gainDb.keys = {{0,-12},{48000,0}};
+    envelope.fadeIn = AudioFadeRange{0,12000}; envelope.balance.value = .25;
+    clip.automation = SequenceAudioAutomation{sequenceAudioSourceStart(clip),envelope};
+    f.draft.editSequences[0].audioTracks = {track};
+    const auto render = [&]() {
+        auto session = f.prepare(); auto cancel = std::make_shared<std::atomic_bool>(false); SequenceMltAudioGraph graph;
+        require(graph.prepare(session,cancel,&f.error),f.error); QByteArray result;
+        for (qint64 frame = 0; frame < graph.frameCount(); ++frame) {
+            SequenceAudioBlock block; require(graph.readFrame(frame,&block,&f.error),f.error); result.append(block.pcm);
+        }
+        return result;
+    };
+    const auto original = render();
+    for (qint64 i = 0; i < 48000; ++i) for (int channel = 0; channel < 2; ++channel) {
+        const double expected = .125 * std::pow(10.0,(-12+12*double(i)/48000)/20) * std::min(1.0,double(i)/12000) * (channel ? 1 : .75);
+        const auto actual = std::bit_cast<float>(qFromLittleEndian<quint32>(original.constData()+(i+123)*8+channel*4));
+        require(std::abs(actual-expected) < 2e-7,"44100 Hz automation differs from independent float reference");
+    }
+    SequenceCutPlan cut;
+    require(planSequenceCut(f.draft.editSequences[0],{"split",clip.id,{},24126},&cut,&f.error),f.error);
+    f.draft.editSequences[0] = cut.sequence;
+    require(render() == original,"44100 Hz split changed fractional resampling/automation phase");
+    std::cout << "PASS actual 44100 Hz automation, independent float samples and exact split phase\n";
+}
 void preparation(Fixture& f)
 {
     f.sequence({25, 1}); SequencePreparationLimits limits; limits.maximumAudioBytes = 128;
@@ -549,6 +577,7 @@ int main(int argc, char** argv)
         render(fixture, {24000, 1001}, 0); render(fixture, {30000, 1001}, 0); render(fixture, {60000, 1001}, 451LL * 48000 + 7);
         resampledDucking(fixture); finalVerification(fixture); compressed(fixture, application.arguments()[2]); rangeFile(fixture);
         mono(fixture); losslessCuts(application.arguments()[1]); assembledSamples(application.arguments()[1]); fineEditedSamples(application.arguments()[1]);
+        automationResample(fixture);
         return 0;
     } catch (const std::exception& exception) { std::cerr << exception.what() << '\n'; return 1; }
 }
