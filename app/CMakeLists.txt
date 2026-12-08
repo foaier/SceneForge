@@ -506,6 +506,7 @@ qt_add_qml_module(SceneForge
         qml/SequenceGraphicsDialog.qml
         qml/GraphicAnimationDialog.qml
         qml/SequenceSubtitleStyleDialog.qml
+        qml/SequenceAudioAutomationDialog.qml
         qml/SequencePreviewDialog.qml
         qml/SequenceScopesPanel.qml
         qml/MediaSupportDialog.qml
@@ -1114,6 +1115,12 @@ if(BUILD_TESTING)
     target_link_libraries(SequenceAudioAutomationTests PRIVATE sceneforge_core Qt6::Sql)
     target_compile_options(SequenceAudioAutomationTests PRIVATE -Wall -Wextra -Wpedantic -Werror)
     add_test(NAME SequenceAudioAutomationTests COMMAND SequenceAudioAutomationTests)
+    qt_add_executable(SequenceAudioAutomationWorkflowTests tests/sequenceaudioautomationworkflowtests.cpp)
+    target_link_libraries(SequenceAudioAutomationWorkflowTests PRIVATE sceneforge_core Qt6::Sql)
+    target_compile_options(SequenceAudioAutomationWorkflowTests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_test(NAME SequenceAudioAutomationWorkflowTests COMMAND SequenceAudioAutomationWorkflowTests)
+    set_tests_properties(SequenceAudioAutomationWorkflowTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     set_tests_properties(SequenceAudioAutomationTests PROPERTIES TIMEOUT 120
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     qt_add_executable(PcmResamplerTests tests/pcmresamplertests.cpp)

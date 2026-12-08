@@ -51,7 +51,7 @@ Dialog {
     }
     function clipStart(c, type) { return type === "video" ? c.startFrame * sequence.frameRate.denominator / sequence.frameRate.numerator : c.startSample / 48000 }
     function clipLength(c, type) { return type === "video" ? ((timing.videoLengths || {})[c.id] || 0) * sequence.frameRate.denominator / sequence.frameRate.numerator : ((timing.audioLengths || {})[c.id] || 0) / 48000 }
-    onClosed: { sources.cancel(); clipEditor.close(); newVersion.close(); sourceDialog.close(); removeDialog.close(); previewDialog.close(); subtitleDialog.close(); subtitleStyleDialog.close(); historyDialog.close(); formatDialog.close(); annotationsDialog.close(); originsDialog.close(); groupsDialog.close(); graphicsDialog.close(); animationDialog.close(); locksDialog.close(); moveDialog.close(); cutDialog.close(); assemblyDialog.close(); fineEditDialog.close(); effectsDialog.close(); retimeDialog.close(); transitionsDialog.close(); syncDialog.close(); multicamDialog.close(); productionDialog.close(); supportDialog.close(); proxyDialog.close(); limitedSourceDialog.close(); sources.clearReview() }
+    onClosed: { sources.cancel(); clipEditor.close(); newVersion.close(); sourceDialog.close(); removeDialog.close(); previewDialog.close(); subtitleDialog.close(); subtitleStyleDialog.close(); historyDialog.close(); formatDialog.close(); annotationsDialog.close(); originsDialog.close(); groupsDialog.close(); graphicsDialog.close(); animationDialog.close(); audioAutomationDialog.close(); locksDialog.close(); moveDialog.close(); cutDialog.close(); assemblyDialog.close(); fineEditDialog.close(); effectsDialog.close(); retimeDialog.close(); transitionsDialog.close(); syncDialog.close(); multicamDialog.close(); productionDialog.close(); supportDialog.close(); proxyDialog.close(); limitedSourceDialog.close(); sources.clearReview() }
     Connections {
         target: dialog.projects
         function onDraftChanged() { if (dialog.visible) dialog.stale = true }
@@ -113,6 +113,8 @@ Dialog {
         onInspectOrigin: function(contentId) { graphicsDialog.close(); originsDialog.showOrigins(dialog.baseline, contentId) } }
     GraphicAnimationDialog { id: animationDialog; projects: dialog.projects; onSaved: dialog.refresh()
         onPlaybackRequested: function(baseline, frame) { previewDialog.showPreview(baseline, frame) } }
+    SequenceAudioAutomationDialog { id: audioAutomationDialog; projects: dialog.projects; onSaved: dialog.refresh()
+        onPlaybackRequested: function(baseline) { previewDialog.showPreview(baseline, 0) } }
     contentItem: ColumnLayout {
         RowLayout {
             Layout.fillWidth: true
@@ -182,13 +184,14 @@ Dialog {
                         .arg(dialog.sequence.frameRate ? dialog.sequence.frameRate.numerator : 0).arg(dialog.sequence.frameRate ? dialog.sequence.frameRate.denominator : 1)
                         .arg(dialog.durationSeconds().toFixed(3)).arg(dialog.sequence.channels || 2)
                 }
-                RowLayout {
-                    visible: Boolean(dialog.sequence.versionId)
+                Flow {
+                    visible: Boolean(dialog.sequence.versionId); Layout.fillWidth: true; spacing: 8
                     Button { objectName: "addSequenceVideoTrack"; text: qsTr("添加画面轨"); enabled: dialog.editable; onClicked: dialog.applyEditResult(dialog.projects.addEditSequenceTrack(dialog.baseline, "video", qsTr("画面 %1").arg(dialog.sequence.videoTracks.length + 1))) }
                     Button { objectName: "addSequenceAudioTrack"; text: qsTr("添加声音轨"); enabled: dialog.editable; onClicked: dialog.applyEditResult(dialog.projects.addEditSequenceTrack(dialog.baseline, "audio", qsTr("声音 %1").arg(dialog.sequence.audioTracks.length + 1))) }
                     Button { objectName: "openSequencePreview"; text: qsTr("共同预览…"); enabled: dialog.editable; onClicked: previewDialog.showPreview(dialog.baseline) }
                     Button { objectName: "openSequenceSubtitles"; text: qsTr("字幕关联…"); enabled: dialog.editable; onClicked: subtitleDialog.showBindings(dialog.baseline) }
                     Button { objectName: "openSequenceGraphics"; text: qsTr("图片、标题与图形…"); enabled: dialog.editable; onClicked: graphicsDialog.showGraphics(dialog.baseline) }
+                    Button { objectName: "openAudioAutomation"; text: qsTr("声音自动化…"); Accessible.name: text; enabled: dialog.editable; onClicked: audioAutomationDialog.showEditor(dialog.baseline, "") }
                 }
                 Repeater {
                     model: dialog.projects.editSequences.filter(function(s) { return s.versionId === dialog.selectedVersion })

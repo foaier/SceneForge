@@ -20,6 +20,7 @@ QString name(const QString& key)
         {"automation", "声音自动化"}, {"envelope", "声音包络"}, {"balance", "左右平衡"},
         {"fadeIn", "声音淡入"}, {"fadeOut", "声音淡出"}, {"offsetSamples", "内容采样偏移"},
         {"sourceAnchor", "自动化原素材零点"}, {"sample", "内容采样位置"},
+        {"firstSample", "起点采样"}, {"endSample", "终点采样（不含）"},
         {"style", "字幕样式"}, {"background", "字幕背景色"},
         {"animation", "动画"}, {"offset", "已裁去内容时间"}, {"time", "内容局部时间"},
         {"videoTransitions", "画面转场"}, {"leftClipId", "前一片段"}, {"rightClipId", "后一片段"},

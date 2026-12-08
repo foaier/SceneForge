@@ -4,6 +4,7 @@
 #include "editsequencediff.h"
 #include <QCryptographicHash>
 #include <QJsonDocument>
+#include <algorithm>
 #include <stdexcept>
 
 namespace sceneforge::project {
@@ -46,6 +47,8 @@ QVariantMap ProjectController::editSequenceAudioAutomation(const QVariantMap& ba
     for (const auto& track : sequence->audioTracks) {
         targets.append(QVariantMap{{"id",track.id},{"label",track.name + QStringLiteral(" · 整轨")},
             {"kind","track"},{"configured",track.automation.has_value()},
+            {"locked",sequence->lockedIds.contains(track.id) || std::any_of(track.clips.cbegin(),track.clips.cend(),
+                [&](const auto& clip) { return sequence->lockedIds.contains(clip.id); })},
             {"envelope",audioEnvelopeJson(track.automation.value_or(media::AudioEnvelope{})).toVariantMap()},
             {"basis",QStringLiteral("时间线采样坐标；每秒 48000 个采样。复用偏移 %1 个采样。")
                 .arg(track.automation ? track.automation->offsetSamples : 0)}});
@@ -54,6 +57,7 @@ QVariantMap ProjectController::editSequenceAudioAutomation(const QVariantMap& ba
             targets.append(QVariantMap{{"id",clip.id},{"label",QStringLiteral("%1 · 片段 %2 · %3 秒起")
                     .arg(track.name,clip.id.left(8)).arg(double(clip.startSample)/48000,0,'f',3)},
                 {"kind","clip"},{"configured",clip.automation.has_value()},
+                {"locked",sequence->lockedIds.contains(track.id) || sequence->lockedIds.contains(clip.id)},
                 {"envelope",audioEnvelopeJson(clip.automation ? clip.automation->envelope : media::AudioEnvelope{}).toVariantMap()},
                 {"basis",QStringLiteral("以原素材 %1/%2 秒为零点，每秒 48000 个采样；裁剪、拆分及移动保留此基准。")
                     .arg(anchor.numerator).arg(anchor.denominator)}});
