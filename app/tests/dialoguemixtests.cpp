@@ -144,7 +144,7 @@ void workflow(const QString& root)
     QString legacy;
     db(database, [&](auto& connection) { legacy = scalar(connection, "SELECT group_concat(data_json,'|') FROM dialogue_lines"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=33"); });
     require(c.openProject(path) && c.closeProject(), c.errorMessage());
-    db(database, [&](auto& connection) { require(scalar(connection, "PRAGMA user_version") == "62" && scalar(connection, "SELECT group_concat(data_json,'|') FROM dialogue_lines") == legacy, "migration rewrote legacy JSON"); });
+    db(database, [&](auto& connection) { require(scalar(connection, "PRAGMA user_version") == "63" && scalar(connection, "SELECT group_concat(data_json,'|') FROM dialogue_lines") == legacy, "migration rewrote legacy JSON"); });
     require(!QDir(QDir(path).filePath("backups/migrations")).entryList({"before-schema-34-*.sqlite"}, QDir::Files).isEmpty(), "missing migration backup");
     db(database, [](auto& connection) { sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=33"); sql(connection, "UPDATE dialogue_lines SET data_json=json_set(data_json,'$.audioCandidates[0].mixSettings',json('{\"gain\":1,\"muted\":false}'))"); });
     QByteArray savedBytes;

@@ -172,7 +172,7 @@ void packageAndMigration()
     Fixture legacy; require(legacy.c.closeProject(), legacy.c.errorMessage());
     database(legacy.dbPath, [&](auto& db) { content = scalar(db, "SELECT data_json FROM edit_sequence_versions"); history = scalar(db, "SELECT data_json FROM edit_sequence_history"); execute(db, "PRAGMA user_version=45"); });
     require(legacy.c.openProject(legacy.projectPath) && legacy.c.closeProject(), legacy.c.errorMessage());
-    database(legacy.dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "62" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == content
+    database(legacy.dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "63" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == content
         && scalar(db, "SELECT data_json FROM edit_sequence_history") == history, "migration rewrote legacy bytes"); });
     require(QDir(legacy.projectPath + "/backups/migrations").entryList({"before-schema-46-*.sqlite"}, QDir::Files).size() == 1, "migration backup missing");
     // 图片也可能只存在于作品级快照中，不能绕过旧库格式检查。

@@ -167,7 +167,7 @@ void migration()
         history = scalar(db, "SELECT data_json FROM edit_sequence_history");
     });
     require(f.c.openProject(f.path) && f.c.closeProject(), f.c.errorMessage());
-    database(f.dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "62" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == content
+    database(f.dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "63" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == content
         && scalar(db, "SELECT data_json FROM edit_sequence_history") == history, "migration rewrote old JSON"); });
     const auto backups = QDir(QDir(f.path).filePath("backups/migrations")).entryInfoList({"before-schema-43-*.sqlite"}, QDir::Files);
     require(backups.size() == 1, "presentation backup absent");

@@ -209,7 +209,7 @@ void migration()
     });
     require(c.openProject(f.path) && c.closeProject(), c.errorMessage());
     database(f.dbPath, [&](auto& db) {
-        require(scalar(db, "PRAGMA user_version") == "62" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == sequenceJson
+        require(scalar(db, "PRAGMA user_version") == "63" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == sequenceJson
             && scalar(db, "SELECT data_json FROM edit_sequence_history") == historyJson, "migration rewrote old snapshots");
     });
     const auto backups = QDir(QDir(f.path).filePath("backups/migrations")).entryInfoList({"before-schema-39-*.sqlite"}, QDir::Files);

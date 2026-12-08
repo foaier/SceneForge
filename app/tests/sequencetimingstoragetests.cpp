@@ -109,7 +109,7 @@ void migration()
     });
     require(c.openProject(f.path) && c.closeProject(), c.errorMessage());
     database(f.databasePath, [&](auto& db) {
-        require(scalar(db, "PRAGMA user_version") == "62" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == content
+        require(scalar(db, "PRAGMA user_version") == "63" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == content
             && scalar(db, "SELECT data_json FROM edit_sequence_history") == history, "timing migration rewrote old JSON");
     });
     const auto backups = QDir(QDir(f.path).filePath("backups/migrations")).entryInfoList({"before-schema-40-*.sqlite"}, QDir::Files);

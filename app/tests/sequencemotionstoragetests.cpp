@@ -114,7 +114,7 @@ void migration()
     Fixture f; f.apply(f.request("blur")); require(f.projects.closeProject(),f.projects.errorMessage()); QString before, history;
     database(f.dbPath,[&](auto& db) { before = scalar(db,"SELECT data_json FROM edit_sequence_versions"); history = scalar(db,"SELECT data_json FROM edit_sequence_history"); sql(db,"PRAGMA user_version=59"); });
     const bool opened = f.projects.openProject(f.path); require(opened,f.projects.errorMessage());
-    database(f.dbPath,[&](auto& db) { require(scalar(db,"PRAGMA user_version") == "62" && scalar(db,"SELECT data_json FROM edit_sequence_versions") == before
+    database(f.dbPath,[&](auto& db) { require(scalar(db,"PRAGMA user_version") == "63" && scalar(db,"SELECT data_json FROM edit_sequence_versions") == before
         && scalar(db,"SELECT data_json FROM edit_sequence_history") == history,"schema60 changed old filter JSON"); });
     const auto backups = QDir(f.path+"/backups/migrations").entryList({"before-schema-60-*.sqlite"},QDir::Files); require(backups.size() == 1,"missing schema59 backup");
     database(f.path+"/backups/migrations/"+backups[0],[&](auto& db) { require(scalar(db,"PRAGMA user_version") == "59"

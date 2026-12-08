@@ -163,7 +163,7 @@ void reusePackagesAndMigration()
     Fixture old; require(old.c.closeProject(), old.c.errorMessage()); QString content, history;
     database(old.dbPath, [&](auto& db) { content = scalar(db, "SELECT data_json FROM edit_sequence_versions"); history = scalar(db, "SELECT data_json FROM edit_sequence_history"); sql(db, "PRAGMA user_version=46"); });
     require(old.c.openProject(old.path) && old.c.closeProject(), old.c.errorMessage());
-    database(old.dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "62" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == content
+    database(old.dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "63" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == content
         && scalar(db, "SELECT data_json FROM edit_sequence_history") == history, "lock migration rewrote legacy snapshots"); });
     require(QDir(old.path + "/backups/migrations").entryList({"before-schema-47-*.sqlite"}, QDir::Files).size() == 1, "lock migration backup missing");
     std::cout << "PASS independent reuse/episode remapping, packages, future lock refusal and byte-preserving migration backup\n";

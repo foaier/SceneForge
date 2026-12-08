@@ -88,7 +88,7 @@ void migration()
     require(f.c.closeProject(), f.c.errorMessage()); QString current, history;
     database(f.dbPath, [&](auto& db) { current = scalar(db, "SELECT data_json FROM edit_sequence_versions"); history = scalar(db, "SELECT data_json FROM edit_sequence_history"); sql(db, "PRAGMA user_version=55"); });
     require(f.c.openProject(f.path), f.c.errorMessage());
-    database(f.dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "62" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == current
+    database(f.dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "63" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == current
         && scalar(db, "SELECT data_json FROM edit_sequence_history") == history, "migration rewrote legacy bytes"); });
     const auto backups = QDir(f.path + "/backups/migrations").entryList({"before-schema-56-*.sqlite"}, QDir::Files);
     require(backups.size() == 1, "missing pre-migration backup");

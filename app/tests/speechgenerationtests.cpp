@@ -149,7 +149,7 @@ void verifyMigration(const QString& root, const platform::NativeSpeechVoice& voi
     require(c.closeProject(), c.errorMessage()); QString original;
     db(database, [&](auto& connection) { original = scalar(connection, "SELECT data_json FROM dialogue_lines"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=30"); });
     require(c.openProject(path) && c.closeProject(), c.errorMessage());
-    db(database, [&](auto& connection) { require(scalar(connection, "PRAGMA user_version") == "62"
+    db(database, [&](auto& connection) { require(scalar(connection, "PRAGMA user_version") == "63"
         && scalar(connection, "SELECT data_json FROM dialogue_lines") == original, "Migration rewrote legacy data"); });
     require(!QDir(QDir(path).filePath("backups/migrations")).entryList({"before-schema-31-*.sqlite"}, QDir::Files).isEmpty(), "v30 backup missing");
     for (const auto& mutation : {QStringLiteral("json_set(data_json,'$.audioCandidates[0].generation',json('{}'))"),

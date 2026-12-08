@@ -200,7 +200,7 @@ void migration(const QString& root, const platform::NativeSpeechVoice& voice)
     require(c.closeProject(), c.errorMessage()); QString original, profile;
     db(database, [&](auto& connection) { original = scalar(connection, "SELECT data_json FROM dialogue_lines"); profile = scalar(connection, "SELECT settings_json FROM voice_profiles"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=32"); });
     require(c.openProject(path) && c.closeProject(), c.errorMessage());
-    db(database, [&](auto& connection) { require(scalar(connection, "PRAGMA user_version") == "62" && scalar(connection, "SELECT data_json FROM dialogue_lines") == original
+    db(database, [&](auto& connection) { require(scalar(connection, "PRAGMA user_version") == "63" && scalar(connection, "SELECT data_json FROM dialogue_lines") == original
         && scalar(connection, "SELECT settings_json FROM voice_profiles") == profile, "Migration rewrote old JSON or saved role selection"); });
     require(!QDir(QDir(path).filePath("backups/migrations")).entryList({"before-schema-33-*.sqlite"}, QDir::Files).isEmpty(), "Migration backup missing");
     db(database, [](auto& connection) { sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=32"); sql(connection, "UPDATE dialogue_lines SET data_json=json_set(data_json,'$.speechPlan',json('{}'))"); });

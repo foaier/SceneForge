@@ -199,7 +199,7 @@ void migration()
     Fixture legacy; require(legacy.c.closeProject(), legacy.c.errorMessage()); QString content, history;
     database(legacy.dbPath, [&](auto& db) { content = scalar(db, "SELECT data_json FROM edit_sequence_versions"); history = scalar(db, "SELECT data_json FROM edit_sequence_history"); sql(db, "PRAGMA user_version=47"); });
     require(legacy.c.openProject(legacy.path) && legacy.c.closeProject(), legacy.c.errorMessage());
-    database(legacy.dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "62" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == content
+    database(legacy.dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "63" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == content
         && scalar(db, "SELECT data_json FROM edit_sequence_history") == history, "window migration rewrote old data"); });
     require(QDir(legacy.path + "/backups/migrations").entryList({"before-schema-48-*.sqlite"}, QDir::Files).size() == 1, "window migration backup missing");
     Fixture future; const auto original = future.sequence(); const auto values = request(original.videoTracks[0].clips[0].id, "38");

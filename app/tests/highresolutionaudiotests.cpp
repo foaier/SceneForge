@@ -135,11 +135,11 @@ void migration(const QString& root)
     require(sound.importRecording(id(c.soundCues()), QUrl::fromLocalFile(file), "Original", "Self", "unknown", {}), sound.message());
     waitFor([&] { return !sound.busy(); }); require(sound.status() == "completed", sound.message());
     const auto path = c.currentProjectPath(), database = QDir(path).filePath("project.sqlite"); require(c.closeProject(), c.errorMessage());
-    db(database, [&](auto& connection) { require(scalar(connection, "PRAGMA user_version") == "62", "new schema wrong"); });
+    db(database, [&](auto& connection) { require(scalar(connection, "PRAGMA user_version") == "63", "new schema wrong"); });
     const QString select = "SELECT data_json FROM dialogue_lines LIMIT 1"; QString original;
     db(database, [&](auto& connection) { original = scalar(connection, select); sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=29"); });
     require(c.openProject(path) && c.closeProject(), c.errorMessage());
-    db(database, [&](auto& connection) { require(scalar(connection, select) == original && scalar(connection, "PRAGMA user_version") == "62", "migration rewrote old confirmation"); });
+    db(database, [&](auto& connection) { require(scalar(connection, select) == original && scalar(connection, "PRAGMA user_version") == "63", "migration rewrote old confirmation"); });
     require(QDir(QDir(path).filePath("backups/migrations")).entryList({"before-schema-30-*.sqlite"}, QDir::Files).size() == 1, "migration backup missing");
     for (const auto& mutation : {QStringLiteral("json_set(data_json,'$.audioCandidates[0].format.encoding','float')"),
                                 QStringLiteral("json_set(data_json,'$.audioCandidates[0].format.bitsPerSample',24,'$.audioCandidates[0].format.frameBytes',3)"),

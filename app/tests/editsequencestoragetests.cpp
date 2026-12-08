@@ -85,7 +85,7 @@ void persistence()
     ProjectDraft reopened;
     require(r.loadDraft(&reopened, &error) && reopened.editSequences == draft.editSequences, error);
     db(database, [&](auto& d) {
-        require(scalar(d, "PRAGMA user_version") == "62", "new schema version");
+        require(scalar(d, "PRAGMA user_version") == "63", "new schema version");
         require(scalar(d, "SELECT count(*) FROM content_history WHERE scope_type='project' AND json_array_length(snapshot_json,'$.editSequences')=2").toInt() > 0,
             "missing sequence history");
     });

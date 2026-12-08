@@ -181,7 +181,7 @@ void verifyMigration(const QString& root, const platform::NativeSpeechVoice& voi
         profile = scalar(connection, "SELECT settings_json FROM voice_profiles"); dialogue = scalar(connection, "SELECT data_json FROM dialogue_lines"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=31");
     });
     require(c.openProject(path) && c.closeProject(), c.errorMessage());
-    db(database, [&](auto& connection) { require(scalar(connection, "PRAGMA user_version") == "62"
+    db(database, [&](auto& connection) { require(scalar(connection, "PRAGMA user_version") == "63"
         && scalar(connection, "SELECT settings_json FROM voice_profiles") == profile && scalar(connection, "SELECT data_json FROM dialogue_lines") == dialogue, "Migration changed legacy JSON"); });
     require(!QDir(QDir(path).filePath("backups/migrations")).entryList({"before-schema-32-*.sqlite"}, QDir::Files).isEmpty(), "v31 backup missing");
     // 不能先更新版本号、随后才发现对白语义损坏，迁移检查须涵盖关联输入。

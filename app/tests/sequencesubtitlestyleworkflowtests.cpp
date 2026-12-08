@@ -139,7 +139,7 @@ void migration()
     Fixture f; require(f.c.closeProject(),f.c.errorMessage()); QString old,history;
     database(f.dbPath,[&](auto& db){sql(db,"PRAGMA user_version=61"); old=scalar(db,"SELECT data_json FROM edit_sequence_versions"); history=scalar(db,"SELECT data_json FROM edit_sequence_history");});
     require(f.c.openProject(f.path) && f.c.closeProject(),f.c.errorMessage());
-    database(f.dbPath,[&](auto& db){require(scalar(db,"PRAGMA user_version") == "62" && scalar(db,"SELECT data_json FROM edit_sequence_versions") == old
+    database(f.dbPath,[&](auto& db){require(scalar(db,"PRAGMA user_version") == "63" && scalar(db,"SELECT data_json FROM edit_sequence_versions") == old
         && scalar(db,"SELECT data_json FROM edit_sequence_history") == history,"subtitle migration rewrote legacy JSON");});
     const auto backups = QDir(f.path+"/backups/migrations").entryList({"before-schema-62-*.sqlite"},QDir::Files);
     require(backups.size() == 1,"subtitle style migration backup missing");

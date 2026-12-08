@@ -135,7 +135,7 @@ void transactionsMigrationAndPackages() {
     require(c.closeProject(), c.errorMessage()); QString legacy, history;
     database(dbPath, [&](auto& db) { legacy = scalar(db, "SELECT data_json FROM edit_sequence_versions"); history = scalar(db, "SELECT data_json FROM edit_sequence_history"); sql(db, "PRAGMA user_version=50"); });
     require(c.openProject(path), c.errorMessage());
-    database(dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "62" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == legacy
+    database(dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "63" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == legacy
         && scalar(db, "SELECT data_json FROM edit_sequence_history") == history, "migration rewrote old snapshots"); });
     require(QDir(path + "/backups/migrations").entryList({"before-schema-51-*.sqlite"}, QDir::Files).size() == 1, "backup absent");
     const auto request = values(original.episodeId + "/shot/" + shot, "complete", {}, "核对镜头节奏");

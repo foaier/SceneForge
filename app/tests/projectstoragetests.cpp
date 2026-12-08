@@ -387,8 +387,8 @@ void verifySchemaMigration()
         QStringLiteral("backups/migrations"));
     const QFileInfoList backups = QDir(migrationBackupDirectory).entryInfoList(
         QStringList{QStringLiteral("*.sqlite")}, QDir::Files);
-    require(backups.size() == 62 - 1,
-            QStringLiteral("逐版本迁移应生成 61 份备份，实际为 %1 份。").arg(backups.size()));
+    require(backups.size() == 63 - 1,
+            QStringLiteral("逐版本迁移应生成 62 份备份，实际为 %1 份。").arg(backups.size()));
     repository.closeProject();
 
     // 完整迁移必须一次到达当前版本，且每一步备份都保留升级前的版本。
@@ -411,9 +411,9 @@ void verifySchemaMigration()
         return version;
     };
     const int migratedVersion = readSchemaVersion(QDir(projectPath).filePath(QStringLiteral("project.sqlite")));
-    require(migratedVersion == 62,
-            QStringLiteral("完整迁移停在 schema v%1，未到达 v62。").arg(migratedVersion));
-    for (int sourceVersion = 1; sourceVersion < 62; ++sourceVersion) {
+    require(migratedVersion == 63,
+            QStringLiteral("完整迁移停在 schema v%1，未到达 v63。").arg(migratedVersion));
+    for (int sourceVersion = 1; sourceVersion < 63; ++sourceVersion) {
         const auto matchingBackups = QDir(migrationBackupDirectory).entryInfoList(
             QStringList{QStringLiteral("before-schema-%1-*.sqlite").arg(sourceVersion + 1)}, QDir::Files);
         require(matchingBackups.size() == 1,
@@ -455,7 +455,7 @@ void verifySchemaTwoMigration()
         QStringLiteral("backups/migrations"));
     const QFileInfoList backups = QDir(migrationBackupDirectory).entryInfoList(
         QStringList{QStringLiteral("*.sqlite")}, QDir::Files);
-    require(backups.size() == 62 - 2,
+    require(backups.size() == 63 - 2,
             QStringLiteral("schema v2 的逐版本迁移没有分别生成备份。"));
 
     const QString connectionName = QStringLiteral("schema-version-check-")
@@ -467,7 +467,7 @@ void verifySchemaTwoMigration()
         require(database.open(), database.lastError().text());
         QSqlQuery query(database);
         require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next()
-                && query.value(0).toInt() == 62,
+                && query.value(0).toInt() == 63,
                 QStringLiteral("schema v2 作品未升级到当前 schema v44。"));
         require(query.exec(QStringLiteral(
                     "SELECT count(*) FROM sqlite_master WHERE type='table' "
@@ -552,7 +552,7 @@ void verifySchemaThreeMigration()
         require(database.open(), database.lastError().text());
         QSqlQuery query(database);
         require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next()
-                && query.value(0).toInt() == 62,
+                && query.value(0).toInt() == 63,
                 QStringLiteral("schema v3 作品没有升级到 schema v44。"));
         database.close();
     }
@@ -562,7 +562,7 @@ void verifySchemaThreeMigration()
             QStringLiteral("backups/migrations")))
                                       .entryInfoList(QStringList{QStringLiteral("*.sqlite")},
                                                      QDir::Files);
-    require(backups.size() == 62 - 3,
+    require(backups.size() == 63 - 3,
             QStringLiteral("schema v3 迁移前没有生成可校验备份。"));
 }
 
@@ -715,7 +715,7 @@ void verifySchemaFourBibleMigration()
         require(database.open(), database.lastError().text());
         QSqlQuery query(database);
         require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next()
-                    && query.value(0).toInt() == 62,
+                    && query.value(0).toInt() == 63,
                 QStringLiteral("schema v4 迁移没有继续完成 v5 到 v21。"));
         database.close();
     }
@@ -724,7 +724,7 @@ void verifySchemaFourBibleMigration()
                                            QStringLiteral("backups/migrations")))
                                       .entryInfoList(QStringList{QStringLiteral("*.sqlite")},
                                                      QDir::Files);
-    require(backups.size() == 62 - 4, QStringLiteral("schema v4 迁移前没有生成数据库备份。"));
+    require(backups.size() == 63 - 4, QStringLiteral("schema v4 迁移前没有生成数据库备份。"));
 }
 
 void verifyStructuredStoryAndScriptWorkflow()
@@ -2096,7 +2096,7 @@ void verifySchemaEightToNineMigration()
         require(database.open(), QStringLiteral("无法校验迁移后的作品数据库。"));
         QSqlQuery query(database);
         require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next()
-                    && query.value(0).toInt() == 62,
+                    && query.value(0).toInt() == 63,
                 QStringLiteral("schema v8 作品没有迁移到 schema v44。"));
         database.close();
     }
@@ -2553,7 +2553,7 @@ void verifySchemaNineToElevenMigration()
         require(database.open(), database.lastError().text());
         QSqlQuery query(database);
         require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next()
-                    && query.value(0).toInt() == 62,
+                    && query.value(0).toInt() == 63,
                 QStringLiteral("schema v9 作品没有迁移到 schema v44。"));
         require(query.exec(QStringLiteral(
                     "SELECT count(*) FROM sqlite_master WHERE type='table' "
@@ -2575,7 +2575,7 @@ void verifySchemaNineToElevenMigration()
     const QFileInfoList backups = QDir(QDir(projectPath).filePath(
                                            QStringLiteral("backups/migrations")))
                                       .entryInfoList({QStringLiteral("before-schema-*.sqlite")}, QDir::Files);
-    require(backups.size() == 62 - 9,
+    require(backups.size() == 63 - 9,
             QStringLiteral("schema v9→v44 逐版本迁移没有分别生成迁移前备份：%1 项。")
                 .arg(backups.size()));
 }

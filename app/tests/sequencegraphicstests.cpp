@@ -159,7 +159,7 @@ void migration()
     });
     require(f.c.openProject(f.path) && f.c.closeProject(), f.c.errorMessage());
     database(f.dbPath, [&](auto& db) {
-        require(scalar(db, "PRAGMA user_version") == "62" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == content
+        require(scalar(db, "PRAGMA user_version") == "63" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == content
             && scalar(db, "SELECT data_json FROM edit_sequence_history") == history, "migration rewrote old JSON");
     });
     const auto backups = QDir(QDir(f.path).filePath("backups/migrations")).entryInfoList({"before-schema-45-*.sqlite"}, QDir::Files);
@@ -305,7 +305,7 @@ void animationMigration()
     Fixture f; f.add(); require(f.c.closeProject(),f.c.errorMessage()); QString old, history;
     database(f.dbPath,[&](auto& db) { old = scalar(db,"SELECT data_json FROM edit_sequence_versions"); history = scalar(db,"SELECT data_json FROM edit_sequence_history"); sql(db,"PRAGMA user_version=60"); });
     require(f.c.openProject(f.path),f.c.errorMessage());
-    database(f.dbPath,[&](auto& db) { require(scalar(db,"PRAGMA user_version") == "62" && scalar(db,"SELECT data_json FROM edit_sequence_versions") == old
+    database(f.dbPath,[&](auto& db) { require(scalar(db,"PRAGMA user_version") == "63" && scalar(db,"SELECT data_json FROM edit_sequence_versions") == old
         && scalar(db,"SELECT data_json FROM edit_sequence_history") == history,"schema61 rewrote old JSON"); });
     const auto backups = QDir(f.path+"/backups/migrations").entryList({"before-schema-61-*.sqlite"},QDir::Files);
     require(backups.size() == 1,"schema60 backup missing");

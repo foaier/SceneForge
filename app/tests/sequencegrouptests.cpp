@@ -209,7 +209,7 @@ void migration()
     Fixture f; require(f.c.closeProject(), f.c.errorMessage()); QString content, history;
     database(f.dbPath, [&](auto& db) { sql(db, "PRAGMA user_version=41"); content = scalar(db, "SELECT data_json FROM edit_sequence_versions"); history = scalar(db, "SELECT data_json FROM edit_sequence_history"); });
     require(f.c.openProject(f.path) && f.c.closeProject(), f.c.errorMessage());
-    database(f.dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "62" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == content
+    database(f.dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "63" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == content
         && scalar(db, "SELECT data_json FROM edit_sequence_history") == history, "migration rewrote old bytes"); });
     const auto backups = QDir(QDir(f.path).filePath("backups/migrations")).entryInfoList({"before-schema-42-*.sqlite"}, QDir::Files);
     require(backups.size() == 1, "group migration backup absent");

@@ -114,7 +114,7 @@ void migrationAndLegacyBytes()
         sql(db, "PRAGMA user_version=51");
     });
     require(f.c.openProject(f.path), f.c.errorMessage());
-    database(f.dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "62"
+    database(f.dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "63"
         && scalar(db, "SELECT data_json FROM edit_sequence_versions") == content && scalar(db, "SELECT data_json FROM edit_sequence_history") == history, "migration rewrote old bytes"); });
     const auto backups = QDir(f.path + "/backups/migrations").entryList({"before-schema-52-*.sqlite"}, QDir::Files);
     require(backups.size() == 1, "migration backup missing");

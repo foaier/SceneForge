@@ -397,7 +397,7 @@ void verifyMigration()
     };
     withDatabase(path, [](QSqlDatabase& db) {
         QSqlQuery query(db);
-        require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next() && query.value(0).toInt() == 62,
+        require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next() && query.value(0).toInt() == 63,
             QStringLiteral("未升级到当前 v22"));
         require(query.exec(QStringLiteral("SELECT workflow_status FROM shots")) && query.next()
             && query.value(0).toString() == QStringLiteral("to_design"), QStringLiteral("旧镜头进度迁移默认值错误"));

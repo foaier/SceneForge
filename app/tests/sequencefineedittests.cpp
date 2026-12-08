@@ -195,7 +195,7 @@ void transactionsAndMigration()
     Fixture old; require(old.c.closeProject(), old.c.errorMessage()); const auto dbPath = old.path + "/project.sqlite"; QString json, oldHistory;
     database(dbPath, [&](auto& db) { json = scalar(db, "SELECT data_json FROM edit_sequence_versions"); oldHistory = scalar(db, "SELECT data_json FROM edit_sequence_history"); sql(db, "PRAGMA user_version=48"); });
     require(old.c.openProject(old.path) && old.c.closeProject(), old.c.errorMessage());
-    database(dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "62" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == json
+    database(dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "63" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == json
         && scalar(db, "SELECT data_json FROM edit_sequence_history") == oldHistory, "migration changed legacy bytes"); });
     require(QDir(old.path + "/backups/migrations").entryList({"before-schema-49-*.sqlite"}, QDir::Files).size() == 1, "migration backup missing");
     require(c.closeProject(), c.errorMessage());

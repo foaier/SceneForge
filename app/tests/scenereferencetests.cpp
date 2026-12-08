@@ -291,7 +291,7 @@ void verifyMigrationAndFailure()
     require(c.openProject(path) && links(c, scene).isEmpty(), c.errorMessage());
     withDatabase(file, [](QSqlDatabase& db) {
         QSqlQuery query(db);
-        require(query.exec("PRAGMA user_version") && query.next() && query.value(0).toInt() == 62, QStringLiteral("迁移版本错误"));
+        require(query.exec("PRAGMA user_version") && query.next() && query.value(0).toInt() == 63, QStringLiteral("迁移版本错误"));
         require(query.exec("SELECT evidence,review_status,reason,created_at,updated_at FROM story_impact_findings WHERE impact_id='legacy'")
             && query.next() && query.value(0) == QStringLiteral("原始证据") && query.value(1) == "intentional"
             && query.value(2) == QStringLiteral("原始理由") && query.value(3) == "old-created" && query.value(4) == "old-updated",
