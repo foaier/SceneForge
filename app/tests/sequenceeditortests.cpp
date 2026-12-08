@@ -44,14 +44,14 @@ struct Fixture {
     ProjectController project;
     media::SequenceSourceController source;
     QString version, shot, wave;
-    explicit Fixture(const QString& worker) : source(&project, nullptr, worker)
+    explicit Fixture(const QString& worker, media::FrameRate rate = {25, 1}) : source(&project, nullptr, worker)
     {
         require(project.setLibraryRoot(root.filePath("library")) && project.createProject("Editor", {}, "series")
             && project.createScene() && project.createShot(project.scenes()[0].toMap()["id"].toString()), project.errorMessage());
         shot = project.shots()[0].toMap()["id"].toString();
         wave = root.filePath("original.wav"); require(writeSilentWave(wave, 1200), "write real WAV");
         require(project.importShotMediaAsset(shot, "audio", QUrl::fromLocalFile(wave), "audio_other"), project.errorMessage());
-        version = project.createEditSequence(project.editSequenceSnapshot(), "First cut", "中文", 25, 1, 320, 180);
+        version = project.createEditSequence(project.editSequenceSnapshot(), "First cut", "中文", rate.numerator, rate.denominator, 320, 180);
         require(!version.isEmpty(), project.errorMessage());
     }
     QVariantMap baseline() { return project.editSequenceSnapshot(version); }
@@ -89,6 +89,9 @@ void editingAndRollback(const QString& worker)
             {{"start", .5}}, {{"start", true}}, {{"gainDb", 13}}, {{"sourceIn", ""}}, {{"unexpected", 1}}}) {
         require(!p.changeEditSequenceClip(f.baseline(), clip.id, fields) && f.sequence() == edited, "invalid edit changed sequence");
     }
+    require(p.undoEditSequence(f.baseline()) && sameSequenceContent(f.sequence(), initial), "real recording trim/gain/mute undo lost content");
+    require(p.redoEditSequence(f.baseline()) && sameSequenceContent(f.sequence(), edited) && bytes(f.wave) == original,
+        "real recording redo changed media or restored wrong sample range");
     require(p.addEditSequenceTrack(f.baseline(), "audio", "Effects"), p.errorMessage());
     const auto addedTrack = f.sequence().audioTracks[1].id;
     require(p.changeEditSequenceTrack(f.baseline(), addedTrack, "Silent effects", false, -1), p.errorMessage());
@@ -153,8 +156,42 @@ void actualVideo(const QString& worker, const QString& ffmpeg)
     require(!p.changeEditSequenceClip(f.baseline(), clip.id, {{"start", 1}}), "move into adjacent clip accepted");
     require(p.changeEditSequenceClip(f.baseline(), clip.id, {{"sourceIn", 2}, {"sourceOut", 20}, {"start", 2}}), p.errorMessage());
     f.version = p.createEditSequence(p.editSequenceSnapshot(), "Different rate", "中文", 30000, 1001, 180, 320);
-    require(!f.version.isEmpty(), p.errorMessage()); f.add("video"); f.complete("failed");
-    require(f.source.message().contains("帧率") && f.sequence().videoTracks[0].clips.empty(), "rate mismatch accepted");
+    require(!f.version.isEmpty(), p.errorMessage()); f.add("video"); f.complete();
+    const auto converted = f.sequence().videoTracks[0].clips[0];
+    require(converted.sourceRate == media::FrameRate{25, 1} && converted.sourceIn == 0 && converted.sourceOut == 25
+        && sequenceVideoFrameCount(converted, {30000, 1001}) == 30, "mixed-rate import changed native frames or timeline duration");
+}
+void timecodeVideoEdits(const QString& worker, const QString& ffmpeg)
+{
+    Fixture f(worker, {30000, 1001}); auto& p = f.project;
+    const auto video = f.root.filePath("fractional.mp4");
+    QProcess encoder; encoder.start(ffmpeg, {"-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=160x90:r=30000/1001:d=1",
+        "-vf", "setsar=1,setfield=prog,setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709",
+        "-c:v", "libopenh264", "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709",
+        "-color_trc", "bt709", "-color_range", "tv", "-chroma_sample_location", "left", video});
+    require(encoder.waitForFinished(30000) && encoder.exitCode() == 0, QString::fromUtf8(encoder.readAllStandardError()));
+    const auto original = bytes(video);
+    require(p.importShotMediaAsset(f.shot, "video", QUrl::fromLocalFile(video), "video_reference"), p.errorMessage());
+    f.add("video"); f.complete(); const auto clip = f.sequence().videoTracks[0].clips[0];
+    require(clip.sourceFrameCount == 30 && clip.sourceRate == media::FrameRate{30000, 1001}, "fractional source facts missing");
+    const auto copy = p.copyEditSequence(f.baseline(), "Before timecode edit"); require(!copy.isEmpty(), p.errorMessage());
+    const auto input = p.convertSequencePosition("00:00:00;01", 30000, 1001, "df", "frames");
+    const auto output = p.convertSequencePosition("00:00:00;29", 30000, 1001, "df", "frames");
+    const auto start = p.convertSequencePosition("00:01:00;02", 30000, 1001, "df", "frames");
+    require(input["ok"].toBool() && output["ok"].toBool() && start["ok"].toBool(), "timecode rejected");
+    require(p.changeEditSequenceClip(f.baseline(), clip.id, {{"sourceIn", input["text"]}, {"sourceOut", output["text"]}, {"start", start["text"]}}), p.errorMessage());
+    const auto edited = f.sequence(); const auto& changed = edited.videoTracks[0].clips[0];
+    require(changed.sourceIn == 1 && changed.sourceOut == 29 && changed.startFrame == 1800 && bytes(video) == original, "DF edit moved wrong frame or changed source");
+    const auto database = QDir(p.currentProjectPath()).filePath("project.sqlite");
+    sql(database, "CREATE TRIGGER timecode_fail BEFORE INSERT ON edit_sequence_versions BEGIN SELECT RAISE(ABORT,'timecode test failure'); END");
+    require(!p.changeEditSequenceClip(f.baseline(), clip.id, {{"start", 1801}}) && f.sequence() == edited, "failed one-frame save changed current state");
+    sql(database, "DROP TRIGGER timecode_fail");
+    require(p.changeEditSequenceClip(f.baseline(), clip.id, {{"start", 1801}}), p.errorMessage());
+    const auto path = p.currentProjectPath(); require(p.closeProject() && p.openProject(path), p.errorMessage());
+    const auto persisted = f.sequence().videoTracks[0].clips[0];
+    require(persisted.startFrame == 1801 && p.convertSequencePosition(QString::number(persisted.startFrame), 30000, 1001, "frames", "df")["text"] == "00:01:00;03", "one-frame DF position not preserved after reopen");
+    const auto originalClip = p.editSequenceSnapshot(copy)["sequence"].toMap()["videoTracks"].toList()[0].toMap()["clips"].toList()[0].toMap();
+    require(originalClip["startFrame"].toLongLong() == 0 && originalClip["sourceIn"].toLongLong() == 0, "independent version changed");
 }
 void adoptedLanguage(const QString& worker)
 {
@@ -189,7 +226,7 @@ int main(int argc, char** argv)
     try {
         require(argc == 3, "expected worker and FFmpeg paths");
         const auto worker = QString::fromLocal8Bit(argv[1]), ffmpeg = QString::fromLocal8Bit(argv[2]);
-        editingAndRollback(worker); asynchronousFailures(worker); actualVideo(worker, ffmpeg); adoptedLanguage(worker);
+        editingAndRollback(worker); asynchronousFailures(worker); actualVideo(worker, ffmpeg); timecodeVideoEdits(worker, ffmpeg); adoptedLanguage(worker);
         std::cout << "Real source editing, rollback, cancellation, language isolation and reopen passed.\n"; return 0;
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }

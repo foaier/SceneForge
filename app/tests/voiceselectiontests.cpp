@@ -178,21 +178,21 @@ void verifyMigration(const QString& root, const platform::NativeSpeechVoice& voi
     refresh(speech); const auto first = generate(c, speech, line, voice.id, 0);
     require(c.closeProject(), c.errorMessage()); QString profile, dialogue;
     db(database, [&](auto& connection) {
-        profile = scalar(connection, "SELECT settings_json FROM voice_profiles"); dialogue = scalar(connection, "SELECT data_json FROM dialogue_lines"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=31");
+        profile = scalar(connection, "SELECT settings_json FROM voice_profiles"); dialogue = scalar(connection, "SELECT data_json FROM dialogue_lines"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=31");
     });
     require(c.openProject(path) && c.closeProject(), c.errorMessage());
-    db(database, [&](auto& connection) { require(scalar(connection, "PRAGMA user_version") == "37"
+    db(database, [&](auto& connection) { require(scalar(connection, "PRAGMA user_version") == "62"
         && scalar(connection, "SELECT settings_json FROM voice_profiles") == profile && scalar(connection, "SELECT data_json FROM dialogue_lines") == dialogue, "Migration changed legacy JSON"); });
     require(!QDir(QDir(path).filePath("backups/migrations")).entryList({"before-schema-32-*.sqlite"}, QDir::Files).isEmpty(), "v31 backup missing");
     // 不能先更新版本号、随后才发现对白语义损坏，迁移检查须涵盖关联输入。
-    db(database, [](auto& connection) { sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=31"); sql(connection, "UPDATE dialogue_lines SET data_json=json_set(data_json,'$.text','')"); });
+    db(database, [](auto& connection) { sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=31"); sql(connection, "UPDATE dialogue_lines SET data_json=json_set(data_json,'$.text','')"); });
     auto before = bytes(database); require(!c.openProject(path) && bytes(database) == before, "Invalid dialogue semantics advanced schema version");
     db(database, [&](auto& connection) { QSqlQuery q(connection); q.prepare("UPDATE dialogue_lines SET data_json=?"); q.addBindValue(dialogue); require(q.exec(), q.lastError().text()); });
-    db(database, [](auto& connection) { sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=31"); sql(connection, "UPDATE voice_profiles SET settings_json=json_set(settings_json,'$.speechSelection',json('{}'))"); });
+    db(database, [](auto& connection) { sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=31"); sql(connection, "UPDATE voice_profiles SET settings_json=json_set(settings_json,'$.speechSelection',json('{}'))"); });
     before = bytes(database); require(!c.openProject(path) && bytes(database) == before, "Invalid selection migrated/rewrote database");
     db(database, [&](auto& connection) { QSqlQuery q(connection); q.prepare("UPDATE voice_profiles SET settings_json=?"); q.addBindValue(profile); require(q.exec(), q.lastError().text()); });
     require(c.openProject(path) && c.saveDialogueVoiceSelection(c.dialogueVoiceSelectionSnapshot(line, first.value("id").toString(), false)) && c.closeProject(), c.errorMessage());
-    db(database, [](auto& connection) { sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=31"); });
+    db(database, [](auto& connection) { sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=31"); });
     before = bytes(database); require(!c.openProject(path) && bytes(database) == before, "v31 accepted future selection data");
     std::cout << "PASS v31-to-v32 backup/unchanged old JSON including real generation, malformed and future-field rollback\n";
 }

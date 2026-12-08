@@ -1,7 +1,11 @@
+#include "../src/project/sequencesyncplan.h"
 #include "../src/media/sequencemltaudiograph.h"
 #include "../src/media/sequencemixfile.h"
 #include "../src/media/sequencemixrender.h"
 #include "../src/project/shotmediaasset.h"
+#include "../src/project/sequencecut.h"
+#include "../src/project/sequenceassembly.h"
+#include "../src/project/sequencefineedit.h"
 #include <Mlt.h>
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -49,12 +53,12 @@ struct Fixture {
     QString worker, error;
     QList<DecodedStreamProbe> probes;
     std::atomic_bool cancelled{false};
-    explicit Fixture(QString path) : worker(std::move(path))
+    explicit Fixture(QString path, bool patterned = false) : worker(std::move(path))
     {
         project.id = id(); project.path = root.path();
         EpisodeDraft episode; episode.id = id(); draft.episodes.append(episode);
         for (int n = 0; n < 2; ++n) {
-            const auto source = root.filePath(QString::number(n) + ".wav"); wave(source, n ? 44100 : 48000, n == 1);
+            const auto source = root.filePath(QString::number(n) + ".wav"); wave(source, n ? 44100 : 48000, n == 1 && !patterned);
             MediaAssetDraft asset; require(storeShotMediaAsset(root.path(), source, "audio", &asset, &error), error);
             draft.mediaAssets.append(asset); DecodedStreamProbe probe;
             require(probeMediaInWorker(worker, {QDir(root.path()).filePath(asset.relativePath), asset.sha256, asset.fileSize, 0},
@@ -344,6 +348,195 @@ void rangeFile(Fixture& f)
     require(loudFile.peak() > 1.9 && loudFile.conversion().clippedSamples == 2000, "MLT clipped headroom before device conversion or counted outside selected range");
     std::cout << "PASS sample-exact preview files, output budget/cancel/retry, private cleanup, float headroom and selected-range clipping report\n";
 }
+void losslessCuts(const QString& worker)
+{
+    // 非恒定 44.1 kHz 原件用于发现切点处重采样相位或滤波边缘被重新计算。
+    Fixture f(worker, true); f.sequence({30000, 1001});
+    auto session = f.prepare(); SequenceRenderSnapshot original;
+    require(makeSequenceRenderSnapshot(*session, &original, &f.error), f.error);
+    const auto clipId = original.sequence.audioTracks[1].clips[0].id;
+    SequenceCutPlan first, second, joined;
+    require(planSequenceCut(original.sequence, {"split", clipId, {}, 1124}, &first, &f.error), f.error);
+    const auto tailId = first.sequence.audioTracks[1].clips[1].id;
+    require(planSequenceCut(first.sequence, {"split", tailId, {}, 9187}, &second, &f.error), f.error);
+    auto divided = original; divided.sequence = second.sequence;
+    auto cancelled = std::make_shared<std::atomic_bool>(false);
+    SequenceMltAudioGraph before, after;
+    require(before.prepare(original, cancelled, &f.error) && after.prepare(divided, cancelled, &f.error), f.error);
+    require(before.frameCount() == after.frameCount() && before.contentSamples() == after.contentSamples(), "audio cut changed duration");
+    for (qint64 frame = before.frameCount() - 1; frame >= 0; --frame) {
+        SequenceAudioBlock a, b;
+        require(before.readFrame(frame, &a, &f.error) && after.readFrame(frame, &b, &f.error), f.error);
+        require(a.firstSample == b.firstSample && a.sampleCount == b.sampleCount && a.pcm == b.pcm,
+            "44.1k cut changed actual mixed PCM at frame " + QString::number(frame));
+    }
+    require(before.finish(&f.error) && after.finish(&f.error), f.error);
+    require(planSequenceCut(second.sequence, {"merge", tailId, second.sequence.audioTracks[1].clips[2].id, 0}, &joined, &f.error), f.error);
+    require(planSequenceCut(joined.sequence, {"merge", clipId, tailId, 0}, &first, &f.error), f.error);
+    require(sequenceAudioSampleCount(first.sequence.audioTracks[1].clips[0])
+        == sequenceAudioSampleCount(original.sequence.audioTracks[1].clips[0]), "merge changed resampled extent");
+    // 移到新位置后仍读取原选区，不能从原生入点重新开始。
+    auto moved = original; moved.sequence.audioTracks[1].clips = {second.sequence.audioTracks[1].clips[1]};
+    moved.sequence.audioTracks[1].clips[0].startSample = 0;
+    SequenceAudioReader source(std::make_shared<const SequenceRenderSnapshot>(original));
+    SequenceAudioReader shifted(std::make_shared<const SequenceRenderSnapshot>(moved));
+    std::vector<StereoSample> a, b;
+    require(source.readTrack(1, 1124, 8063, f.cancelled, &a, &f.error)
+        && shifted.readTrack(1, 0, 8063, f.cancelled, &b, &f.error) && a == b,
+        "moving a split window changed its actual samples: " + f.error);
+    std::cout << "PASS patterned 44.1k split at non-frame samples, byte-identical actual mix, reverse reads, join and moved window\n";
+}
+void assembledSamples(const QString& worker)
+{
+    Fixture f(worker, true); f.sequence({30000, 1001});
+    auto& sequence = f.draft.editSequences[0];
+    auto target = sequence.audioTracks[1].clips[0]; target.gainDb = -6; target.sourceOut = target.sourceIn + 22050;
+    auto donor = target; donor.id = id(); donor.sourceIn = 137; donor.sourceOut = 44237; donor.startSample = 0; donor.gainDb = -12;
+    sequence.audioTracks = {{id(), "目标", false, {target}}, {id(), "来源", true, {donor}}};
+    const auto session = f.prepare(); SequenceRenderSnapshot original;
+    require(makeSequenceRenderSnapshot(*session, &original, &f.error), f.error);
+    const qint64 oldEnd = target.startSample + sequenceAudioSampleCount(target);
+    const auto donorLength = sequenceAudioSampleCount(donor);
+    auto reference = original; reference.sequence.audioTracks[1].muted = false;
+    SequenceAudioReader reader(std::make_shared<const SequenceRenderSnapshot>(reference));
+    std::vector<StereoSample> oldSamples, donorSamples;
+    require(reader.readTrack(0, 0, oldEnd, f.cancelled, &oldSamples, &f.error)
+        && reader.readTrack(1, 0, donorLength, f.cancelled, &donorSamples, &f.error), f.error);
+    auto cancelled = std::make_shared<std::atomic_bool>(false);
+    for (const auto* operation : {"copy", "insert", "overwrite", "replace"}) {
+        SequenceAssemblyRequest request{operation, donor.id, sequence.audioTracks[0].id, {}, 1001, 2003, 1124, false, {}};
+        if (request.operation == "replace") { request.targetId = target.id; request.position = 0; }
+        SequenceAssemblyPlan plan; require(planSequenceAssembly(original.sequence, request, &plan, &f.error), f.error);
+        auto snapshot = original; snapshot.sequence = plan.sequence; SequenceMltAudioGraph graph;
+        require(graph.prepare(snapshot, cancelled, &f.error), f.error);
+        const qint64 position = request.operation == "replace" ? target.startSample : request.position;
+        const qint64 end = request.operation == "insert" ? oldEnd + request.length : request.operation == "replace" ? position + request.length : oldEnd;
+        // 用原混音结果逐采样构造预期，能发现 44.1→48 kHz 滤波在切点处重新开始的问题。
+        for (qint64 frame = FrameTime(sequence.frameRate).frameAtSample(end - 1, 48000); frame >= 0; --frame) {
+            SequenceAudioBlock block; require(graph.readFrame(frame, &block, &f.error), f.error);
+            for (qint64 index = 0; index < block.sampleCount; ++index) {
+                const auto sample = block.firstSample + index;
+                StereoSample expected{};
+                if (request.operation != "replace") {
+                    const bool inside = sample >= position && sample < position + request.length;
+                    const auto oldSample = request.operation == "insert" && sample >= position + request.length ? sample - request.length : sample;
+                    if (oldSample < oldEnd && (!inside || request.operation == "copy")) expected = oldSamples[oldSample];
+                }
+                if (sample >= position && sample < position + request.length) {
+                    const auto& value = donorSamples[1001 + sample - position];
+                    expected[0] += value[0]; expected[1] += value[1];
+                }
+                const auto* pcm = block.pcm.constData() + index * 8;
+                require(std::abs(std::bit_cast<float>(qFromLittleEndian<quint32>(pcm)) - expected[0]) < 2e-7
+                    && std::abs(std::bit_cast<float>(qFromLittleEndian<quint32>(pcm + 4)) - expected[1]) < 2e-7,
+                    "assembled PCM differs: " + request.operation + " sample=" + QString::number(sample));
+            }
+        }
+        require(graph.finish(&f.error), f.error);
+    }
+    std::cout << "PASS patterned 44.1k copy/insert/overwrite/replace, sample-exact source phase and overlapping mix via actual MLT output\n";
+}
+void fineEditedSamples(const QString& worker)
+{
+    Fixture f(worker, true); f.sequence({30000, 1001});
+    auto& sequence = f.draft.editSequences[0]; auto source = sequence.audioTracks[1].clips[0];
+    source.sourceIn = 0; source.sourceOut = source.sourceSampleCount; source.startSample = 0;
+    sequence.audioTracks = {{id(), "完整原件", false, {source}}};
+    const auto session = f.prepare(); SequenceRenderSnapshot reference;
+    require(makeSequenceRenderSnapshot(*session, &reference, &f.error), f.error);
+    SequenceAudioReader full(std::make_shared<const SequenceRenderSnapshot>(reference));
+    std::vector<StereoSample> fullSamples;
+    require(full.readTrack(0, 0, 12000, f.cancelled, &fullSamples, &f.error), f.error);
+    auto original = reference; original.sequence.audioTracks[0].clips.clear();
+    for (int index = 0; index < 3; ++index) {
+        auto clip = source; clip.id = id(); clip.sourceIn = 1470 + index * 2940;
+        clip.sourceOut = clip.sourceIn + 1470; clip.startSample = index * 1600;
+        original.sequence.audioTracks[0].clips.append(clip);
+    }
+    SequenceAudioReader before(std::make_shared<const SequenceRenderSnapshot>(original));
+    std::vector<StereoSample> oldSamples;
+    require(before.readTrack(0, 0, 4800, f.cancelled, &oldSamples, &f.error), f.error);
+    auto cancelled = std::make_shared<std::atomic_bool>(false);
+    struct Scenario { QString operation, edge; qint64 delta, end; };
+    for (const auto& item : QList<Scenario>{{"roll", "out", 317, 4800}, {"slip", {}, -1001, 4800},
+            {"slide", {}, 173, 4800}, {"ripple-trim", "in", -173, 4973}}) {
+        SequenceFineEditPlan plan;
+        require(planSequenceFineEdit(original.sequence, {item.operation, original.sequence.audioTracks[0].clips[1].id, item.edge, item.delta, {}}, &plan, &f.error), f.error);
+        auto edited = original; edited.sequence = plan.sequence; SequenceMltAudioGraph graph;
+        require(graph.prepare(edited, cancelled, &f.error) && graph.contentSamples() == item.end, f.error);
+        // 147 个 44.1 kHz 样本对应 160 个输出采样，利用整周期锚点构造独立的完整原件参照。
+        for (qint64 frame = graph.frameCount() - 1; frame >= 0; --frame) {
+            SequenceAudioBlock block; require(graph.readFrame(frame, &block, &f.error), f.error);
+            for (qint64 index = 0; index < block.sampleCount; ++index) {
+                const auto sample = block.firstSample + index; StereoSample expected{};
+                if (sample < item.end) {
+                    if (item.operation == "roll") expected = sample >= 1600 && sample < 3517 ? fullSamples[4800 + sample - 1600] : oldSamples[sample];
+                    else if (item.operation == "slip") expected = sample >= 1600 && sample < 3200 ? fullSamples[3799 + sample - 1600] : oldSamples[sample];
+                    else if (item.operation == "slide") expected = sample < 1773 ? fullSamples[1600 + sample]
+                        : sample < 3373 ? oldSamples[1600 + sample - 1773] : oldSamples[sample];
+                    else expected = sample < 1600 ? oldSamples[sample] : sample < 3373 ? fullSamples[4627 + sample - 1600] : oldSamples[sample - 173];
+                }
+                for (int channel = 0; channel < 2; ++channel) {
+                    const auto actual = std::bit_cast<float>(qFromLittleEndian<quint32>(block.pcm.constData() + index * 8 + channel * 4));
+                    require(std::abs(actual - expected[channel]) < 2e-7,
+                        "fine edit actual source PCM differs: " + item.operation + " sample=" + QString::number(sample));
+                }
+            }
+        }
+        require(graph.finish(&f.error), f.error);
+    }
+    auto baseline = original.sequence; baseline.audioTracks[0].clips = {baseline.audioTracks[0].clips[1]};
+    auto anchor = baseline.audioTracks[0].clips[0]; anchor.id = id();
+    baseline.audioTracks.append({id(), "静音参照", true, {anchor}});
+    SequenceSyncPlan sync; SequenceFineEditPlan slip;
+    require(planSequenceSynchronization(baseline, {"create", {}, "声音同步", anchor.id, {baseline.audioTracks[0].clips[0].id, anchor.id}}, &sync, &f.error), f.error);
+    require(planSequenceFineEdit(sync.sequence, {"slip", baseline.audioTracks[0].clips[0].id, {}, 37, {}}, &slip, &f.error), f.error);
+    require(planSequenceSynchronization(slip.sequence, {"resync", sync.sequence.syncGroups[0].id, {}, anchor.id, {}}, &sync, &f.error), f.error);
+    require(sync.sequence.audioTracks[0].clips[0].startSample == 1637, "resync failed to restore sample origin");
+    auto synchronized = original; synchronized.sequence = sync.sequence; SequenceMltAudioGraph graph;
+    synchronized.sequence.productionRecords = {{id(), synchronized.sequence.episodeId, "scene", id(), "原场次", "needs_shot", "补拍说明", QString(64, 'b'), {}}};
+    require(graph.prepare(synchronized, cancelled, &f.error), f.error);
+    for (qint64 frame = 0; frame < graph.frameCount(); ++frame) {
+        SequenceAudioBlock block; require(graph.readFrame(frame, &block, &f.error), f.error);
+        for (qint64 i = 0; i < block.sampleCount; ++i) for (int channel = 0; channel < 2; ++channel) {
+            const auto sample = block.firstSample + i;
+            const double expected = sample >= 1637 && sample < 3237 ? fullSamples[4800 + sample - 1600][channel] : 0;
+            const auto actual = std::bit_cast<float>(qFromLittleEndian<quint32>(block.pcm.constData() + i * 8 + channel * 4));
+            require(std::abs(actual - expected) < 2e-7, "resync changed original 44.1 kHz source phase or emitted wrong sample");
+        }
+    }
+    require(graph.finish(&f.error), f.error);
+    std::cout << "PASS roll/slip/slide/ripple and resync real 44.1k source handles, source phase and actual MLT PCM\n";
+}
+void mono(Fixture& f)
+{
+    f.sequence({30000, 1001}); f.draft.editSequences[0].channels = 1;
+    auto session = f.prepare(); auto cancelled = std::make_shared<std::atomic_bool>(false);
+    SequenceMltAudioGraph graph; require(graph.prepare(session, cancelled, &f.error), f.error);
+    double maximumError = 0;
+    for (qint64 position = graph.frameCount() - 1; position >= 0; --position) {
+        SequenceAudioBlock block; require(graph.readFrame(position, &block, &f.error), f.error);
+        require(block.pcm.size() == block.sampleCount * 4, "mono float block still interleaves stereo");
+        for (qint64 i = 0; i < block.sampleCount; ++i) {
+            const auto value = std::bit_cast<float>(qFromLittleEndian<quint32>(block.pcm.constData() + i * 4));
+            const auto oracle = (expected(block.firstSample + i, 0) + expected(block.firstSample + i, 1)) / 2;
+            maximumError = std::max(maximumError, std::abs(value - oracle));
+        }
+    }
+    require(maximumError < 2e-7 && graph.finish(&f.error), "mono float samples differ from independent reference: " + f.error);
+    SequenceMixFile file;
+    require(!file.prepare(session, 24018, 48122, cancelled, &f.error, 48207) && file.path().isEmpty(), "mono budget ignored");
+    require(file.prepare(session, 24018, 48122, cancelled, &f.error, 48208), f.error);
+    QFile input(file.path()); require(input.open(QIODevice::ReadOnly), "open mono range"); const auto bytes = input.readAll();
+    require(file.format().channels == 1 && file.format().frameBytes == 2 && file.format().frameCount == 24104
+        && bytes.size() == 48208, "mono file length or device format wrong");
+    for (qint64 i = 0; i < 24104; ++i) {
+        const auto oracle = (expected(24018 + i, 0) + expected(24018 + i, 1)) * 16384;
+        require(std::abs(qFromLittleEndian<qint16>(bytes.constData() + i * 2) - std::lround(oracle)) <= 1,
+            "mono selected PCM differs from independent original-channel average");
+    }
+    std::cout << "PASS mono reversed frame reads, independent float samples, selected PCM, exact byte budget and device format; max_error=" << maximumError << '\n';
+}
 }
 int main(int argc, char** argv)
 {
@@ -355,6 +548,7 @@ int main(int argc, char** argv)
         Fixture fixture(application.arguments()[1]); preparation(fixture);
         render(fixture, {24000, 1001}, 0); render(fixture, {30000, 1001}, 0); render(fixture, {60000, 1001}, 451LL * 48000 + 7);
         resampledDucking(fixture); finalVerification(fixture); compressed(fixture, application.arguments()[2]); rangeFile(fixture);
+        mono(fixture); losslessCuts(application.arguments()[1]); assembledSamples(application.arguments()[1]); fineEditedSamples(application.arguments()[1]);
         return 0;
     } catch (const std::exception& exception) { std::cerr << exception.what() << '\n'; return 1; }
 }

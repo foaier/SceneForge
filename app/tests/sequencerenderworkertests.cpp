@@ -2,6 +2,7 @@
 #include "../src/media/mediaworkerclient.h"
 #include "../src/media/sequenceaudioreader.h"
 #include "../src/project/shotmediaasset.h"
+#include "../src/project/sequencefineedit.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDirIterator>
@@ -220,6 +221,26 @@ void workerSuccess(Fixture& f, const QString& worker)
     }
     require(!QFileInfo::exists(output), "preview directory leaked");
 }
+void signedHandleWorker(Fixture& f, const QString& probeWorker, const QString& worker)
+{
+    auto draft = f.draft; auto& sequence = draft.editSequences[0]; SequenceFineEditPlan plan;
+    require(planSequenceFineEdit(sequence, {"slip", sequence.audioTracks[0].clips[0].id, {}, -11, {}}, &plan, &f.error), f.error);
+    sequence = plan.sequence;
+    auto session = std::make_shared<SequenceMediaSession>();
+    require(session->prepare(f.project, draft, sequence.versionId, probeWorker, f.cancelled, &f.error), f.error);
+    SequenceMixSnapshot preview;
+    require(preview.prepare(worker, session, 0, 73017, f.cancelled, &f.error), f.error);
+    const auto bytes = read(preview.path()); int maximumError = 0;
+    require(bytes.size() == 73017 * 4, "signed handle worker returned wrong length");
+    for (qint64 sample = 0; sample < 73017; ++sample) for (int channel = 0; channel < 2; ++channel) {
+        double expected = sample >= 11 && sample < 72011 ? pattern(sample - 11 + 6, channel) : 0;
+        if (sample >= 1001 && sample < 49001) expected += pattern(sample - 1001 + 111, channel) * std::pow(10., -.3);
+        maximumError = std::max(maximumError, int(std::abs(qFromLittleEndian<qint16>(bytes.constData() + sample * 4 + channel * 2) - std::lround(expected))));
+    }
+    require(maximumError <= 1 && preview.verifySources(f.cancelled, &f.error) && preview.matchesContext(f.project, draft),
+        "format-13 signed audio handle failed isolated PCM oracle: " + f.error);
+    std::cout << "PASS isolated signed audio handle, independent original sample oracle, context and source verification; max_error=" << maximumError << '\n';
+}
 void directRequest(Fixture& f, const QString& worker)
 {
     const auto request = f.request(); QByteArray bytes; require(encodeSequenceRenderRequest(request, &bytes, &f.error), f.error);
@@ -238,6 +259,43 @@ void directRequest(Fixture& f, const QString& worker)
     require(runMediaWorker(worker, directory.filePath("request.json"), {}, 15000, f.cancelled, &output, &f.error), f.error);
     require(QFileInfo::exists(directory.filePath("preview.pcm")) && !QFileInfo::exists(directory.filePath("preview.pcm.part")), "retry failed to publish complete output");
     std::cout << "PASS old target/staging preservation, stale cache rejection and successful independent retry\n";
+}
+void monoWorker(Fixture& f, const QString& probeWorker, const QString& worker)
+{
+    auto draft = f.draft; draft.editSequences[0].channels = 1;
+    auto session = std::make_shared<SequenceMediaSession>();
+    require(session->prepare(f.project, draft, draft.editSequences[0].versionId, probeWorker, f.cancelled, &f.error), f.error);
+    constexpr qint64 first = 29, end = 73017, byteCount = (end - first) * 2;
+    SequenceMixSnapshot rejected;
+    require(!rejected.prepare(worker, session, first, end, f.cancelled, &f.error, 15000, byteCount - 1)
+        && rejected.path().isEmpty(), "mono output exceeded byte budget");
+    SequenceMixSnapshot preview;
+    require(preview.prepare(worker, session, first, end, f.cancelled, &f.error, 15000, byteCount), f.error);
+    const auto bytes = read(preview.path());
+    require(bytes.size() == byteCount && preview.receipt().byteCount == byteCount
+        && preview.format().channels == 1 && preview.format().frameBytes == 2
+        && preview.receipt().sampleCount == end - first, "mono receipt or device format retained stereo extent");
+    int maximumError = 0;
+    for (qint64 i = 0; i < end - first; ++i) {
+        const auto sample = i + first; double expected = 0;
+        // 直接从左右不同的原录音计算输出，不以渲染器作为参考。
+        for (int channel = 0; channel < 2; ++channel) {
+            if (sample >= 11 && sample < 72011) expected += .5 * pattern(sample - 11 + 17, channel);
+            if (sample >= 1001 && sample < 49001) expected += .5 * pattern(sample - 1001 + 111, channel) * std::pow(10., -.3);
+        }
+        maximumError = std::max(maximumError,
+            int(std::abs(qFromLittleEndian<qint16>(bytes.constData() + i * 2) - std::lround(expected))));
+    }
+    require(maximumError <= 1 && preview.verifySources(f.cancelled, &f.error), "mono worker mix differs from independent oracle: " + f.error);
+    SequenceRenderRequest request; request.firstSample = first; request.endSample = end; request.maximumBytes = byteCount;
+    require(makeSequenceRenderSnapshot(*session, &request.snapshot, &f.error), f.error);
+    QByteArray encoded; require(encodeSequenceRenderRequest(request, &encoded, &f.error), f.error);
+    const auto digest = QCryptographicHash::hash(encoded, QCryptographicHash::Sha256);
+    auto receipt = sequenceMixReceiptJson(preview.receipt(), digest); receipt["byteCount"] = byteCount * 2;
+    SequenceMixReceipt unchanged; unchanged.firstSample = -77;
+    require(!readSequenceMixReceipt(receipt, request, digest, &unchanged, &f.error) && unchanged.firstSample == -77,
+        "stereo-sized receipt accepted for mono request");
+    std::cout << "PASS mono isolated worker, independent channel average, exact budget, PCM format, receipt and source verification; max_error=" << maximumError << '\n';
 }
 void copyBundle(const QString& source, const QString& target)
 {
@@ -341,6 +399,8 @@ int main(int argc, char** argv)
         Fixture fixture(app.arguments()[1]); codec(fixture);
         qputenv("MLT_REPOSITORY", "Z:/invalid-development-plugin-path"); qputenv("MLT_PROFILES_PATH", "Z:/invalid-profiles");
         workerSuccess(fixture, app.arguments()[2]); directRequest(fixture, app.arguments()[2]);
+        signedHandleWorker(fixture, app.arguments()[1], app.arguments()[2]);
+        monoWorker(fixture, app.arguments()[1], app.arguments()[2]);
         ducking(fixture, app.arguments()[1], app.arguments()[2]);
         failures(fixture, app.arguments()[2], app.arguments()[3]); inFlightCancellation(fixture, app.arguments()[2]);
         parentExit(fixture, app.arguments()[3]);

@@ -226,7 +226,7 @@ void verifyMigrationAndFailures()
         sql(db, QStringLiteral("DROP TABLE media_assets"));
         sql(db, QStringLiteral("DROP TABLE scene_bible_items"));
         sql(db, QStringLiteral("ALTER TABLE scenes DROP COLUMN breakdown_json"));
-        sql(db, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(db, "DROP TABLE IF EXISTS subtitle_tracks"); sql(db, QStringLiteral("PRAGMA user_version=16"));
+        sql(db, "DROP TABLE IF EXISTS edit_sequence_history"); sql(db, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(db, "DROP TABLE IF EXISTS subtitle_tracks"); sql(db, QStringLiteral("PRAGMA user_version=16"));
         sql(db, QStringLiteral("ALTER TABLE shots DROP COLUMN design_candidates_json"));
         sql(db, QStringLiteral("ALTER TABLE visual_references DROP COLUMN assets_json"));
         sql(db, QStringLiteral("ALTER TABLE shots DROP COLUMN workflow_status"));
@@ -242,7 +242,7 @@ void verifyMigrationAndFailures()
         require(query.exec("SELECT title FROM scenes") && query.next() && query.value(0) == QStringLiteral("保留的场次"), QStringLiteral("原件内容未保留"));
     }, true);
     // 用已存在同名列模拟升级失败，验证事务回滚与重试。
-    withDatabase(file, [](QSqlDatabase& db) { sql(db, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(db, "DROP TABLE IF EXISTS subtitle_tracks"); sql(db, QStringLiteral("PRAGMA user_version=16")); });
+    withDatabase(file, [](QSqlDatabase& db) { sql(db, "DROP TABLE IF EXISTS edit_sequence_history"); sql(db, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(db, "DROP TABLE IF EXISTS subtitle_tracks"); sql(db, QStringLiteral("PRAGMA user_version=16")); });
     const auto beforeFailure = bytes(file);
     require(!controller.openProject(path) && bytes(file) == beforeFailure, QStringLiteral("迁移失败仍改动原件"));
     withDatabase(file, [](QSqlDatabase& db) {

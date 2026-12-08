@@ -64,6 +64,48 @@ TestCase {
         var dialog = findChild(appWindow, "sequenceClipDialog"); tryCompare(dialog, "opened", true)
         return dialog
     }
+    function test_previewSeekStepAndLoop() {
+        if (!sequencePlaybackAvailable) skip("本机未配置实际声音和画面工作进程")
+        var manager = openManager(); create(manager); add(manager)
+        var dialog = preview(manager)
+        var loop = control(dialog.contentItem, "loopSequencePreview"); loop.checked = true; loop.toggled()
+        control(dialog.footer, "startSequencePreview").clicked()
+        tryCompare(sequencePreviewController, "status", "playing", 30000)
+        sequencePreviewController.pause(true)
+        var mode = control(dialog.contentItem, "sequencePreviewPositionMode"); mode.currentIndex = 1
+        control(dialog.contentItem, "sequencePreviewSeekPosition").text = "00:00:00:05"
+        control(dialog.contentItem, "seekSequencePreview").clicked(); tryCompare(sequencePreviewController, "positionFrame", 5, 5000)
+        control(dialog.contentItem, "nextSequenceFrame").clicked(); tryCompare(sequencePreviewController, "positionFrame", 6, 5000)
+        compare(sequencePreviewController.status, "paused")
+        control(dialog.contentItem, "previousSequenceFrame").clicked(); tryCompare(sequencePreviewController, "positionFrame", 5, 5000)
+        mode.currentIndex = 2; control(dialog.contentItem, "sequencePreviewSeekPosition").text = "00:00:00;05"
+        control(dialog.contentItem, "seekSequencePreview").clicked(); verify(dialog.localError.length > 0)
+        compare(sequencePreviewController.positionFrame, 5)
+        mode.currentIndex = 1
+        control(dialog.contentItem, "sequencePreviewSeekPosition").text = "00:00:00:05"
+        control(dialog.contentItem, "seekSequencePreview").clicked()
+        for (var name of ["sequencePreviewPositionMode", "sequencePreviewSeekPosition", "loopSequencePreview"]) {
+            var item = control(dialog.contentItem, name)
+            verify(accessibilityTestProbe.accessibleState(item).name.length > 0, name)
+            item.forceActiveFocus(); tryCompare(item, "activeFocus", true)
+        }
+        var scroll = control(dialog.contentItem, "sequencePreviewScroll")
+        tryVerify(function() {
+            var point = loop.mapToItem(scroll, 0, 0)
+            return point.y >= 0 && point.y + loop.height <= scroll.height
+        })
+        waitForRendering(appWindow.contentItem)
+        verify(accessibilityTestProbe.captureWindow(appWindow, documentImportScreenshotPath + ".sequence-navigation.png").saved)
+        var offset = scroll.contentItem.contentY
+        sequencePreviewController.pause(false)
+        wait(100)
+        compare(scroll.contentItem.contentY, offset)
+        sequencePreviewController.pause(true)
+        loop.checked = false; loop.toggled()
+        control(dialog.footer, "stopSequencePreview").clicked(); tryCompare(sequencePreviewController, "busy", false, 15000)
+        compare(sequencePreviewController.status, "cancelled")
+        dialog.close()
+    }
     function test_creationAndIndependentVersion() {
         var manager = openManager(); create(manager)
         var original = manager.sequence.versionId
@@ -171,6 +213,25 @@ TestCase {
         appWindow.close(); verify(appWindow.visible)
         tryCompare(sequencePreviewController, "busy", false, 30000); compare(sequencePreviewController.status, "cancelled")
         verify(!sequencePreviewController.report.playbackCompleted); compare(manager.sequence.audioTracks[0].clips.length, 1)
+    }
+    function test_customCanvasKeepsDisplayAspect() {
+        if (!sequencePlaybackAvailable) skip("本机未配置实际序列播放工作进程")
+        var manager = openManager(); create(manager); add(manager)
+        verify(projectController.changeEditSequenceFormat(manager.baseline,
+            {width: 1921, height: 1080, channels: 2, rateNumerator: 25, rateDenominator: 1}, true))
+        manager.refresh()
+        var dialog = preview(manager)
+        verify(dialog.previewPlan.ready, dialog.previewPlan.error)
+        compare(dialog.previewPlan.width, 640); compare(dialog.previewPlan.height, 360)
+        control(dialog.footer, "startSequencePreview").clicked()
+        tryCompare(sequencePreviewController, "busy", false, 30000)
+        compare(sequencePreviewController.status, "completed", sequencePreviewController.message)
+        var picture = control(dialog.contentItem, "sequencePreviewImage")
+        verify(sequencePreviewController.frameAvailable)
+        tryCompare(picture, "status", Image.Ready)
+        verify(picture.visible); verify(picture.width > 0 && picture.height > 0)
+        verify(Math.abs(picture.width / picture.height - 1921 / 1080) < 0.000001)
+        compare(manager.sequence.width, 1921); compare(manager.sequence.height, 1080)
     }
     function test_previewCacheReuseBypassAndClear() {
         if (!sequencePlaybackAvailable) skip("本机未配置实际序列播放工作进程")

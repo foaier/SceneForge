@@ -184,7 +184,7 @@ void migration()
     waitFor([&] { return !a.busy(); }); require(a.status() == "completed", a.message());
     require(c.closeProject(), c.errorMessage());
     db(database, [](auto& d) {
-        sql(d, "DROP TABLE IF EXISTS voice_authorizations"); sql(d, "DROP TABLE sound_cues"); sql(d, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(d, "DROP TABLE IF EXISTS subtitle_tracks"); sql(d, "PRAGMA user_version=26");
+        sql(d, "DROP TABLE IF EXISTS voice_authorizations"); sql(d, "DROP TABLE sound_cues"); sql(d, "DROP TABLE IF EXISTS edit_sequence_history"); sql(d, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(d, "DROP TABLE IF EXISTS subtitle_tracks"); sql(d, "PRAGMA user_version=26");
         sql(d, "UPDATE dialogue_lines SET data_json=json_remove(data_json,'$.audioCandidates[0].positionUnresolved','$.audioCandidates[0].mediaLink')");
         sql(d, "UPDATE dialogue_lines SET data_json=json_set(data_json,'$.audioCandidates[0].endFrame',0)");
     });
@@ -196,7 +196,7 @@ void migration()
         && !c.dialogueAudioSnapshot(line).value("candidates").toList().first().toMap().value("positionUnresolved").toBool(), "migration lost old audio");
     require(!QDir(QDir(path).filePath("backups/migrations")).entryList({"before-schema-27-*.sqlite"}, QDir::Files).isEmpty(), "backup absent");
     require(c.closeProject(), c.errorMessage());
-    db(database, [](auto& d) { sql(d, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(d, "DROP TABLE IF EXISTS subtitle_tracks"); sql(d, "PRAGMA user_version=26"); });
+    db(database, [](auto& d) { sql(d, "DROP TABLE IF EXISTS edit_sequence_history"); sql(d, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(d, "DROP TABLE IF EXISTS subtitle_tracks"); sql(d, "PRAGMA user_version=26"); });
     const auto conflict = bytes(database); require(!c.openProject(path) && bytes(database) == conflict, "conflict overwritten");
     db(database, [](auto& d) { sql(d, "DROP TABLE IF EXISTS voice_authorizations"); sql(d, "DROP TABLE sound_cues"); });
     const auto invalid = bytes(database); require(!c.openProject(path) && bytes(database) == invalid, "unknown v26 position field overwritten");

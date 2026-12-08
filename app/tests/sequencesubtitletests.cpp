@@ -100,6 +100,16 @@ void storage()
     database(dbPath, [](auto& db) { sql(db, "DROP TRIGGER reject_binding"); });
     const auto copy = c.copyEditSequence(saved, "字幕副本"); require(!copy.isEmpty(), c.errorMessage());
     require(c.removeEditSequenceSubtitleBinding(c.editSequenceSnapshot(copy), binding, true), c.errorMessage());
+    const auto formalSubtitles = c.subtitleTracks();
+    const auto differences = c.compareEditSequenceVersion(c.editSequenceSnapshot(version), copy)["changes"].toList();
+    bool mappedDifference = false;
+    for (const auto& difference : differences) if (difference.toMap()["field"].toString().contains(QStringLiteral("字幕映射"))) mappedDifference = true;
+    require(mappedDifference, "version comparison missed subtitle mapping deletion");
+    require(c.undoEditSequence(c.editSequenceSnapshot(copy))
+        && c.editSequenceSnapshot(copy)["sequence"].toMap()["subtitleBindings"].toList().size() == 1, "subtitle mapping undo failed");
+    require(c.redoEditSequence(c.editSequenceSnapshot(copy))
+        && c.editSequenceSnapshot(copy)["sequence"].toMap()["subtitleBindings"].toList().isEmpty()
+        && c.subtitleTracks() == formalSubtitles, "mapping redo modified subtitle text/source");
     require(c.editSequenceSnapshot(version)["sequence"].toMap()["subtitleBindings"].toList().size() == 1 && c.subtitleTracks().size() == 1, "removal changed original or subtitle track");
     require(c.closeProject() && c.openProject(info.path), c.errorMessage());
     require(c.editSequenceSnapshot(version)["sequence"].toMap() == saved["sequence"].toMap(), "reopen lost mapping");
@@ -169,6 +179,7 @@ void migration()
     const auto downgrade = [&](bool malformed) { database(path, [&](auto& db) {
         sql(db,"UPDATE edit_sequence_versions SET data_json=json_remove(json_set(data_json,'$.formatVersion',1),'$.subtitleBindings')");
         if (malformed) sql(db,"UPDATE edit_sequence_versions SET data_json=json_set(data_json,'$.subtitleBindings',json('[]'))");
+        sql(db,"DROP TABLE IF EXISTS edit_sequence_history");
         sql(db,"PRAGMA user_version=36");
     }); };
     downgrade(false);

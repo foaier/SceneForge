@@ -1,5 +1,6 @@
 #include "../src/media/sequenceassetsnapshot.h"
 #include "../src/project/shotmediaasset.h"
+#include "../src/project/sequencesubtitles.h"
 #include "wavefixture.h"
 #include <QCoreApplication>
 #include <QDateTime>
@@ -182,11 +183,44 @@ void soundAndVideoReferences()
     sequence.videoTracks.append({id(), "Picture", true,
         {{id(), shot.id, {video.id, video.sha256, id(), 0}, sequence.frameRate, 100, 1, 50, 0}}});
     require(collectSequenceInputs(f.draft, f.version, &plan, &error) && !issue(plan, "shot_media_changed"), error);
+    auto cross = f.draft; EpisodeDraft target; target.id = id(); cross.episodes.append(target);
+    cross.editSequences[0].episodeId = target.id; cross.editSequences[0].language = "English";
+    require(collectSequenceInputs(cross, f.version, &plan, &error) && issue(plan, "shot_other_episode")
+        && issue(plan, "sound_other_episode") && issue(plan, "language_changed") && !issue(plan, "candidate_missing")
+        && plan.duckedClipIds.contains(clip.id), "cross-episode sound/video lost source or ducking");
+    cross.soundCues[0].candidates[0].assetId = id();
+    require(!collectSequenceInputs(cross, f.version, &plan, &error), "cross-episode candidate mismatch bypassed source check");
     f.draft.episodes[0].shots[0].mediaAssets.clear();
     require(collectSequenceInputs(f.draft, f.version, &plan, &error) && issue(plan, "shot_media_changed"), "removed video relation not detected");
     f.draft.episodes[0].shots.clear();
     require(collectSequenceInputs(f.draft, f.version, &plan, &error) && issue(plan, "shot_missing"), "split/deleted shot not detected");
     std::cout << "PASS sound direction and shot/media relation changes remain explicit without rebinding\n";
+}
+void crossEpisodeSources()
+{
+    Fixture f; EpisodeDraft target; target.id = id(); target.title = "第二集"; f.draft.episodes.append(target);
+    auto& sequence = f.draft.editSequences[0]; const auto origin = sequence.episodeId;
+    sequence.episodeId = target.id; sequence.language = "English";
+    SequenceInputPlan plan; QString error;
+    require(collectSequenceInputs(f.draft, f.version, &plan, &error) && issue(plan, "dialogue_other_episode")
+        && issue(plan, "language_changed") && !issue(plan, "candidate_missing"), "known cross-episode dialogue treated as missing");
+    const auto before = plan.contextDigest; f.draft.dialogueLines[0].text = "原集修改了对白";
+    require(collectSequenceInputs(f.draft, f.version, &plan, &error) && issue(plan, "dialogue_changed")
+        && plan.contextDigest != before, "foreign dialogue change retained old context");
+    const auto asset = f.draft.dialogueLines[0].audioCandidates[0].assetId;
+    f.draft.dialogueLines[0].audioCandidates[0].assetId = id();
+    require(!collectSequenceInputs(f.draft, f.version, &plan, &error), "foreign candidate mismatch accepted");
+    f.draft.dialogueLines[0].audioCandidates[0].assetId = asset;
+    SubtitleTrackDraft track; track.id = id(); track.revisionId = id(); track.episodeId = origin; track.language = "中文";
+    SubtitleSegmentDraft segment; segment.id = id(); segment.revisionId = id(); segment.dialogueId = f.lineId; segment.candidateId = f.candidateId;
+    segment.text = "原集字幕"; segment.endMilliseconds = 1000; track.segments = {segment}; f.draft.subtitleTracks = {track};
+    sequence.subtitleBindings = {{id(), track.id, track.revisionId, sequenceTimelineDigest(sequence), 0, 1000, 0, true,
+        SequenceSubtitleOrigin{origin, "中文"}}};
+    require(collectSequenceInputs(f.draft, f.version, &plan, &error), error); const auto subtitleContext = plan.contextDigest;
+    f.draft.subtitleTracks[0].segments[0].text = "原集字幕改变";
+    require(collectSequenceInputs(f.draft, f.version, &plan, &error) && plan.contextDigest != subtitleContext,
+        "foreign subtitle was omitted from stale context protection");
+    std::cout << "PASS cross-episode candidates, source changes, language notices and external subtitle context\n";
 }
 void overlaps()
 {
@@ -212,6 +246,6 @@ void overlaps()
 int main(int argc, char** argv)
 {
     QCoreApplication app(argc, argv);
-    try { references(); snapshots(); soundAndVideoReferences(); overlaps(); return 0; }
+    try { references(); snapshots(); soundAndVideoReferences(); crossEpisodeSources(); overlaps(); return 0; }
     catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }

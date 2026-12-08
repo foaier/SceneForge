@@ -58,6 +58,24 @@ void exercise()
         require(!clearSequencePictureCache(options.root, &error) && QFileInfo::exists(cached), "busy cache cleared");
     }
     const auto originalKey = key; const auto oldRequest = request;
+    {
+        // 字体随本机安装变化，不能用仅含字体名称的旧缓存替代重新绘制。
+        auto graphics = request;
+        sceneforge::project::SequenceGraphicClip title;
+        title.id = id(); title.name = "片头"; title.text = "SceneForge"; title.fontFamily = "Microsoft YaHei";
+        title.start = {0, 1}; title.end = {1, 1};
+        graphics.snapshot.sequence.graphicTracks = {{id(), "标题", true, {title}}};
+        require(sequencePictureCacheKey(graphics, options.rendererDigest).isEmpty(), "visible title reused persistent font cache");
+        graphics.snapshot.sequence.graphicTracks[0].visible = false;
+        require(sequencePictureCacheKey(graphics, options.rendererDigest).size() == 32, "hidden title unnecessarily disabled cache");
+        auto& shape = graphics.snapshot.sequence.graphicTracks[0].clips[0];
+        shape.kind = "rectangle"; shape.text.clear(); shape.fontFamily.clear();
+        graphics.snapshot.sequence.graphicTracks[0].visible = true;
+        const auto shapeKey = sequencePictureCacheKey(graphics, options.rendererDigest);
+        require(shapeKey.size() == 32 && shapeKey != originalKey, "shape content missing from cache identity");
+        shape.color = "#FFFF0000";
+        require(sequencePictureCacheKey(graphics, options.rendererDigest) != shapeKey, "shape appearance ignored by cache");
+    }
     sequence.revisionId = id(); require(sequencePictureCacheKey(request, options.rendererDigest) != originalKey, "revision ignored");
     request = oldRequest; request.displaySize = {16, 16}; require(sequencePictureCacheKey(request, options.rendererDigest) != originalKey, "display ignored");
     request = oldRequest; request.firstFrame = 1; require(sequencePictureCacheKey(request, options.rendererDigest) != originalKey, "range ignored");

@@ -16,21 +16,61 @@ qt_add_executable(SceneForge WIN32
 add_library(sceneforge_core STATIC
     src/media/frametime.h
     src/media/frametime.cpp
+    src/media/frameratemapping.cpp
+    src/media/retimedframe.cpp
+    src/media/frameboundary.cpp
+    src/media/timecode.h
+    src/media/timecode.cpp
+    src/media/audioenvelope.cpp
+    src/project/sequenceaudioautomation.cpp
+    src/project/sequenceaudioautomationcodec.cpp
+    src/project/sequenceaudioautomationplan.cpp
+    src/project/projectcontrollersequenceaudioautomation.cpp
     src/project/editsequence.h
     src/project/editsequence.cpp
+    src/project/sequencegraphic.cpp
+    src/project/sequencegraphiccodec.cpp
+    src/project/sequencegraphictiming.cpp
+    src/project/graphicanimation.cpp
+    src/project/graphicanimationcodec.cpp
+    src/project/projectcontrollergraphicanimation.cpp
+    src/project/projectcontrollersequencegraphics.cpp
+    src/project/editsequenceformat.cpp
+    src/project/editsequencetiming.cpp
+    src/project/sequencewindow.cpp
+    src/project/sequencewindowcodec.cpp
+    src/project/sequenceformatmigration.cpp
     src/project/sequencesubtitles.cpp
+    src/project/sequencesubtitlestyle.cpp
+    src/project/sequencesubtitlestylecodec.cpp
+    src/project/sequencesubtitleoverlays.cpp
+    src/project/projectcontrollersequencesubtitlestyle.cpp
+    src/media/sequencesubtitlerender.cpp
+    src/media/sequencesubtitleoverlaycodec.cpp
+    src/project/sequencesubtitlepresentation.cpp
     src/project/sequencesubtitlemigration.cpp
     src/project/editsequencechanges.cpp
     src/project/editsequencecodec.h
     src/project/editsequencecodec.cpp
+    src/project/editsequencehistory.h
+    src/project/editsequencehistory.cpp
+    src/project/editsequencehistorycodec.cpp
+    src/project/editsequencediff.h
+    src/project/editsequencediff.cpp
+    src/project/editsequencehistorystore.h
+    src/project/editsequencehistorystore.cpp
     src/project/editsequencestore.h
     src/project/editsequencestore.cpp
     src/project/editsequencestructure.h
     src/project/editsequencestructure.cpp
     src/project/sequenceinputs.h
     src/project/sequenceinputs.cpp
+    src/project/sequenceimageinputs.cpp
     src/media/sequenceassetsnapshot.h
     src/media/sequenceassetsnapshot.cpp
+    src/media/verifiedvisualsnapshot.cpp
+    src/media/stillimage.cpp
+    src/media/sequenceimagerender.cpp
     src/platform/mediatemporarydirectory.h
     src/platform/mediatemporarydirectory.cpp
     src/media/mediatemporarycleanupcontroller.h
@@ -92,6 +132,73 @@ add_library(sceneforge_core STATIC
     src/project/projectcontrollersubtitles.cpp
     src/project/projectcontrollersequences.cpp
     src/project/projectcontrollersequenceedits.cpp
+    src/project/projectcontrollersequenceposition.cpp
+    src/project/projectcontrollersequencehistory.cpp
+    src/project/projectcontrollersequenceformat.cpp
+    src/project/projectcontrollersequenceannotations.cpp
+    src/project/projectcontrollersequenceorigins.cpp
+    src/project/sequenceorigins.cpp
+    src/project/sequencegroups.cpp
+    src/project/sequencelocks.cpp
+    src/project/projectcontrollersequencelocks.cpp
+    src/project/sequencemove.cpp
+    src/project/sequencesync.cpp
+    src/project/sequencesyncpoint.cpp
+    src/project/sequencesynctime.cpp
+    src/project/sequencesyncplan.cpp
+    src/project/sequencesynccodec.cpp
+    src/project/projectcontrollersequencesync.cpp
+    src/project/sequenceproductionrecord.cpp
+    src/project/sequenceproductioncodec.cpp
+    src/project/sequenceproductioncontext.cpp
+    src/project/sequenceproduction.cpp
+    src/project/sequencemulticam.cpp
+    src/project/sequencevideoeffect.cpp
+    src/media/sequenceeffectrender.cpp
+    src/media/colorgradeframe.cpp
+    src/media/maskframe.cpp
+    src/media/chromakeyframe.cpp
+    src/media/framecolorsample.cpp
+    src/media/blurframe.cpp
+    src/media/sharpenframe.cpp
+    src/media/grainframe.cpp
+    src/media/styleframe.cpp
+    src/media/sequencefilterrender.cpp
+    src/project/sequencevideomask.cpp
+    src/project/sequencevideomaskcodec.cpp
+    src/project/maskgeometrycontroller.cpp
+    src/project/sequenceeffectinputplan.cpp
+    src/media/displayscopes.cpp
+    src/media/displayscopesplot.cpp
+    src/media/displayscopescontroller.cpp
+    src/media/displayscopescontroller.h
+    src/project/sequencevideoeffectcodec.cpp
+    src/project/sequencevideoeffectplan.cpp
+    src/project/sequencevideoretime.cpp
+    src/project/sequencevideoretimecodec.cpp
+    src/project/sequencevideoretimeplan.cpp
+    src/project/projectcontrollersequencevideoretime.cpp
+    src/project/sequencevideotransition.cpp
+    src/project/sequencevideotransitioncodec.cpp
+    src/project/sequencevideotransitionplan.cpp
+    src/project/sequencetransitionedges.cpp
+    src/project/projectcontrollersequencevideotransitions.cpp
+    src/project/projectcontrollersequencevideoeffects.cpp
+    src/project/sequencemulticamcodec.cpp
+    src/project/sequencemulticamplan.cpp
+    src/project/projectcontrollersequencemulticam.cpp
+    src/project/projectcontrollersequenceproduction.cpp
+    src/project/projectcontrollersequencemove.cpp
+    src/project/sequencecut.cpp
+    src/project/sequencecliprange.cpp
+    src/project/sequenceassembly.cpp
+    src/project/sequencehandles.cpp
+    src/project/sequencesplice.cpp
+    src/project/sequencefineedit.cpp
+    src/project/projectcontrollersequencefineedit.cpp
+    src/project/projectcontrollersequenceassembly.cpp
+    src/project/projectcontrollersequencecut.cpp
+    src/project/projectcontrollersequencegroups.cpp
     src/project/projectcontrollersequencesubtitles.cpp
     src/project/sequencesourcechoices.cpp
     src/project/sequencesourcechoices.h
@@ -373,7 +480,37 @@ qt_add_qml_module(SceneForge
         qml/SoundMixDialog.qml
         qml/SoundMixPreviewDialog.qml
         qml/SequenceManagerDialog.qml
+        qml/SequenceHistoryDialog.qml
+        qml/SequenceFormatDialog.qml
+        qml/SequenceAnnotationsDialog.qml
+        qml/SequenceAnnotationDialog.qml
+        qml/SequenceOriginsDialog.qml
+        qml/SequenceGroupsDialog.qml
+        qml/SequenceLocksDialog.qml
+        qml/SequenceMoveDialog.qml
+        qml/SequenceSyncDialog.qml
+        qml/SequenceMulticamDialog.qml
+        qml/SequenceProductionDialog.qml
+        qml/SequenceCutDialog.qml
+        qml/SequenceAssemblyDialog.qml
+        qml/SequenceFineEditDialog.qml
+        qml/SequenceVideoEffectsDialog.qml
+        qml/SequenceEffectReferencePanel.qml
+        qml/SequenceMotionPanel.qml
+        qml/SequenceMotionView.qml
+        qml/SequenceChromaKeyEditor.qml
+        qml/SequenceVideoRetimeDialog.qml
+        qml/SequenceVideoTransitionsDialog.qml
+        qml/SequenceEffectCurveEditor.qml
+        qml/SequenceMaskEditor.qml
+        qml/SequenceGraphicsDialog.qml
+        qml/GraphicAnimationDialog.qml
+        qml/SequenceSubtitleStyleDialog.qml
         qml/SequencePreviewDialog.qml
+        qml/SequenceScopesPanel.qml
+        qml/MediaSupportDialog.qml
+        qml/VideoProxyDialog.qml
+        qml/SequenceLimitedSourceDialog.qml
         qml/SequenceSubtitleDialog.qml
         qml/SequenceClipDialog.qml
         qml/NativeSpeechDialog.qml
@@ -424,6 +561,7 @@ target_link_libraries(SceneForge
 include(CTest)
 include(cmake/MediaProbe.cmake)
 include(cmake/SequenceEngine.cmake)
+include(cmake/MotionAnalysis.cmake)
 include(cmake/DocumentWorker.cmake)
 include(cmake/DocumentExport.cmake)
 if(BUILD_TESTING)
@@ -631,7 +769,274 @@ if(BUILD_TESTING)
     set_tests_properties(VoiceAuthorizationTests PROPERTIES TIMEOUT 120
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     qt_add_executable(EditSequenceTests tests/editsequencetests.cpp)
+    # 精确帧率换算保持标准 C++，独立验证，不依赖作品存储或界面运行环境。
+    add_executable(FrameRateMappingTests tests/frameratemappingtests.cpp
+        src/media/frametime.cpp src/media/frameratemapping.cpp)
+    set_target_properties(FrameRateMappingTests PROPERTIES AUTOMOC OFF)
+    add_test(NAME FrameRateMappingTests COMMAND FrameRateMappingTests)
+    set_tests_properties(FrameRateMappingTests PROPERTIES TIMEOUT 30)
+    add_executable(ColorGradeFrameTests tests/colorgradeframetests.cpp src/media/colorgradeframe.cpp)
+    add_executable(MaskFrameTests tests/maskframetests.cpp src/media/maskframe.cpp)
+    set_target_properties(MaskFrameTests PROPERTIES AUTOMOC OFF)
+    target_link_libraries(MaskFrameTests PRIVATE Qt6::Gui)
+    target_compile_options(MaskFrameTests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_test(NAME MaskFrameTests COMMAND MaskFrameTests)
+    set_tests_properties(MaskFrameTests PROPERTIES TIMEOUT 30
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    add_executable(SequenceVideoMaskTests tests/sequencevideomasktests.cpp src/project/sequencevideomask.cpp src/project/sequencevideomaskcodec.cpp src/media/maskframe.cpp)
+    set_target_properties(SequenceVideoMaskTests PROPERTIES AUTOMOC OFF)
+    target_link_libraries(SequenceVideoMaskTests PRIVATE Qt6::Gui)
+    target_compile_options(SequenceVideoMaskTests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_test(NAME SequenceVideoMaskTests COMMAND SequenceVideoMaskTests)
+    set_tests_properties(SequenceVideoMaskTests PROPERTIES TIMEOUT 30
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    set_target_properties(ColorGradeFrameTests PROPERTIES AUTOMOC OFF)
+    target_link_libraries(ColorGradeFrameTests PRIVATE Qt6::Gui)
+    target_compile_options(ColorGradeFrameTests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_test(NAME ColorGradeFrameTests COMMAND ColorGradeFrameTests)
+    set_tests_properties(ColorGradeFrameTests PROPERTIES TIMEOUT 30
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    add_executable(DisplayScopesTests tests/displayscopestests.cpp src/media/displayscopes.cpp src/media/colorgradeframe.cpp)
+    set_target_properties(DisplayScopesTests PROPERTIES AUTOMOC OFF)
+    target_link_libraries(DisplayScopesTests PRIVATE Qt6::Gui)
+    target_compile_options(DisplayScopesTests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_test(NAME DisplayScopesTests COMMAND DisplayScopesTests)
+    set_tests_properties(DisplayScopesTests PROPERTIES TIMEOUT 30
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    add_executable(SequenceTransitionWindowTests tests/sequencetransitionwindowtests.cpp)
+    set_target_properties(SequenceTransitionWindowTests PROPERTIES AUTOMOC OFF)
+    target_link_libraries(SequenceTransitionWindowTests PRIVATE sceneforge_core)
+    target_compile_options(SequenceTransitionWindowTests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_test(NAME SequenceTransitionWindowTests COMMAND SequenceTransitionWindowTests)
+    set_tests_properties(SequenceTransitionWindowTests PROPERTIES TIMEOUT 30
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    add_executable(TransitionFrameTests tests/transitionframetests.cpp src/media/transitionframe.cpp)
+    set_target_properties(TransitionFrameTests PROPERTIES AUTOMOC OFF)
+    target_link_libraries(TransitionFrameTests PRIVATE Qt6::Core Qt6::Gui)
+    target_compile_options(TransitionFrameTests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_test(NAME TransitionFrameTests COMMAND TransitionFrameTests)
+    set_tests_properties(TransitionFrameTests PROPERTIES TIMEOUT 30
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    add_executable(RetimedFrameTests tests/retimedframetests.cpp
+        src/media/frametime.cpp src/media/retimedframe.cpp)
+    set_target_properties(RetimedFrameTests PROPERTIES AUTOMOC OFF)
+    target_compile_options(RetimedFrameTests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_test(NAME RetimedFrameTests COMMAND RetimedFrameTests)
+    set_tests_properties(RetimedFrameTests PROPERTIES TIMEOUT 30)
+    qt_add_executable(SequenceVideoRetimeTests tests/sequencevideoretimetests.cpp)
+    target_link_libraries(SequenceVideoRetimeTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME SequenceVideoRetimeTests COMMAND SequenceVideoRetimeTests)
+    set_tests_properties(SequenceVideoRetimeTests PROPERTIES TIMEOUT 60
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(SequenceVideoRetimeStorageTests tests/sequencevideoretimestoragetests.cpp)
+    target_link_libraries(SequenceVideoRetimeStorageTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME SequenceVideoRetimeStorageTests COMMAND SequenceVideoRetimeStorageTests)
+    set_tests_properties(SequenceVideoRetimeStorageTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(SequenceVideoTransitionStorageTests tests/sequencevideotransitionstoragetests.cpp)
+    target_link_libraries(SequenceVideoTransitionStorageTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME SequenceVideoTransitionStorageTests COMMAND SequenceVideoTransitionStorageTests)
+    set_tests_properties(SequenceVideoTransitionStorageTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(SequenceHistoryTests tests/sequencehistorytests.cpp)
+    qt_add_executable(SequenceFormatTests tests/sequenceformattests.cpp)
+    qt_add_executable(SequenceTimingStorageTests tests/sequencetimingstoragetests.cpp)
+    qt_add_executable(SequenceAnnotationTests tests/sequenceannotationtests.cpp)
+    qt_add_executable(SequenceOriginsTests tests/sequenceoriginstests.cpp)
+    qt_add_executable(SequenceGroupTests tests/sequencegrouptests.cpp)
+    qt_add_executable(SequenceLockTests tests/sequencelocktests.cpp)
+    qt_add_executable(SequenceMoveTests tests/sequencemovetests.cpp)
+    qt_add_executable(SequenceSyncTests tests/sequencesynctests.cpp)
+    qt_add_executable(SequenceVideoEffectStorageTests tests/sequencevideoeffectstoragetests.cpp)
+    qt_add_executable(SequenceColorGradeStorageTests tests/sequencecolorgradestoragetests.cpp)
+    target_link_libraries(SequenceColorGradeStorageTests PRIVATE sceneforge_core Qt6::Sql)
+    add_test(NAME SequenceColorGradeStorageTests COMMAND SequenceColorGradeStorageTests)
+    set_tests_properties(SequenceColorGradeStorageTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(SequenceColorGradeTests tests/sequencecolorgradetests.cpp)
+    target_link_libraries(SequenceColorGradeTests PRIVATE sceneforge_core Qt6::Gui)
+    add_test(NAME SequenceColorGradeTests COMMAND SequenceColorGradeTests)
+    set_tests_properties(SequenceColorGradeTests PROPERTIES TIMEOUT 60
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(SequenceVideoMaskStorageTests tests/sequencevideomaskstoragetests.cpp)
+    target_link_libraries(SequenceVideoMaskStorageTests PRIVATE sceneforge_core Qt6::Sql)
+    add_test(NAME SequenceVideoMaskStorageTests COMMAND SequenceVideoMaskStorageTests)
+    set_tests_properties(SequenceVideoMaskStorageTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(SequenceMaskEffectTests tests/sequencemaskeffecttests.cpp)
+    target_link_libraries(SequenceMaskEffectTests PRIVATE sceneforge_core Qt6::Gui)
+    add_test(NAME SequenceMaskEffectTests COMMAND SequenceMaskEffectTests)
+    set_tests_properties(SequenceMaskEffectTests PROPERTIES TIMEOUT 60
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(MaskGeometryControllerTests tests/maskgeometrycontrollertests.cpp)
+    target_link_libraries(MaskGeometryControllerTests PRIVATE sceneforge_core Qt6::Gui)
+    add_test(NAME MaskGeometryControllerTests COMMAND MaskGeometryControllerTests)
+    set_tests_properties(MaskGeometryControllerTests PROPERTIES TIMEOUT 30
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(SequenceEffectInputPlanTests tests/sequenceeffectinputplantests.cpp)
+    target_link_libraries(SequenceEffectInputPlanTests PRIVATE sceneforge_core)
+    add_test(NAME SequenceEffectInputPlanTests COMMAND SequenceEffectInputPlanTests)
+    set_tests_properties(SequenceEffectInputPlanTests PROPERTIES TIMEOUT 30
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    add_executable(ChromaKeyFrameTests tests/chromakeyframetests.cpp src/media/chromakeyframe.cpp)
+    target_link_libraries(ChromaKeyFrameTests PRIVATE Qt6::Gui)
+    add_test(NAME ChromaKeyFrameTests COMMAND ChromaKeyFrameTests)
+    set_tests_properties(ChromaKeyFrameTests PROPERTIES TIMEOUT 30
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    add_executable(FrameColorSampleTests tests/framecolorsampletests.cpp src/media/framecolorsample.cpp)
+    target_link_libraries(FrameColorSampleTests PRIVATE Qt6::Gui)
+    add_test(NAME FrameColorSampleTests COMMAND FrameColorSampleTests)
+    set_tests_properties(FrameColorSampleTests PROPERTIES TIMEOUT 30
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(SequenceChromaKeyTests tests/sequencechromakeytests.cpp)
+    add_executable(FrameFilterTests tests/framefiltertests.cpp src/media/blurframe.cpp src/media/sharpenframe.cpp src/media/grainframe.cpp src/media/styleframe.cpp)
+    target_link_libraries(FrameFilterTests PRIVATE Qt6::Gui)
+    add_test(NAME FrameFilterTests COMMAND FrameFilterTests)
+    set_tests_properties(FrameFilterTests PROPERTIES TIMEOUT 60
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(SequenceFilterTests tests/sequencefiltertests.cpp)
+    target_link_libraries(SequenceFilterTests PRIVATE sceneforge_core Qt6::Gui)
+    add_test(NAME SequenceFilterTests COMMAND SequenceFilterTests)
+    set_tests_properties(SequenceFilterTests PROPERTIES TIMEOUT 60
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(SequenceFilterStorageTests tests/sequencefilterstoragetests.cpp)
+    target_link_libraries(SequenceFilterStorageTests PRIVATE sceneforge_core Qt6::Sql)
+    add_test(NAME SequenceFilterStorageTests COMMAND SequenceFilterStorageTests)
+    set_tests_properties(SequenceFilterStorageTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    target_link_libraries(SequenceChromaKeyTests PRIVATE sceneforge_core Qt6::Gui)
+    add_test(NAME SequenceChromaKeyTests COMMAND SequenceChromaKeyTests)
+    set_tests_properties(SequenceChromaKeyTests PROPERTIES TIMEOUT 60
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(SequenceChromaKeyStorageTests tests/sequencechromakeystoragetests.cpp)
+    target_link_libraries(SequenceChromaKeyStorageTests PRIVATE sceneforge_core Qt6::Sql)
+    add_test(NAME SequenceChromaKeyStorageTests COMMAND SequenceChromaKeyStorageTests)
+    set_tests_properties(SequenceChromaKeyStorageTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(DisplayScopesControllerTests tests/displayscopescontrollertests.cpp)
+    target_link_libraries(DisplayScopesControllerTests PRIVATE sceneforge_core Qt6::Gui)
+    add_test(NAME DisplayScopesControllerTests COMMAND DisplayScopesControllerTests)
+    set_tests_properties(DisplayScopesControllerTests PROPERTIES TIMEOUT 30
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    target_link_libraries(SequenceVideoEffectStorageTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME SequenceVideoEffectStorageTests COMMAND SequenceVideoEffectStorageTests)
+    set_tests_properties(SequenceVideoEffectStorageTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(SequenceVideoEffectTests tests/sequencevideoeffecttests.cpp)
+    target_link_libraries(SequenceVideoEffectTests PRIVATE sceneforge_core Qt6::Core Qt6::Gui)
+    add_test(NAME SequenceVideoEffectTests COMMAND SequenceVideoEffectTests)
+    set_tests_properties(SequenceVideoEffectTests PROPERTIES TIMEOUT 60
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(SequenceMulticamTests tests/sequencemulticamtests.cpp)
+    qt_add_executable(SequenceMulticamStorageTests tests/sequencemulticamstoragetests.cpp)
+    target_link_libraries(SequenceMulticamStorageTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME SequenceMulticamStorageTests COMMAND SequenceMulticamStorageTests)
+    set_tests_properties(SequenceMulticamStorageTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    target_link_libraries(SequenceMulticamTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME SequenceMulticamTests COMMAND SequenceMulticamTests)
+    set_tests_properties(SequenceMulticamTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(SequenceProductionTests tests/sequenceproductiontests.cpp)
+    target_link_libraries(SequenceProductionTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME SequenceProductionTests COMMAND SequenceProductionTests)
+    set_tests_properties(SequenceProductionTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    target_link_libraries(SequenceSyncTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME SequenceSyncTests COMMAND SequenceSyncTests)
+    set_tests_properties(SequenceSyncTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(SequenceCutTests tests/sequencecuttests.cpp)
+    qt_add_executable(SequenceFineEditTests tests/sequencefineedittests.cpp)
+    target_link_libraries(SequenceFineEditTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME SequenceFineEditTests COMMAND SequenceFineEditTests)
+    set_tests_properties(SequenceFineEditTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(SequenceAssemblyTests tests/sequenceassemblytests.cpp)
+    target_link_libraries(SequenceAssemblyTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME SequenceAssemblyTests COMMAND SequenceAssemblyTests)
+    set_tests_properties(SequenceAssemblyTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    target_link_libraries(SequenceCutTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME SequenceCutTests COMMAND SequenceCutTests)
+    set_tests_properties(SequenceCutTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    target_link_libraries(SequenceMoveTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME SequenceMoveTests COMMAND SequenceMoveTests)
+    set_tests_properties(SequenceMoveTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    target_link_libraries(SequenceLockTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME SequenceLockTests COMMAND SequenceLockTests)
+    set_tests_properties(SequenceLockTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(SequenceCrossReuseTests tests/sequencecrossreusetests.cpp)
+    target_link_libraries(SequenceCrossReuseTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME SequenceCrossReuseTests COMMAND SequenceCrossReuseTests)
+    set_tests_properties(SequenceCrossReuseTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    target_link_libraries(SequenceGroupTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME SequenceGroupTests COMMAND SequenceGroupTests)
+    set_tests_properties(SequenceGroupTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    target_link_libraries(SequenceOriginsTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME SequenceOriginsTests COMMAND SequenceOriginsTests)
+    set_tests_properties(SequenceOriginsTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    target_link_libraries(SequenceAnnotationTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME SequenceAnnotationTests COMMAND SequenceAnnotationTests)
+    set_tests_properties(SequenceAnnotationTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    target_link_libraries(SequenceTimingStorageTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME SequenceTimingStorageTests COMMAND SequenceTimingStorageTests)
+    set_tests_properties(SequenceTimingStorageTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    target_link_libraries(SequenceFormatTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME SequenceFormatTests COMMAND SequenceFormatTests)
+    set_tests_properties(SequenceFormatTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    target_link_libraries(SequenceHistoryTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME SequenceHistoryTests COMMAND SequenceHistoryTests)
+    set_tests_properties(SequenceHistoryTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(TimecodeTests tests/timecodetests.cpp)
+    target_link_libraries(TimecodeTests PRIVATE sceneforge_core Qt6::Core)
+    add_test(NAME TimecodeTests COMMAND TimecodeTests)
+    set_tests_properties(TimecodeTests PROPERTIES TIMEOUT 30
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(SequenceGraphicsTests tests/sequencegraphicstests.cpp src/media/sequencegraphicrender.cpp)
+    qt_add_executable(GraphicAnimationTests tests/graphicanimationtests.cpp)
+    target_link_libraries(GraphicAnimationTests PRIVATE sceneforge_core Qt6::Core)
+    add_test(NAME GraphicAnimationTests COMMAND GraphicAnimationTests)
+    set_tests_properties(GraphicAnimationTests PROPERTIES TIMEOUT 30
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(StillImageTests tests/stillimagetests.cpp)
+    target_link_libraries(StillImageTests PRIVATE sceneforge_core Qt6::Gui)
+    add_test(NAME StillImageTests COMMAND StillImageTests)
+    set_tests_properties(StillImageTests PROPERTIES TIMEOUT 90
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    target_link_libraries(SequenceGraphicsTests PRIVATE sceneforge_core Qt6::Gui Qt6::Sql)
+    add_test(NAME SequenceGraphicsTests COMMAND SequenceGraphicsTests)
+    set_tests_properties(SequenceGraphicsTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT "QT_QPA_PLATFORM=windows"
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     qt_add_executable(SequenceSubtitleTests tests/sequencesubtitletests.cpp)
+    qt_add_executable(SequenceSubtitleStyleTests tests/sequencesubtitlestyletests.cpp)
+    target_link_libraries(SequenceSubtitleStyleTests PRIVATE sceneforge_core Qt6::Gui)
+    add_test(NAME SequenceSubtitleStyleTests COMMAND SequenceSubtitleStyleTests)
+    set_tests_properties(SequenceSubtitleStyleTests PROPERTIES TIMEOUT 45 ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(SequenceSubtitleStyleWorkflowTests tests/sequencesubtitlestyleworkflowtests.cpp)
+    target_link_libraries(SequenceSubtitleStyleWorkflowTests PRIVATE sceneforge_sequence_ui Qt6::Gui Qt6::Sql)
+    add_dependencies(SequenceSubtitleStyleWorkflowTests SceneForgeMediaProbeWorker SceneForgePictureWorker)
+    add_test(NAME SequenceSubtitleStyleWorkflowTests COMMAND SequenceSubtitleStyleWorkflowTests
+        $<TARGET_FILE:SceneForgeMediaProbeWorker> $<TARGET_FILE:SceneForgePictureWorker>)
+    set_tests_properties(SequenceSubtitleStyleWorkflowTests PROPERTIES TIMEOUT 180 ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(SequenceSubtitlePresentationTests tests/sequencesubtitlepresentationtests.cpp)
+    target_link_libraries(SequenceSubtitlePresentationTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME SequenceSubtitlePresentationTests COMMAND SequenceSubtitlePresentationTests)
+    set_tests_properties(SequenceSubtitlePresentationTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     target_link_libraries(SequenceSubtitleTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
     add_test(NAME SequenceSubtitleTests COMMAND SequenceSubtitleTests)
     set_tests_properties(SequenceSubtitleTests PROPERTIES TIMEOUT 120
@@ -702,6 +1107,15 @@ if(BUILD_TESTING)
     set_tests_properties(WaveStreamTests PROPERTIES TIMEOUT 120
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     qt_add_executable(SoundCueTests tests/soundcuetests.cpp)
+    qt_add_executable(AudioEnvelopeTests tests/audioenvelopetests.cpp src/media/audioenvelope.cpp)
+    target_compile_options(AudioEnvelopeTests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_test(NAME AudioEnvelopeTests COMMAND AudioEnvelopeTests)
+    qt_add_executable(SequenceAudioAutomationTests tests/sequenceaudioautomationtests.cpp)
+    target_link_libraries(SequenceAudioAutomationTests PRIVATE sceneforge_core Qt6::Sql)
+    target_compile_options(SequenceAudioAutomationTests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_test(NAME SequenceAudioAutomationTests COMMAND SequenceAudioAutomationTests)
+    set_tests_properties(SequenceAudioAutomationTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     qt_add_executable(PcmResamplerTests tests/pcmresamplertests.cpp)
     qt_add_executable(PcmFormatTests tests/pcmformattests.cpp)
     qt_add_executable(HighResolutionAudioTests tests/highresolutionaudiotests.cpp)
@@ -845,6 +1259,9 @@ if(BUILD_TESTING)
     endif()
     if(TARGET SceneForgePictureWorker)
         add_dependencies(ProjectUiTests SceneForgePictureWorker SceneForgeSequenceWorker)
+    endif()
+    if(TARGET SceneForgeMotionWorker)
+        add_dependencies(ProjectUiTests SceneForgeMotionWorker)
     endif()
     set_tests_properties(ProjectUiTests PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"

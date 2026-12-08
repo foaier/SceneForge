@@ -23,7 +23,8 @@ target_include_directories(sceneforge_sequence_engine SYSTEM PRIVATE
 target_link_libraries(sceneforge_sequence_engine PUBLIC sceneforge_sequence_probe PRIVATE sceneforge_mlt sceneforge_mlt++)
 target_compile_options(sceneforge_sequence_engine PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_library(sceneforge_sequence_video STATIC src/media/sequencemltvideograph.cpp src/media/sequencemltvideosource.cpp
-    src/media/sequencedisplaytransform.cpp src/media/sequencepicturerender.cpp)
+    src/media/sequencedisplaytransform.cpp src/media/sequencepicturerender.cpp src/media/sequencegraphicrender.cpp src/media/sequencemulticamrender.cpp
+    src/media/sequencelayeredrender.cpp src/media/sequencetransitionrender.cpp src/media/transitionframe.cpp)
 set_target_properties(sceneforge_sequence_video PROPERTIES AUTOMOC OFF)
 target_include_directories(sceneforge_sequence_video SYSTEM PRIVATE
     "${SCENEFORGE_MLT_SOURCE}/src" "${SCENEFORGE_MLT_SOURCE}/src/mlt++" "${SCENEFORGE_MLT_BUILD}/src/framework"
@@ -62,7 +63,63 @@ add_custom_command(TARGET SceneForgePictureWorker POST_BUILD
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/BundleSequenceWorker.cmake" VERBATIM)
 add_dependencies(SceneForge SceneForgePictureWorker)
 if(BUILD_TESTING)
+    add_executable(SequenceTransitionRenderTests tests/sequencetransitionrendertests.cpp)
+    set_target_properties(SequenceTransitionRenderTests PROPERTIES AUTOMOC OFF)
+    target_include_directories(SequenceTransitionRenderTests SYSTEM PRIVATE
+        "${SCENEFORGE_MLT_SOURCE}/src" "${SCENEFORGE_MLT_SOURCE}/src/mlt++" "${SCENEFORGE_MLT_BUILD}/src/framework")
+    target_link_libraries(SequenceTransitionRenderTests PRIVATE sceneforge_sequence_video sceneforge_mlt sceneforge_mlt++)
+    target_compile_options(SequenceTransitionRenderTests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_dependencies(SequenceTransitionRenderTests SceneForgeMediaProbeWorker SceneForgePictureWorker)
+    add_test(NAME SequenceTransitionRenderTests COMMAND SequenceTransitionRenderTests "$<TARGET_FILE:SceneForgeMediaProbeWorker>"
+        "${SCENEFORGE_FFMPEG_PREFIX}/bin/ffmpeg.exe" "$<TARGET_FILE:SceneForgePictureWorker>")
+    set_tests_properties(SequenceTransitionRenderTests PROPERTIES TIMEOUT 180 RUN_SERIAL TRUE
+        ENVIRONMENT "MLT_REPOSITORY=${SCENEFORGE_MLT_BUILD}/out/lib/mlt;MLT_DATA=${SCENEFORGE_MLT_BUILD}/out/share/mlt;MLT_PROFILES_PATH=${SCENEFORGE_MLT_BUILD}/out/share/mlt/profiles"
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${SCENEFORGE_MLT_BUILD}/out;PATH=path_list_prepend:${SCENEFORGE_FFMPEG_PREFIX}/bin;PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    add_executable(SequenceMulticamRenderTests tests/sequencemulticamrendertests.cpp)
+    set_target_properties(SequenceMulticamRenderTests PROPERTIES AUTOMOC OFF)
+    target_link_libraries(SequenceMulticamRenderTests PRIVATE sceneforge_sequence_ui)
+    target_compile_options(SequenceMulticamRenderTests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_dependencies(SequenceMulticamRenderTests SceneForgeMediaProbeWorker SceneForgePictureWorker SceneForgeSequenceWorker)
+    add_test(NAME SequenceMulticamRenderTests COMMAND SequenceMulticamRenderTests "$<TARGET_FILE:SceneForgeMediaProbeWorker>"
+        "$<TARGET_FILE:SceneForgePictureWorker>" "$<TARGET_FILE:SceneForgeSequenceWorker>" "${SCENEFORGE_FFMPEG_PREFIX}/bin/ffmpeg.exe")
+    set_tests_properties(SequenceMulticamRenderTests PROPERTIES TIMEOUT 300 RUN_SERIAL TRUE
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    add_executable(MediaCompatibilityTests tests/mediacompatibilitytests.cpp)
+    set_target_properties(MediaCompatibilityTests PROPERTIES AUTOMOC OFF)
+    target_link_libraries(MediaCompatibilityTests PRIVATE sceneforge_sequence_ui)
+    target_compile_options(MediaCompatibilityTests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_dependencies(MediaCompatibilityTests SceneForgeMediaProbeWorker SceneForgeSequenceWorker SceneForgePictureWorker)
+    add_test(NAME MediaCompatibilityTests COMMAND MediaCompatibilityTests "$<TARGET_FILE:SceneForgeMediaProbeWorker>"
+        "${SCENEFORGE_FFMPEG_PREFIX}/bin/ffmpeg.exe" "$<TARGET_FILE:SceneForgeSequenceWorker>" "$<TARGET_FILE:SceneForgePictureWorker>")
+    set_tests_properties(MediaCompatibilityTests PROPERTIES TIMEOUT 300 RUN_SERIAL TRUE
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${SCENEFORGE_FFMPEG_PREFIX}/bin;PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    add_executable(SequenceImageTests tests/sequenceimagetests.cpp)
+    set_target_properties(SequenceImageTests PROPERTIES AUTOMOC OFF)
+    target_link_libraries(SequenceImageTests PRIVATE sceneforge_sequence_ui Qt6::Gui Qt6::Sql)
+    target_compile_options(SequenceImageTests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_dependencies(SequenceImageTests SceneForgeMediaProbeWorker SceneForgePictureWorker)
+    add_test(NAME SequenceImageTests COMMAND SequenceImageTests "$<TARGET_FILE:SceneForgeMediaProbeWorker>" "$<TARGET_FILE:SceneForgePictureWorker>")
+    set_tests_properties(SequenceImageTests PROPERTIES TIMEOUT 180
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     add_executable(SequencePreviewTests tests/sequencepreviewtests.cpp)
+    add_executable(SequenceEffectReferenceTests tests/sequenceeffectreferencetests.cpp)
+    set_target_properties(SequenceEffectReferenceTests PROPERTIES AUTOMOC OFF)
+    target_link_libraries(SequenceEffectReferenceTests PRIVATE sceneforge_sequence_ui)
+    target_compile_options(SequenceEffectReferenceTests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_dependencies(SequenceEffectReferenceTests SceneForgeMediaProbeWorker SceneForgePictureWorker)
+    add_test(NAME SequenceEffectReferenceTests COMMAND SequenceEffectReferenceTests "$<TARGET_FILE:SceneForgeMediaProbeWorker>"
+        "$<TARGET_FILE:SceneForgePictureWorker>" "${SCENEFORGE_FFMPEG_PREFIX}/bin/ffmpeg.exe")
+    set_tests_properties(SequenceEffectReferenceTests PROPERTIES TIMEOUT 180 RUN_SERIAL TRUE
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    add_executable(SequenceProxyTests tests/sequenceproxytests.cpp)
+    set_target_properties(SequenceProxyTests PROPERTIES AUTOMOC OFF)
+    target_link_libraries(SequenceProxyTests PRIVATE sceneforge_sequence_probe)
+    target_compile_options(SequenceProxyTests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_dependencies(SequenceProxyTests SceneForgeMediaProbeWorker SceneForgePictureWorker SceneForgeSequenceWorker)
+    add_test(NAME SequenceProxyTests COMMAND SequenceProxyTests "$<TARGET_FILE:SceneForgeMediaProbeWorker>"
+        "$<TARGET_FILE:SceneForgePictureWorker>" "$<TARGET_FILE:SceneForgeSequenceWorker>" "${SCENEFORGE_FFMPEG_PREFIX}/bin/ffmpeg.exe")
+    set_tests_properties(SequenceProxyTests PROPERTIES TIMEOUT 240 RUN_SERIAL TRUE
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     set_target_properties(SequencePreviewTests PROPERTIES AUTOMOC OFF)
     target_link_libraries(SequencePreviewTests PRIVATE sceneforge_sequence_ui)
     target_compile_options(SequencePreviewTests PRIVATE -Wall -Wextra -Wpedantic -Werror)

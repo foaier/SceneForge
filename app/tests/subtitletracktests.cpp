@@ -176,12 +176,12 @@ void verifyMigration()
     require(c.editDialogueAudio(c.dialogueAudioSnapshot(line), take, {{"mixSettings", QVariantMap{{"gain", .5}, {"muted", false}}}}), c.errorMessage());
     const auto originalAudio = c.dialogueAudioSnapshot(line);
     const auto path = c.currentProjectPath(), database = QDir(path).filePath("project.sqlite"); require(c.closeProject(), c.errorMessage());
-    db(database, [](auto& connection) { sql(connection, "DROP TABLE edit_sequence_versions"); sql(connection, "DROP TABLE subtitle_tracks"); sql(connection, "PRAGMA user_version=34"); });
+    db(database, [](auto& connection) { sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE edit_sequence_versions"); sql(connection, "DROP TABLE subtitle_tracks"); sql(connection, "PRAGMA user_version=34"); });
     require(c.openProject(path) && c.subtitleTracks().isEmpty() && c.dialogueAudioSnapshot(line) == originalAudio && c.closeProject(), c.errorMessage());
     const auto backups = QDir(QDir(path).filePath("backups/migrations")).entryInfoList({"before-schema-35-*.sqlite"}, QDir::Files);
     require(backups.size() == 1, "missing v34 backup");
     db(backups[0].absoluteFilePath(), [](auto& connection) { require(scalar(connection, "PRAGMA user_version") == "34" && !connection.tables().contains("subtitle_tracks"), "backup changed schema"); });
-    db(database, [](auto& connection) { sql(connection, "DROP TABLE edit_sequence_versions"); sql(connection, "PRAGMA user_version=34"); });
+    db(database, [](auto& connection) { sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE edit_sequence_versions"); sql(connection, "PRAGMA user_version=34"); });
     const auto original = bytes(database); require(!c.openProject(path) && bytes(database) == original, "conflicting future table mutated old database");
     db(database, [](auto& connection) { sql(connection, "PRAGMA user_version=35"); sql(connection, "INSERT INTO subtitle_tracks SELECT 'bad',episode_id,'{}' FROM episodes LIMIT 1"); });
     const auto corrupt = bytes(database); require(!c.openProject(path) && bytes(database) == corrupt, "corrupt subtitle accepted or changed");

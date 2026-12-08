@@ -195,12 +195,12 @@ void verifyMigrationAndCorruption()
     require(c.setLibraryRoot(root.path()) && c.createProject("Dialogue migration", {}), c.errorMessage());
     const auto path = c.currentProjectPath(), database = QDir(path).filePath("project.sqlite");
     require(c.closeProject(), c.errorMessage());
-    db(database, [](auto& database) { sql(database, "DROP TABLE IF EXISTS voice_authorizations"); sql(database, "DROP TABLE sound_cues"); sql(database, "DROP TABLE dialogue_lines"); sql(database, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(database, "DROP TABLE IF EXISTS subtitle_tracks"); sql(database, "PRAGMA user_version=24"); });
+    db(database, [](auto& database) { sql(database, "DROP TABLE IF EXISTS voice_authorizations"); sql(database, "DROP TABLE sound_cues"); sql(database, "DROP TABLE dialogue_lines"); sql(database, "DROP TABLE IF EXISTS edit_sequence_history"); sql(database, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(database, "DROP TABLE IF EXISTS subtitle_tracks"); sql(database, "PRAGMA user_version=24"); });
     require(c.openProject(path) && c.dialogueLines().isEmpty() && c.closeProject(), c.errorMessage());
     const auto backups = QDir(QDir(path).filePath("backups/migrations")).entryInfoList({"before-schema-25-*.sqlite"}, QDir::Files);
     require(backups.size() == 1, "Migration missing backup");
     db(backups.first().absoluteFilePath(), [](auto& database) { QSqlQuery q(database); require(q.exec("PRAGMA user_version") && q.next() && q.value(0).toInt() == 24 && !database.tables().contains("dialogue_lines"), "Backup not original schema"); });
-    db(database, [](auto& database) { sql(database, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(database, "DROP TABLE IF EXISTS subtitle_tracks"); sql(database, "PRAGMA user_version=24"); });
+    db(database, [](auto& database) { sql(database, "DROP TABLE IF EXISTS edit_sequence_history"); sql(database, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(database, "DROP TABLE IF EXISTS subtitle_tracks"); sql(database, "PRAGMA user_version=24"); });
     const auto before = bytes(database);
     require(!c.openProject(path) && bytes(database) == before, "Conflicting migration changed original");
     db(database, [](auto& database) { sql(database, "DROP TABLE IF EXISTS voice_authorizations"); sql(database, "DROP TABLE sound_cues"); sql(database, "DROP TABLE dialogue_lines"); });

@@ -85,7 +85,7 @@ void persistence()
     ProjectDraft reopened;
     require(r.loadDraft(&reopened, &error) && reopened.editSequences == draft.editSequences, error);
     db(database, [&](auto& d) {
-        require(scalar(d, "PRAGMA user_version") == "37", "new schema version");
+        require(scalar(d, "PRAGMA user_version") == "62", "new schema version");
         require(scalar(d, "SELECT count(*) FROM content_history WHERE scope_type='project' AND json_array_length(snapshot_json,'$.editSequences')=2").toInt() > 0,
             "missing sequence history");
     });
@@ -135,7 +135,7 @@ void migrations()
     QTemporaryDir root; ProjectRepository r; ProjectInfo info; ProjectDraft draft; QString error;
     require(r.setLibraryRoot(root.path(), &error) && r.createProject("Sequence migration", {}, "series", &info, &error), error);
     const auto database = QDir(info.path).filePath("project.sqlite"); r.closeProject();
-    db(database, [](auto& d) { sql(d, "DROP TABLE edit_sequence_versions"); sql(d, "PRAGMA user_version=35"); });
+    db(database, [](auto& d) { sql(d, "DROP TABLE IF EXISTS edit_sequence_history"); sql(d, "DROP TABLE edit_sequence_versions"); sql(d, "PRAGMA user_version=35"); });
     require(r.openProject(info.path, &info, &error) && r.loadDraft(&draft, &error) && draft.editSequences.isEmpty(), error);
     r.closeProject();
     const auto backups = QDir(QDir(info.path).filePath("backups/migrations")).entryInfoList({"before-schema-36-*.sqlite"}, QDir::Files);
@@ -148,7 +148,7 @@ void migrations()
     auto before = bytes(database);
     require(!r.openProject(info.path, &info, &error) && bytes(database) == before, "future table conflict mutated database");
     db(database, [](auto& d) {
-        sql(d, "DROP TABLE edit_sequence_versions");
+        sql(d, "DROP TABLE IF EXISTS edit_sequence_history"); sql(d, "DROP TABLE edit_sequence_versions");
         sql(d, "INSERT INTO subtitle_tracks SELECT 'bad',episode_id,'{}' FROM episodes LIMIT 1");
     });
     before = bytes(database);

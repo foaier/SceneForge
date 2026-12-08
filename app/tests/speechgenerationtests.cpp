@@ -147,14 +147,14 @@ void verifyMigration(const QString& root, const platform::NativeSpeechVoice& voi
     std::atomic_bool stop(false); const auto imported = media::importDialogueRecording(path, source, stop);
     require(imported.success && c.appendDialogueRecording(c.dialogueAudioSnapshot(line), imported.asset, imported.format, "Original", "Self", "unknown", {}), c.errorMessage());
     require(c.closeProject(), c.errorMessage()); QString original;
-    db(database, [&](auto& connection) { original = scalar(connection, "SELECT data_json FROM dialogue_lines"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=30"); });
+    db(database, [&](auto& connection) { original = scalar(connection, "SELECT data_json FROM dialogue_lines"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=30"); });
     require(c.openProject(path) && c.closeProject(), c.errorMessage());
-    db(database, [&](auto& connection) { require(scalar(connection, "PRAGMA user_version") == "37"
+    db(database, [&](auto& connection) { require(scalar(connection, "PRAGMA user_version") == "62"
         && scalar(connection, "SELECT data_json FROM dialogue_lines") == original, "Migration rewrote legacy data"); });
     require(!QDir(QDir(path).filePath("backups/migrations")).entryList({"before-schema-31-*.sqlite"}, QDir::Files).isEmpty(), "v30 backup missing");
     for (const auto& mutation : {QStringLiteral("json_set(data_json,'$.audioCandidates[0].generation',json('{}'))"),
                                 QStringLiteral("json_set(data_json,'$.audioCandidates[0].endFrame',0)")}) {
-        db(database, [&](auto& connection) { sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=30"); sql(connection, "UPDATE dialogue_lines SET data_json=" + mutation); });
+        db(database, [&](auto& connection) { sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=30"); sql(connection, "UPDATE dialogue_lines SET data_json=" + mutation); });
         const auto broken = bytes(database); require(!c.openProject(path) && bytes(database) == broken, "Bad legacy data migrated or rewritten");
         db(database, [&](auto& connection) { QSqlQuery q(connection); q.prepare("UPDATE dialogue_lines SET data_json=?"); q.addBindValue(original); require(q.exec(), q.lastError().text()); });
     }
@@ -162,7 +162,7 @@ void verifyMigration(const QString& root, const platform::NativeSpeechVoice& voi
     require(speech.refreshVoices(), speech.message()); waitFor([&] { return !speech.busy(); }); generated(speech, line, voice.id);
     require(speech.retain("New generation"), speech.message()); waitFor([&] { return !speech.busy(); }); require(speech.status() == "completed", speech.message());
     require(c.closeProject(), c.errorMessage());
-    db(database, [&](auto& connection) { sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=30"); });
+    db(database, [&](auto& connection) { sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=30"); });
     const auto conflict = bytes(database); require(!c.openProject(path) && bytes(database) == conflict, "v30 accepted future generation field");
     std::cout << "PASS schema v30-to-v31 backup/unchanged old JSON and invalid/conflicting data rollback\n";
 }

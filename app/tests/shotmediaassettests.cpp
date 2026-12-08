@@ -303,7 +303,7 @@ void verifySchemaMigration(const QString& libraryName, int sourceVersion)
                 && query.exec(QStringLiteral("ALTER TABLE shots DROP COLUMN design_candidates_json"));
         }
         migratedSchemaPrepared = migratedSchemaPrepared
-            && query.exec("DROP TABLE IF EXISTS edit_sequence_versions") && query.exec("DROP TABLE IF EXISTS subtitle_tracks") && query.exec(QStringLiteral("PRAGMA user_version=%1").arg(sourceVersion));
+            && query.exec("DROP TABLE IF EXISTS edit_sequence_history") && query.exec("DROP TABLE IF EXISTS edit_sequence_versions") && query.exec("DROP TABLE IF EXISTS subtitle_tracks") && query.exec(QStringLiteral("PRAGMA user_version=%1").arg(sourceVersion));
         require(migratedSchemaPrepared, query.lastError().text());
         database.close();
     }
@@ -349,7 +349,7 @@ void verifySchemaTwentyTwoUpgradePreservesMedia()
         QSqlQuery query(database);
         require(query.exec(QStringLiteral("DROP TABLE IF EXISTS voice_authorizations")) && query.exec(QStringLiteral("DROP TABLE IF EXISTS sound_cues")) && query.exec(QStringLiteral("DROP TABLE IF EXISTS dialogue_lines"))
             && query.exec(QStringLiteral("DROP TABLE IF EXISTS voice_profiles"))
-                && query.exec("DROP TABLE IF EXISTS edit_sequence_versions") && query.exec("DROP TABLE IF EXISTS subtitle_tracks") && query.exec(QStringLiteral("PRAGMA user_version=22")), query.lastError().text());
+                && query.exec("DROP TABLE IF EXISTS edit_sequence_history") && query.exec("DROP TABLE IF EXISTS edit_sequence_versions") && query.exec("DROP TABLE IF EXISTS subtitle_tracks") && query.exec(QStringLiteral("PRAGMA user_version=22")), query.lastError().text());
         database.close();
     }
     QSqlDatabase::removeDatabase(connectionName);

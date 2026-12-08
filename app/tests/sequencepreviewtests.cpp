@@ -1,6 +1,7 @@
 #include "../src/media/sequencepreviewcontroller.h"
 #include "../src/media/sequencesourcecontroller.h"
 #include "../src/media/sequencepicturesnapshot.h"
+#include "../src/media/videoproxyworkflow.h"
 #include "../src/project/projectcontroller.h"
 #include "wavefixture.h"
 #include <QCoreApplication>
@@ -69,6 +70,39 @@ struct Fixture {
     QVariantMap baseline() { return projects.editSequenceSnapshot(version); }
     QString track(const QString& type) { return baseline()["sequence"].toMap()[type + "Tracks"].toList()[0].toMap()["id"].toString(); }
 };
+void proxyPlayback(Fixture& f, const SequencePreviewWorkers& workers)
+{
+    const auto baseline = f.baseline(); const auto history = f.projects.editSequenceHistory(baseline);
+    require(f.preview.start(baseline, 0, 5, 320, false, true), f.preview.message()); waitFor([&] { return !f.preview.busy(); });
+    require(f.preview.status() == "failed" && !f.preview.frameAvailable() && f.preview.report().empty(), "missing proxy silently played originals");
+    ProjectInfo info; ProjectDraft draft; QString error; std::atomic_bool cancelled{false};
+    require(f.projects.captureEditSequence(baseline, &info, &draft, &error), error);
+    QList<VideoProxyRecord> records;
+    for (const auto& asset : draft.mediaAssets) if (asset.mediaType == "video") {
+        VideoProxyReview review; VideoProxyRecord record;
+        require(inspectVideoProxy(info.path, asset, workers.probe, -1, 320, cancelled, &review, &error)
+            && generateReviewedVideoProxy(info.path, asset, workers.probe, review, cancelled, &record, &error), error);
+        records.append(record);
+    }
+    require(f.preview.start(baseline, 0, 5, 320, true, true), f.preview.message()); waitFor([&] { return !f.preview.busy(); });
+    require(f.preview.status() == "completed" && f.preview.report()["videoSourceMode"] == "proxy"
+        && f.preview.report()["videoProxies"].toList().size() == 2 && f.preview.report()["playedSamples"] == 9600,
+        "proxy device playback failed: " + f.preview.message());
+    const auto frame = f.preview.frames()->state().image;
+    require(f.preview.start(baseline, 0, 5, 320, true, true), f.preview.message()); f.preview.cancel(); waitFor([&] { return !f.preview.busy(); });
+    require(f.preview.status() == "cancelled" && !f.preview.frameAvailable(), "cancelled proxy preview kept picture");
+    const auto payload = storedVideoProxyPath(projectVideoProxyRoot(info.path), records[0]); const auto saved = bytes(payload);
+    require(QFile::remove(payload), "remove test-owned proxy");
+    require(f.preview.start(baseline, 0, 5, 320, true, true), f.preview.message()); waitFor([&] { return !f.preview.busy(); });
+    require(f.preview.status() == "failed" && f.preview.report().empty() && !f.preview.frameAvailable(), "proxy frame cache hid missing proxy");
+    require(f.preview.start(baseline, 0, 5, 320, true, false), f.preview.message()); waitFor([&] { return !f.preview.busy(); });
+    require(f.preview.status() == "completed" && f.preview.report()["videoSourceMode"] == "original"
+        && f.preview.report()["videoProxies"].toList().isEmpty() && f.preview.frames()->state().image == frame,
+        "switch to originals failed or changed corresponding frame: " + f.preview.message());
+    QFile restore(payload); require(restore.open(QIODevice::WriteOnly | QIODevice::NewOnly) && restore.write(saved) == saved.size(), "restore test proxy"); restore.close();
+    require(f.baseline() == baseline && f.projects.editSequenceHistory(baseline) == history, "preview mode changed edit history");
+    std::cout << "PASS actual device proxy playback, cancellation, missing-proxy cache refusal and corresponding original-mode retry\n";
+}
 void plans(Fixture& f)
 {
     auto plan = f.preview.plan(f.baseline(), 0, -1, 320);
@@ -89,6 +123,10 @@ void plans(Fixture& f)
     require(makeSequencePreviewPlan(sequence, 0, -1, 320, &result, &error) && result.displaySize == QSize(180, 320), "portrait preview changed aspect");
     sequence.width = 1080; sequence.height = 1080;
     require(makeSequencePreviewPlan(sequence, 0, -1, 640, &result, &error) && result.displaySize == QSize(640, 640), "square preview changed aspect");
+    sequence.width = 1921; sequence.height = 1080;
+    require(makeSequencePreviewPlan(sequence, 0, -1, 320, &result, &error) && result.displaySize == QSize(320, 180), "coprime preview rejected");
+    sequence.width = 8192; sequence.height = 16;
+    require(makeSequencePreviewPlan(sequence, 0, -1, 320, &result, &error) && result.displaySize == QSize(320, 1), "thin preview rejected");
     sequence.width = 1920; sequence.height = 1080; sequence.frameRate = {30000, 1001};
     for (auto& track : sequence.videoTracks) for (auto& clip : track.clips) clip.sourceRate = sequence.frameRate;
     require(makeSequencePreviewPlan(sequence, 7, 17, 320, &result, &error), error);
@@ -120,6 +158,32 @@ void actualPlayback(Fixture& f)
     require(f.baseline() == saved && bytes(f.red) == red && bytes(f.blue) == blue && bytes(f.wave) == wave, "preview changed saved state/originals");
     std::cout << "Device playback: " << f.preview.report()["publishedVideoFrames"].toLongLong() << " published, "
         << f.preview.report()["skippedVideoFrames"].toLongLong() << " frames skipped by device-position callbacks.\n";
+}
+void changedFormatPlayback(Fixture& f)
+{
+    const auto original = f.baseline()["sequence"].toMap();
+    const QVariantMap format{{"width", 1080}, {"height", 1920}, {"channels", 1}, {"rateNumerator", 50}, {"rateDenominator", 1}};
+    require(f.projects.changeEditSequenceFormat(f.baseline(), format, true), f.projects.errorMessage());
+    bool sawRed = false, sawBlue = false;
+    const auto connection = QObject::connect(&f.preview, &SequencePreviewController::frameChanged, [&] {
+        if (f.preview.status() != "playing" || !f.preview.frameAvailable()) return;
+        const auto frame = f.preview.frames()->state();
+        require(frame.image.size() == QSize(180, 320), "changed portrait extent was not rendered");
+        const auto color = frame.image.pixelColor(90, 160); const auto seconds = frame.positionTicks / 10000000.0;
+        if (seconds > .2 && seconds < .8) { require(color.red() > 200 && color.blue() < 20, "changed-rate first shot wrong"); sawRed = true; }
+        if (seconds > 1.25 && seconds < 2.0) { require(color.blue() > 200 && color.red() < 20, "changed-rate second shot wrong"); sawBlue = true; }
+        require(frame.image.pixelColor(90, 5).lightness() < 2, "portrait fitting stretched landscape picture");
+    });
+    require(f.preview.start(f.baseline(), 0, -1, 320), f.preview.message());
+    waitFor([&] { return !f.preview.busy(); }); QObject::disconnect(connection);
+    require(f.preview.status() == "completed" && sawRed && sawBlue && f.preview.report()["channels"] == 1
+        && f.preview.report()["playedSamples"] == 134400 && f.preview.report()["endFrame"] == 140,
+        "mono/portrait/rate change did not reach actual device playback: " + f.preview.message());
+    require(f.projects.undoEditSequence(f.baseline()), f.projects.errorMessage());
+    const auto restored = f.baseline()["sequence"].toMap();
+    require(restored["width"] == original["width"] && restored["height"] == original["height"]
+        && restored["frameRate"] == original["frameRate"] && restored["channels"] == original["channels"], "format playback prevented undo");
+    std::cout << "PASS actual mono device playback, changed 50fps/portrait fitting, unchanged real duration and undo\n";
 }
 void persistentPictures(Fixture& f, const SequencePreviewWorkers& workers)
 {
@@ -210,6 +274,48 @@ void actualSubtitles(Fixture& f)
     require(f.preview.activeSubtitles().empty() && f.preview.report().empty(),"removed binding retained old completed subtitles");
     std::cout<<"Actual two-shot device playback displayed sequential/overlapping subtitles and cleared gaps/tail.\n";
 }
+void navigation(Fixture& f)
+{
+    const auto before = f.baseline();
+    require(!f.preview.seekFrame(0) && !f.preview.stepFrame(1), "idle seek accepted");
+    require(f.preview.start(before, 5, 65, 320), f.preview.message());
+    waitFor([&] { return f.preview.status() == "playing" || !f.preview.busy(); });
+    require(f.preview.status() == "playing", f.preview.message()); f.preview.pause(true);
+    require(f.preview.seekFrame(35), f.preview.message());
+    waitFor([&] { return f.preview.positionFrame() == 35 || !f.preview.busy(); });
+    require(f.preview.busy() && f.preview.status() == "paused", f.preview.message());
+    auto color = f.preview.frames()->state().image.pixelColor(160, 90);
+    require(color.blue() > 200 && color.red() < 20 && f.preview.positionSeconds() == 1.4, "seek did not publish actual blue frame/sample origin");
+    require(f.preview.seekFrame(10) && f.preview.stepFrame(1) && f.preview.stepFrame(1) && f.preview.stepFrame(-1), "rapid steps rejected");
+    waitFor([&] { return f.preview.positionFrame() == 11 || !f.preview.busy(); });
+    color = f.preview.frames()->state().image.pixelColor(160, 90);
+    require(color.red() > 200 && color.blue() < 20, "reverse seek did not show actual red frame");
+    const auto pausedFrame = f.preview.positionFrame(); events(120);
+    require(f.preview.positionFrame() == pausedFrame && f.preview.status() == "paused", "stepped frame advanced while paused");
+    require(!f.preview.seekFrame(4) && !f.preview.seekFrame(65) && !f.preview.seekFrame(10.5), "seek exceeded half-open prepared range");
+    require(f.preview.seekFrame(27), f.preview.message()); waitFor([&] { return f.preview.positionFrame() == 27 || !f.preview.busy(); });
+    color = f.preview.frames()->state().image.pixelColor(160, 90); require(color.red() < 5 && color.blue() < 5, "gap seek did not show black");
+    require(f.preview.seekFrame(60), f.preview.message()); waitFor([&] { return f.preview.positionFrame() == 60 || !f.preview.busy(); });
+    f.preview.pause(false); waitFor([&] { return !f.preview.busy(); });
+    require(f.preview.status() == "completed" && !f.preview.report()["playbackCompleted"].toBool()
+        && f.preview.report()["seekCount"].toInt() >= 4 && f.baseline() == before, "seeking falsely claimed full continuous playback or changed edit");
+    f.preview.setLoop(true); bool wrapped = false; qint64 lastFrame = -1;
+    const auto connection = QObject::connect(&f.preview, &SequencePreviewController::frameChanged, [&] {
+        const auto current = f.preview.positionFrame();
+        if (current >= 0 && lastFrame >= 0 && current < lastFrame) { wrapped = true; f.preview.setLoop(false); }
+        if (current >= 0) lastFrame = current;
+    });
+    require(f.preview.start(before, 5, 20, 320), f.preview.message()); waitFor([&] { return !f.preview.busy(); });
+    QObject::disconnect(connection);
+    require(wrapped && f.preview.status() == "completed" && f.preview.report()["completedPasses"].toInt() >= 2
+        && f.preview.report()["playbackCompleted"].toBool(), "loop did not repeat prepared range or finish after disabling");
+    f.preview.setLoop(true); require(f.preview.start(before, 5, 20, 320), f.preview.message());
+    waitFor([&] { return f.preview.status() == "playing" || !f.preview.busy(); });
+    f.preview.pause(true); require(f.preview.seekFrame(10), f.preview.message()); f.preview.cancel();
+    waitFor([&] { return !f.preview.busy(); }); f.preview.setLoop(false);
+    require(f.preview.status() == "cancelled" && !f.preview.frameAvailable() && !f.projects.audioIoBusy(), "seek/loop cancel leaked device or old frame");
+    std::cout << "Actual frame seek/step, last-request-wins, pause, loop, coverage reporting and cancellation passed.\n";
+}
 void controls(Fixture& f, SequencePreviewWorkers workers)
 {
     require(f.preview.start(f.baseline(), 5, 45, 320), f.preview.message());
@@ -236,7 +342,8 @@ void controls(Fixture& f, SequencePreviewWorkers workers)
     const auto original = bytes(originalPath); QFile originalFile(originalPath);
     require(originalFile.open(QIODevice::ReadWrite) && originalFile.seek(45) && originalFile.write("x", 1) == 1, originalFile.errorString()); originalFile.close();
     waitFor([&] { return !f.preview.busy(); });
-    require(f.preview.status() == "failed" && f.preview.report().empty() && !f.preview.frameAvailable(), "modified original accepted after playback");
+    require(f.preview.status() == "failed", "modified original accepted after playback: " + f.preview.status() + " " + f.preview.message());
+    require(f.preview.report().empty() && !f.preview.frameAvailable(), "changed original retained an obsolete report or picture");
     require(originalFile.open(QIODevice::WriteOnly | QIODevice::Truncate) && originalFile.write(original) == original.size(), "restore test original"); originalFile.close();
     auto old = f.baseline(); require(f.projects.renameEditSequence(old, "New name"), f.projects.errorMessage());
     require(!f.preview.start(old, 0, -1, 320), "stale context played");
@@ -277,8 +384,8 @@ int main(int argc, char** argv)
     try {
         require(argc == 5, "expected probe/mix/picture/encoder");
         SequencePreviewWorkers workers{QString::fromLocal8Bit(argv[1]), QString::fromLocal8Bit(argv[2]), QString::fromLocal8Bit(argv[3])};
-        Fixture fixture(workers, QString::fromLocal8Bit(argv[4])); plans(fixture); actualPlayback(fixture); persistentPictures(fixture, workers);
-        actualSubtitles(fixture); controls(fixture, workers);
+        Fixture fixture(workers, QString::fromLocal8Bit(argv[4])); plans(fixture); actualPlayback(fixture); proxyPlayback(fixture, workers); changedFormatPlayback(fixture); persistentPictures(fixture, workers);
+        actualSubtitles(fixture); navigation(fixture); controls(fixture, workers);
         std::cout << "Real sequence preview, scaled picture, device clock, pause/cancel/retry passed.\n"; return 0;
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }
