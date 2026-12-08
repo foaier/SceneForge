@@ -38,7 +38,7 @@ void retainedSourcePosition()
     // Advancing the native source by 10 ms and removing the same output range
     // leaves the visible source time unchanged, so automation keeps its value.
     clip.sourceIn = 882;
-    clip.window = SequenceAudioWindow{480, 48000, false};
+    clip.window = SequenceAudioWindow{-480, 48000, true};
     require(renderSequenceAudioAutomation(clip, 0, 2, cancelled, &output, &error), "trimmed render failed");
     require(output.size() == 2 && std::abs(output[0][0] - atTenMilliseconds) < 1e-12,
         "trimming reset automation at the visible clip edge");
