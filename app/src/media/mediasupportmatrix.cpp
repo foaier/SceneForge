@@ -36,8 +36,8 @@ QVariantList mediaSupportMatrix()
         QStringLiteral("实际核验通过的视频可确认生成长边上限 320／640／1280／1920 的代理，保留帧序、帧率、位深、色彩和显示比例。当前封装不支持约分后分子超过 30000 的帧率（例如 60000/1001），这些素材可用原件预览。单件最多 2 GiB，目录最多 8 GiB／4096 项；可检查失效和缺失，重连只接受与登记完全一致的副本。"));
     row(QStringLiteral("代理预览与原件切换"), MediaSupportStatus::Limited,
         QStringLiteral("预览默认使用原件，也可选择已核验代理；停止后在同一区间重新准备另一来源。每次仍核验原件及代理，缺失／变化时停止；声音、字幕、源帧取样及剪辑历史保持。此为有界预渲染预览，不承诺实时切换或离线原件播放。"));
-    row(QStringLiteral("成片输出与批量转换"), MediaSupportStatus::Unsupported,
-        QStringLiteral("功能尚未交付；可导入、可解码或可预览都不表示已验证输出、无损交付或内嵌字幕交换。"));
+    row(QStringLiteral("剪辑版本成片导出"), MediaSupportStatus::Limited,
+        QStringLiteral("已核验的当前剪辑版本可导出 MP4/H.264（OpenH264）+ AAC 成片，或完整时间线的 PCM WAV 混音。MP4 为 48 kHz 单／双声道及 Rec.709，输出长边 720–3840、画面总量不超过 UHD、最高 60 fps；源帧按时间重复／抽取，不作运动插值。WAV 为 48 kHz、16 位、项目声道数，暂存与输出最多 2 GiB。每个源文件最多 8 GiB；序列最长 24 小时、MP4 成片最多 8 GiB。输出逐项完整复核，再发布文件及来源／授权登记状态 JSON。有限支持来源逐项确认；错误／取消不发布部分文件，已有目标不覆盖。当前不是独立素材批量转换、声音／字幕提取、原格式回写或无损视频交付；真实长片速度和设备色彩另作性能／人工验收。"));
     row(QStringLiteral("其他不支持的输入"), MediaSupportStatus::Unsupported,
         QStringLiteral("不跟随媒体中的外部地址，不处理网络播放列表。当前不处理隔行、方向变换、解码裁边或其他像素格式的视频；请保留原件并生成符合以上范围的独立副本。"));
     return rows;

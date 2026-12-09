@@ -72,6 +72,9 @@ bool MediaCapabilityController::inspect(const QVariantMap& baseline, const QStri
             result->report.insert("assetId", asset.id); result->report.insert("sourceName", asset.sourceName);
             result->report.insert("container", inventory.container); result->report.insert("registeredBytes", asset.fileSize);
             result->report.insert("selectedStream", streamIndex); result->report.insert("rightsStatus", asset.rightsStatus);
+            const auto selectedStream = std::find_if(inventory.streams.cbegin(), inventory.streams.cend(),
+                [&](const auto& stream) { return stream.index == streamIndex; });
+            if (selectedStream != inventory.streams.cend()) result->report.insert("mediaType", selectedStream->type);
             result->success = result->error.isEmpty();
         } catch (...) { result->error = QStringLiteral("媒体检查异常；未采用未完成的属性，作品和原件保持不变。 "); }
     });

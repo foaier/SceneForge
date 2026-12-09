@@ -22,6 +22,8 @@ add_library(sceneforge_core STATIC
     src/media/timecode.h
     src/media/timecode.cpp
     src/media/audioenvelope.cpp
+    src/project/sequenceaudioeffect.cpp
+    src/project/sequenceaudioeffectcodec.cpp
     src/project/sequenceaudioautomation.cpp
     src/project/sequenceaudioautomationcodec.cpp
     src/project/sequenceaudioautomationplan.cpp
@@ -480,6 +482,7 @@ qt_add_qml_module(SceneForge
         qml/SoundMixDialog.qml
         qml/SoundMixPreviewDialog.qml
         qml/SequenceManagerDialog.qml
+        qml/SequenceExportDialog.qml
         qml/SequenceHistoryDialog.qml
         qml/SequenceFormatDialog.qml
         qml/SequenceAnnotationsDialog.qml
@@ -1259,8 +1262,12 @@ if(BUILD_TESTING)
         PRIVATE
             QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/qml"
     )
+    if(SCENEFORGE_FFMPEG_PREFIX)
+        target_compile_definitions(ProjectUiTests PRIVATE
+            SCENEFORGE_TEST_FFMPEG_EXECUTABLE="${SCENEFORGE_FFMPEG_PREFIX}/bin/ffmpeg.exe")
+    endif()
     add_test(NAME ProjectUiTests COMMAND ProjectUiTests -o "${CMAKE_CURRENT_BINARY_DIR}/project-ui-results.txt,txt")
-    add_dependencies(ProjectUiTests SceneForgeDocumentWorker SceneForgeExportWorker DocumentExportTests)
+    add_dependencies(ProjectUiTests SceneForgeDocumentWorker SceneForgeExportWorker SceneForgeSequenceExportWorker DocumentExportTests)
     if(TARGET SceneForgeMediaProbeWorker)
         add_dependencies(ProjectUiTests SceneForgeMediaProbeWorker)
     endif()

@@ -1,9 +1,12 @@
 #include "avprobeframefacts.h"
 #include "avprobeinput.h"
 #include <QJsonArray>
+#include <QtEndian>
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <numeric>
+#include <utility>
 extern "C" {
 #include <libavutil/pixdesc.h>
 #include <libavutil/samplefmt.h>
@@ -52,9 +55,35 @@ QJsonObject videoAttributes(const AVFrame* frame, const AVStream* stream)
         {"displayMatrixPresent", streamMatrix || frameMatrix}, {"displayMatrix", orientation}};
 }
 bool nearTick(qint64 a, qint64 b) { return std::abs(a - b) <= 1; }
+std::pair<qint64, qint64> sampleTrim(const AVFrame* frame, bool enabled)
+{
+    if (!enabled) return {0, 0};
+    const auto* skip = av_frame_get_side_data(frame, AV_FRAME_DATA_SKIP_SAMPLES);
+    if (!skip) return {0, 0};
+    requireProbe(skip->size == 10, QStringLiteral("声音容器跳采样标记长度异常。"));
+    const auto leading = qFromLittleEndian<quint32>(skip->data);
+    const auto trailing = qFromLittleEndian<quint32>(skip->data + 4);
+    requireProbe(qint64(leading) + trailing <= frame->nb_samples,
+        QStringLiteral("声音容器跳采样标记超出解码帧长度。"));
+    return {leading, trailing};
 }
-AvProbeFrameFacts::AvProbeFrameFacts(AVStream* stream, DecodedStreamProbe* result)
-    : m_stream(stream), m_result(result)
+qint64 presentedAudioSamples(const AVFrame* frame, const AVStream* stream, int sampleRate, bool trimPadding)
+{
+    const auto [leading, trailing] = sampleTrim(frame, trimPadding);
+    auto samples = qint64(frame->nb_samples) - leading - trailing;
+    if (trimPadding && frame->duration > 0) {
+        const auto frameTimeBase = frame->time_base.num > 0 && frame->time_base.den > 0
+            ? frame->time_base : stream->time_base;
+        const auto durationSamples = av_rescale_q(frame->duration, frameTimeBase, AVRational{1, sampleRate});
+        // AAC decoders may retain the last codec frame's padding in nb_samples even
+        // when the container reports a shorter presented duration for that frame.
+        if (durationSamples > 0) samples = std::min(samples, durationSamples);
+    }
+    return samples;
+}
+}
+AvProbeFrameFacts::AvProbeFrameFacts(AVStream* stream, DecodedStreamProbe* result, bool trimAudioPadding)
+    : m_stream(stream), m_result(result), m_trimAudioPadding(trimAudioPadding)
 {
     const auto timeBase = stream->time_base;
     requireProbe(timeBase.num > 0 && timeBase.den > 0, QStringLiteral("媒体时间基无效。"));
@@ -101,16 +130,26 @@ void AvProbeFrameFacts::appendAudio(const AVFrame* frame)
         checkProbeCode(av_channel_layout_describe(&m_layout, description, sizeof(description)), QStringLiteral("无法描述实际声道布局"));
         p.attributes.insert("audio", QJsonObject{{"sampleFormat", knownName(av_get_sample_fmt_name(static_cast<AVSampleFormat>(frame->format)))},
             {"channelLayout", QString::fromUtf8(description)}, {"layoutOrder", static_cast<int>(m_layout.order)},
-            {"sampleBasis", "decoder-output-including-retained-padding"}});
+            {"sampleBasis", m_trimAudioPadding ? "decoded-presentation-after-skip-metadata-and-frame-duration"
+                : "decoder-output-including-retained-padding"}});
     } else requireProbe(frame->sample_rate == p.sampleRate && frame->format == m_format
         && av_channel_layout_compare(&frame->ch_layout, &m_layout) == 0,
         QStringLiteral("实际音频中途改变了采样率、声道布局或采样格式。"));
-    requireProbe(p.sampleCount <= 86400LL * p.sampleRate - frame->nb_samples, QStringLiteral("实际音频超过 24 小时上限。"));
 }
 void AvProbeFrameFacts::appendTiming(const AVFrame* frame)
 {
     auto& p = *m_result; const auto timeBase = m_stream->time_base;
-    const auto timestamp = frame->pts;
+    auto timestamp = frame->pts;
+    qint64 effectiveAudioSamples = frame->nb_samples;
+    qint64 leadingAudioSamples = 0;
+    if (p.mediaType == "audio") {
+        const auto [leading, trailing] = sampleTrim(frame, m_trimAudioPadding);
+        leadingAudioSamples = leading;
+        effectiveAudioSamples = presentedAudioSamples(frame, m_stream, p.sampleRate, m_trimAudioPadding);
+        if (m_trimAudioPadding && effectiveAudioSamples == 0) return;
+        if (m_trimAudioPadding && timestamp != AV_NOPTS_VALUE)
+            timestamp += av_rescale_q(leadingAudioSamples, AVRational{1, p.sampleRate}, timeBase);
+    }
     const auto bound = av_rescale_q(86400, AVRational{1, 1}, timeBase);
     if (timestamp == AV_NOPTS_VALUE) {
         p.timestampsKnown = false; p.continuous = false; p.constantFrameRate = false; p.endKnown = false;
@@ -121,7 +160,7 @@ void AvProbeFrameFacts::appendTiming(const AVFrame* frame)
     if (!m_haveTimestamp) { p.firstTimestamp = timestamp; m_haveTimestamp = true; }
     qint64 duration = frame->duration;
     if (p.mediaType == "audio") {
-        duration = av_rescale_q(frame->nb_samples, AVRational{1, p.sampleRate}, timeBase);
+        duration = av_rescale_q(effectiveAudioSamples, AVRational{1, p.sampleRate}, timeBase);
         const auto expected = av_rescale_q(p.sampleCount, AVRational{1, p.sampleRate}, timeBase);
         if (!nearTick(timestamp - p.firstTimestamp, expected)) p.continuous = false;
     } else if (p.constantFrameRate) {
@@ -129,7 +168,7 @@ void AvProbeFrameFacts::appendTiming(const AVFrame* frame)
             AVRational{p.frameRate.denominator, p.frameRate.numerator}, timeBase);
         if (!nearTick(timestamp - p.firstTimestamp, expected)) p.constantFrameRate = false;
     }
-    if (p.frameCount && (m_previousTimestamp == AV_NOPTS_VALUE || timestamp <= m_previousTimestamp
+    if (m_previousTimestamp != AV_NOPTS_VALUE && (timestamp <= m_previousTimestamp
         || m_previousDuration <= 0 || !nearTick(timestamp, m_previousTimestamp + m_previousDuration))) p.continuous = false;
     p.endKnown = p.timestampsKnown && duration > 0;
     p.endTimestamp = p.endKnown ? timestamp + duration : 0;
@@ -144,7 +183,12 @@ void AvProbeFrameFacts::append(const AVFrame* frame)
     if (p.mediaType == "video") appendVideo(frame); else appendAudio(frame);
     appendTiming(frame);
     ++p.frameCount;
-    if (p.mediaType == "audio") p.sampleCount += frame->nb_samples;
+    if (p.mediaType == "audio") {
+        const auto samples = presentedAudioSamples(frame, m_stream, p.sampleRate, m_trimAudioPadding);
+        requireProbe(samples >= 0, QStringLiteral("容器填充核验得到负的有效声音采样数。"));
+        requireProbe(p.sampleCount <= 86400LL * p.sampleRate - samples, QStringLiteral("有效声音采样超过 24 小时上限。"));
+        p.sampleCount += samples;
+    }
 }
 void AvProbeFrameFacts::finish()
 {

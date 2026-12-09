@@ -35,7 +35,7 @@ bool plainFile(const QFileInfo& info)
 }
 bool validPurpose(const QString& purpose)
 {
-    return QStringList{"audio-decode", "media-check", "sound-mix", "speech-preview", "speech-engine", "video-preview", "media-probe", "video-proxy", "sequence-audio", "sequence-render", "sequence-picture", "sequence-motion"}.contains(purpose);
+    return QStringList{"audio-decode", "media-check", "sound-mix", "speech-preview", "speech-engine", "video-preview", "media-probe", "media-extract", "video-proxy", "sequence-audio", "sequence-render", "sequence-picture", "sequence-motion", "sequence-export"}.contains(purpose);
 }
 bool validId(const QString& id)
 {
@@ -46,11 +46,13 @@ bool validId(const QString& id)
 bool payloadName(const QString& name, const QString& purpose)
 {
     if (purpose == "media-probe") return name == "request.json";
+    if (purpose == "media-extract") return QStringList{"request.json", "frame.png", "frame.png.part", "audio.wav", "audio.wav.part"}.contains(name);
     if (purpose == "video-proxy") return QStringList{"request.json", "proxy.mkv", "proxy.mkv.part"}.contains(name);
     if (purpose == "sequence-audio") return QStringList{"request.json", "decoded.wav", "decoded.wav.part"}.contains(name);
     if (purpose == "sequence-render") return QStringList{"request.json", "preview.pcm", "preview.pcm.part"}.contains(name);
     if (purpose == "sequence-picture") return QStringList{"request.json", "frames.rgba64", "frames.rgba64.part"}.contains(name);
     if (purpose == "sequence-motion") return QStringList{"request.json", "analysis.json", "analysis.json.part"}.contains(name);
+    if (purpose == "sequence-export") return QStringList{"request.json", "output.mp4", "output.mp4.part", "progress.json"}.contains(name);
     if (purpose == "audio-decode") return QStringList{"original.wav", "original.mp3", "original.aac", "original.m4a", "decoded.wav"}.contains(name);
     if (purpose == "sound-mix") return name == "preview.pcm" || name == "preview.pcm.part";
     if (purpose == "speech-preview" || purpose == "speech-engine") return name == "speech.wav";

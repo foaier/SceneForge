@@ -6,11 +6,13 @@
 #include <functional>
 
 namespace sceneforge::media {
+constexpr int maximumMediaWorkerTimeoutMilliseconds = 12 * 60 * 60 * 1000;
 struct DecodedProbeRequest {
     QString path, sha256;
     qint64 fileSize = 0;
     int streamIndex = -1;
     int timeoutMilliseconds = 120000;
+    bool trimAudioPadding = false;
 };
 struct DecodedStreamProbe {
     QString sha256, revisionId, decoderId, mediaType;

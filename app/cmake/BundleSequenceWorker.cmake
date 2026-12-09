@@ -15,6 +15,12 @@ if(WITH_VIDEO)
     list(APPEND modules "${platform_plugin}" "${jpeg_plugin}")
     list(APPEND search_dirs "${FFMPEG_BIN}")
 endif()
+if(WITH_AVFILTER)
+    # Sequence audio processors are provided by MLT's FFmpeg filter module;
+    # the isolated mixer worker needs it even when no video module is loaded.
+    list(APPEND modules "${MLT_BUILD}/out/lib/mlt/libmltavformat.dll")
+    list(APPEND search_dirs "${FFMPEG_BIN}")
+endif()
 file(GET_RUNTIME_DEPENDENCIES
     EXECUTABLES "${WORKER}"
     LIBRARIES ${modules}
@@ -58,6 +64,6 @@ foreach(module IN LISTS modules)
     endif()
 endforeach()
 file(COPY "${MLT_BUILD}/out/share/mlt/core" "${MLT_BUILD}/out/share/mlt/profiles" DESTINATION "${destination}/data")
-if(WITH_VIDEO)
+if(WITH_VIDEO OR WITH_AVFILTER)
     file(COPY "${MLT_BUILD}/out/share/mlt/avformat" DESTINATION "${destination}/data")
 endif()

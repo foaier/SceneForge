@@ -84,7 +84,13 @@ QVariantMap describeMediaCompatibility(const DecodedStreamProbe& probe, const pr
             QStringLiteral("已核验的视频可在“视频代理”中确认生成方案；仅缩小画面并保留帧率和色彩，单件最多 2 GiB，目录最多 8 GiB。声音和字幕仍引用原件。")),
         operation("proxyPreview", QStringLiteral("代理预览与原件切换"), proxyStatus,
             QStringLiteral("音画预览中可选择已核验代理，或停止后用相同区间切回原件。代理缺失、失效或原件无法核验时停止代理预览，不静默替换来源。")),
-        operation("export", QStringLiteral("成片输出／批量转换"), MediaSupportStatus::Unsupported, QStringLiteral("当前尚未交付；可预览不代表已验证输出或无损交付。"))};
+        operation("export", QStringLiteral("剪辑版本成片导出"), assessment.canProcess() ? MediaSupportStatus::Limited : MediaSupportStatus::Unsupported,
+            QStringLiteral("有限支持：已核验剪辑版本可导出 MP4/H.264 + AAC 成片，或完整时间线的 48 kHz PCM WAV 混音（16 位、单声道或立体声）。MP4 输出长边 720–3840、画面总量不超过 UHD、最高 60 fps、Rec.709；WAV 音频暂存与成品最多 2 GiB。成片最多 8 GiB、最长 24 小时；单文件完整复核最多 8 GiB。帧率转换只重复／抽取画面，不作运动插值。每个来源需先完成实际核验；有限支持来源必须逐项确认。尚不支持独立素材批量转换、原格式回写或无损视频交付。")),
+        operation("extractFrame", QStringLiteral("选定视频流抽取单帧 PNG"), valid && probe.mediaType == "video" ? MediaSupportStatus::Limited : MediaSupportStatus::Unsupported,
+            QStringLiteral("按完整解码后的流内帧序号提取；不应用方向矩阵或序列效果，输出 PNG 的色彩标签与显示观感须另行检查。单件来源最多 2 GiB，PNG 最多 512 MiB；每个选定视频流先完整解码并核验。")),
+        operation("extractAudio", QStringLiteral("提取完整声音为浮点 WAV"), valid && probe.mediaType == "audio" && probe.sampleRate <= 96000 && probe.channels <= 2
+            && probe.continuous && probe.timestampsKnown && probe.endKnown ? MediaSupportStatus::Limited : MediaSupportStatus::Unsupported,
+            QStringLiteral("保留解码采样率、声道数和实际样本范围，不重采样、不裁掉有损编码填充；仅限已核验连续、起止已知、8–96 kHz 单／双声道流。输出浮点 WAV 最多 1 GiB，音频设备兼容性和听感另行核验。"))};
     return {{"status", mediaSupportKey(assessment.status)}, {"statusLabel", mediaSupportLabel(assessment.status)},
         {"canProcess", assessment.canProcess()}, {"requiresConfirmation", assessment.status == MediaSupportStatus::Limited},
         {"facts", facts}, {"operations", operations}, {"reasons", assessment.reasons}, {"adaptations", assessment.adaptations},

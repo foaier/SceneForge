@@ -56,8 +56,8 @@ void AvProbeInput::verifyFile()
 }
 void AvProbeInput::open()
 {
-    requireProbe(m_request.timeoutMilliseconds > 0 && m_request.timeoutMilliseconds <= 180000
-        && m_request.fileSize > 0 && m_request.fileSize <= 2LL * 1024 * 1024 * 1024
+    requireProbe(m_request.timeoutMilliseconds > 0 && m_request.timeoutMilliseconds <= maximumMediaWorkerTimeoutMilliseconds
+        && m_request.fileSize > 0 && m_request.fileSize <= 8LL * 1024 * 1024 * 1024
         && m_request.streamIndex >= 0 && m_request.streamIndex <= 255 && m_request.sha256.size() == 64
         && std::all_of(m_request.sha256.cbegin(), m_request.sha256.cend(), [](QChar c) {
             return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); }), QStringLiteral("媒体探测请求或资源限额无效。"));

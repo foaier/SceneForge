@@ -10,14 +10,15 @@ set_target_properties(sceneforge_proxy_store PROPERTIES AUTOMOC OFF)
 target_link_libraries(sceneforge_proxy_store PUBLIC sceneforge_probe_contract)
 add_library(sceneforge_sequence_probe STATIC src/platform/mediaworkerprocessguard.cpp src/media/mediaworkerclient.cpp src/media/decodedwavesnapshot.cpp
     src/media/decodedmediaprobeclient.cpp src/media/sequencemediaprobe.cpp
+    src/media/mediaextractworker.cpp
     src/media/mediastreaminventoryclient.cpp
     src/media/videoproxyworker.cpp src/media/videoproxyworkflow.cpp src/media/videoproxyreport.cpp src/media/storedvideoproxysnapshot.cpp
     src/media/mediacompatibility.cpp src/media/mediacompatibilityreport.cpp src/media/mediasupportmatrix.cpp
     src/media/sequencemediasession.cpp src/media/sequenceaudioreader.cpp
     src/media/sequencerendersnapshot.cpp src/media/sequencerendercodec.cpp
     src/media/sequencerenderrequest.cpp src/media/sequencemixsnapshot.cpp
-    src/media/sequencepicture.cpp src/media/sequencepicturesnapshot.cpp src/media/sequencemulticamview.cpp
-    src/media/sequencepicturecache.cpp src/media/sequencecacheidentity.cpp)
+    src/media/sequencepicture.cpp src/media/sequenceexportplan.cpp src/media/sequencepicturesnapshot.cpp src/media/sequencemulticamview.cpp
+    src/media/sequencepicturecache.cpp src/media/sequencecacheidentity.cpp src/media/sequenceexportrequest.cpp)
 set_target_properties(sceneforge_sequence_probe PROPERTIES AUTOMOC OFF)
 target_link_libraries(sceneforge_sequence_probe PUBLIC sceneforge_core sceneforge_probe_contract sceneforge_proxy_store)
 add_library(sceneforge_sequence_ui STATIC src/media/sequencesourcecontroller.h src/media/sequencesourcecontroller.cpp
@@ -26,14 +27,24 @@ add_library(sceneforge_sequence_ui STATIC src/media/sequencesourcecontroller.h s
     src/media/sequencecompatibility.h src/media/sequencecompatibility.cpp
     src/media/sequenceformatinspector.h src/media/sequenceformatinspector.cpp
     src/media/sequenceformatsources.cpp src/media/sequencedeliverycomparison.cpp
-    src/media/sequencepreviewplan.cpp src/media/sequencepreviewjob.cpp
+    src/media/sequencepreviewplan.cpp src/media/sequenceframeanalysis.cpp src/media/sequencepreviewjob.cpp
     src/media/sequencepreviewcontroller.h src/media/sequencepreviewcontroller.cpp
+    src/media/sequenceexportcontroller.h src/media/sequenceexportcontroller.cpp
     src/media/sequenceeffectreferencejob.cpp
-    src/media/sequenceeffectreferencecontroller.h src/media/sequenceeffectreferencecontroller.cpp)
+    src/media/sequenceeffectreferencecontroller.h src/media/sequenceeffectreferencecontroller.cpp
+    src/media/mediaextractioncontroller.h src/media/mediaextractioncontroller.cpp
+    src/media/mediaprocessingcontroller.h src/media/mediaprocessingcontroller.cpp)
 set_target_properties(sceneforge_sequence_ui PROPERTIES AUTOMOC ON)
 target_link_libraries(sceneforge_sequence_ui PUBLIC sceneforge_sequence_probe)
 target_link_libraries(SceneForge PRIVATE sceneforge_sequence_ui)
 if(BUILD_TESTING)
+    add_executable(SequenceExportPlanTests tests/sequenceexportplantests.cpp)
+    set_target_properties(SequenceExportPlanTests PROPERTIES AUTOMOC OFF)
+    target_link_libraries(SequenceExportPlanTests PRIVATE sceneforge_sequence_probe)
+    target_compile_options(SequenceExportPlanTests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_test(NAME SequenceExportPlanTests COMMAND SequenceExportPlanTests)
+    set_tests_properties(SequenceExportPlanTests PROPERTIES TIMEOUT 30
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     add_executable(SequencePictureCacheTests tests/sequencepicturecachetests.cpp)
     set_target_properties(SequencePictureCacheTests PROPERTIES AUTOMOC OFF)
     target_link_libraries(SequencePictureCacheTests PRIVATE sceneforge_sequence_probe)
@@ -64,6 +75,7 @@ add_library(sceneforge_media_probe STATIC
     src/media/avproxywriter.cpp src/media/videoproxygenerator.cpp
     src/media/mediastreaminventory.cpp
     src/media/decodedmediaprobe.cpp src/media/decodedmediaprobe.h
+    src/media/decodedframeextract.cpp src/media/decodedframeextract.h
     src/media/avprobeinput.cpp src/media/avprobeinput.h
     src/media/avproberuntime.cpp
     src/media/decodedwavecache.cpp src/media/decodedwavecache.h src/media/avdecodedframes.h
@@ -168,4 +180,13 @@ if(BUILD_TESTING)
         "${SCENEFORGE_FFMPEG_PREFIX}/bin/ffmpeg.exe" "$<TARGET_FILE:SceneForgeMediaProbeWorker>")
     set_tests_properties(SequenceMediaProbeTests PROPERTIES TIMEOUT 240 RUN_SERIAL TRUE
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    add_executable(MediaExtractionTests tests/mediaextractiontests.cpp)
+    set_target_properties(MediaExtractionTests PROPERTIES AUTOMOC OFF)
+    target_link_libraries(MediaExtractionTests PRIVATE sceneforge_sequence_probe)
+    target_compile_options(MediaExtractionTests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_dependencies(MediaExtractionTests SceneForgeMediaProbeWorker)
+    add_test(NAME MediaExtractionTests COMMAND MediaExtractionTests
+        "${SCENEFORGE_FFMPEG_PREFIX}/bin/ffmpeg.exe" "$<TARGET_FILE:SceneForgeMediaProbeWorker>")
+    set_tests_properties(MediaExtractionTests PROPERTIES TIMEOUT 240 RUN_SERIAL TRUE
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${SCENEFORGE_FFMPEG_PREFIX}/bin;PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 endif()

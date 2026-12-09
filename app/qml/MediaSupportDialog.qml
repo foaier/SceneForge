@@ -1,12 +1,14 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Dialogs
 import "FocusNavigation.js" as FocusNavigation
 
 Dialog {
     id: dialog; objectName: "mediaSupportDialog"
     required property var projects
     required property var capabilities
+    required property var extraction
     property var baseline: ({})
     property var availableAssets: []
     property string selectedAsset: ""
@@ -28,7 +30,17 @@ Dialog {
             : availableAssets.length ? availableAssets[0].id : ""
         pages.currentIndex = 0; open()
     }
-    onClosed: capabilities.reset()
+    onClosed: { capabilities.reset(); extraction.reset() }
+    Connections {
+        target: dialog.extraction
+        function onChanged() {
+            if (!dialog.extraction.busy && dialog.extraction.status === "completed") {
+                dialog.capabilities.reset()
+                dialog.selectedStream = -1
+                dialog.capabilities.inspect(dialog.baseline, dialog.selectedAsset, -1)
+            }
+        }
+    }
     Connections {
         target: dialog.projects
         function onDraftChanged() { if (dialog.visible) dialog.stale = true }
@@ -88,6 +100,17 @@ Dialog {
                             delegate: Label { required property var modelData; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
                                 text: modelData.label + "：" + modelData.value; color: modelData.known ? "#ECEDEF" : "#E6BD74" }
                         }
+                        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: qsTr("已核验的独立媒体操作：视频可按完整解码顺序指定帧号提取 PNG（不应用方向矩阵或序列效果）；声音可提取为完整浮点 WAV，保留原采样率、声道和实际解码样本（可能包含编码填充）。每个来源最多 2 GiB；输出分别最多 512 MiB／1 GiB。输出附有同名来源及登记授权摘要 JSON；写入新文件，不覆盖原件或已有结果。") }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: dialog.currentReport && !dialog.capabilities.busy && dialog.selectedStream >= 0
+                            SpinBox { id: frameNumber; objectName: "mediaExtractFrame"; from: 0; to: 20736000; editable: true; enabled: dialog.capabilities.report.mediaType === "video"; Accessible.name: qsTr("提取视频帧号") }
+                            Button { objectName: "extractMediaFrame"; text: qsTr("提取当前视频帧 PNG…"); enabled: frameNumber.enabled && !dialog.extraction.busy
+                                onClicked: frameSave.open() }
+                            Button { objectName: "extractMediaAudio"; text: qsTr("提取完整声音 WAV…"); enabled: dialog.capabilities.report.mediaType === "audio" && !dialog.extraction.busy
+                                onClicked: audioSave.open() }
+                        }
+                        Label { Layout.fillWidth: true; visible: dialog.extraction.message.length > 0; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: dialog.extraction.message; color: dialog.extraction.status === "failed" ? "#FFB4A9" : "#ECEDEF" }
                         Repeater {
                             model: dialog.currentReport ? (dialog.capabilities.report.operations || []) : []
                             delegate: Label { required property var modelData; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
@@ -108,7 +131,12 @@ Dialog {
         }
     }
     footer: DialogButtonBox {
+        Button { objectName: "cancelMediaExtraction"; visible: dialog.extraction.busy; text: qsTr("取消提取"); onClicked: dialog.extraction.cancel() }
         Button { objectName: "cancelMediaInspection"; visible: dialog.capabilities.busy; text: qsTr("取消检查"); Accessible.name: text; onClicked: dialog.capabilities.cancel() }
         Button { objectName: "closeMediaSupport"; text: qsTr("关闭"); Accessible.name: text; onClicked: dialog.close() }
     }
+    FileDialog { id: frameSave; title: qsTr("保存独立 PNG 画面"); fileMode: FileDialog.SaveFile; nameFilters: [qsTr("PNG 图像 (*.png)")]
+        onAccepted: dialog.extraction.extractFrame(dialog.baseline, dialog.selectedAsset, dialog.selectedStream, frameNumber.value, selectedFile) }
+    FileDialog { id: audioSave; title: qsTr("保存独立 WAV 声音"); fileMode: FileDialog.SaveFile; nameFilters: [qsTr("WAV 声音 (*.wav)")]
+        onAccepted: dialog.extraction.extractAudio(dialog.baseline, dialog.selectedAsset, dialog.selectedStream, selectedFile) }
 }

@@ -39,6 +39,11 @@ bool decodeMediaFrames(const DecodedProbeRequest& request, const std::atomic_boo
         Decoder decoder; decoder.context = avcodec_alloc_context3(implementation);
         requireProbe(decoder.context && decoder.frame && decoder.packet, QStringLiteral("无法分配解码资源。"));
         checkProbeCode(avcodec_parameters_to_context(decoder.context, parameters), QStringLiteral("无法初始化媒体流"));
+        if (request.trimAudioPadding) {
+            requireProbe(parameters->codec_type == AVMEDIA_TYPE_AUDIO,
+                QStringLiteral("仅可为声音流请求容器填充核验。"));
+            decoder.context->flags2 |= AV_CODEC_FLAG2_SKIP_MANUAL;
+        }
         decoder.context->pkt_timebase = stream->time_base;
         decoder.context->thread_count = 2;
         decoder.context->max_pixels = 8192LL * 4320;
@@ -50,7 +55,7 @@ bool decodeMediaFrames(const DecodedProbeRequest& request, const std::atomic_boo
         result.decoderId = probeRuntimeIdentity();
         result.attributes = {{"codec", QString::fromUtf8(implementation->name)}, {"decoderThreads", 2},
             {"container", QString::fromUtf8(format->iformat->name)}};
-        AvProbeFrameFacts facts(stream, &result);
+        AvProbeFrameFacts facts(stream, &result, request.trimAudioPadding);
         const auto receive = [&] {
             while (true) {
                 input.checkStop();

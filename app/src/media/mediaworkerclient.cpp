@@ -22,7 +22,8 @@ QProcessEnvironment isolatedMediaWorkerEnvironment(const QString& workerPath)
 QJsonObject mediaWorkerRequest(const DecodedProbeRequest& request)
 {
     return {{"formatVersion", 1}, {"path", request.path}, {"sha256", request.sha256}, {"fileSize", request.fileSize},
-        {"streamIndex", request.streamIndex}, {"timeoutMilliseconds", request.timeoutMilliseconds}};
+        {"streamIndex", request.streamIndex}, {"timeoutMilliseconds", request.timeoutMilliseconds},
+        {"trimAudioPadding", request.trimAudioPadding}};
 }
 bool writeMediaWorkerRequest(const QString& path, const QJsonObject& request, QString* error)
 {
@@ -41,7 +42,7 @@ bool runMediaWorker(const QString& workerPath, const QString& requestPath, const
 {
     if (error) error->clear();
     const auto fail = [&](const QString& message) { if (error) *error = message; return false; };
-    if (!output || timeoutMilliseconds <= 0 || timeoutMilliseconds > 180000)
+    if (!output || timeoutMilliseconds <= 0 || timeoutMilliseconds > maximumMediaWorkerTimeoutMilliseconds)
         return fail(QStringLiteral("媒体任务的输出或期限无效。"));
     if (cancelled.load()) return fail(QStringLiteral("媒体任务已取消。"));
     const QFileInfo worker(workerPath);
