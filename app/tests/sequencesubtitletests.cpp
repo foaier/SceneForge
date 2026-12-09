@@ -180,7 +180,7 @@ void migration()
         sql(db,"UPDATE edit_sequence_versions SET data_json=json_remove(json_set(data_json,'$.formatVersion',1),'$.subtitleBindings')");
         if (malformed) sql(db,"UPDATE edit_sequence_versions SET data_json=json_set(data_json,'$.subtitleBindings',json('[]'))");
         sql(db,"DROP TABLE IF EXISTS edit_sequence_history");
-        sql(db,"PRAGMA user_version=36");
+        sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db,"PRAGMA user_version=36");
     }); };
     downgrade(false);
     require(r.openProject(info.path, &info, &error) && r.loadDraft(&draft, &error) && draft.editSequences == QList<EditSequenceDraft>{sequence}, error);

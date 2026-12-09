@@ -107,9 +107,9 @@ void migration()
 {
     Fixture f; f.apply(f.request("mask")); require(f.baseline()["sequence"].toMap()["formatVersion"] == 21, "legacy mask fixture");
     require(f.projects.closeProject(), f.projects.errorMessage()); QString current, history;
-    database(f.dbPath, [&](auto& db) { current = scalar(db, "SELECT data_json FROM edit_sequence_versions"); history = scalar(db, "SELECT data_json FROM edit_sequence_history"); sql(db, "PRAGMA user_version=57"); });
+    database(f.dbPath, [&](auto& db) { current = scalar(db, "SELECT data_json FROM edit_sequence_versions"); history = scalar(db, "SELECT data_json FROM edit_sequence_history"); sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, "PRAGMA user_version=57"); });
     require(f.projects.openProject(f.path), f.projects.errorMessage());
-    database(f.dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "63" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == current
+    database(f.dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "64" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == current
         && scalar(db, "SELECT data_json FROM edit_sequence_history") == history, "schema58 rewrote legacy bytes"); });
     const auto backups = QDir(f.path + "/backups/migrations").entryList({"before-schema-58-*.sqlite"}, QDir::Files);
     require(backups.size() == 1, "missing schema57 backup");
@@ -133,7 +133,7 @@ void premature()
                 snapshot["editSequences"] = QJsonArray{QJsonObject::fromVariantMap(future)};
                 write(db, "UPDATE content_history SET snapshot_json=? WHERE scope_type='project'", QString::fromUtf8(QJsonDocument(snapshot).toJson(QJsonDocument::Compact)));
             } else sql(db, "DELETE FROM content_history WHERE scope_type='project'");
-            sql(db, "PRAGMA user_version=57");
+            sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, "PRAGMA user_version=57");
         });
         const auto backups = QDir(f.path + "/backups/migrations").entryList(QDir::Files);
         require(!f.projects.openProject(f.path), "schema57 accepted future chroma fields");

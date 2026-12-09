@@ -146,7 +146,7 @@ void worker(Fixture& f)
 {
     const auto request = f.request("original.wav");
     QJsonObject object{{"formatVersion", 1}, {"path", request.path}, {"sha256", request.sha256},
-        {"fileSize", request.fileSize}, {"streamIndex", 0}, {"timeoutMilliseconds", 120000}};
+        {"fileSize", request.fileSize}, {"streamIndex", 0}, {"timeoutMilliseconds", 120000}, {"trimAudioPadding", false}};
     const auto path = f.file("request.json"); write(path, QJsonDocument(object).toJson());
     const auto response = QJsonDocument::fromJson(run(f.worker, {path})).object();
     require(response["ok"] == true && response["probe"].toObject() == decodedProbeJson(f.probe("original.wav")), "worker receipt differs");

@@ -147,7 +147,7 @@ void verify()
         && q.exec("DROP TABLE shot_media_assets") && q.exec("DROP TABLE media_assets")
         && q.exec("ALTER TABLE shots DROP COLUMN design_candidates_json")
         && q.exec("ALTER TABLE visual_references DROP COLUMN assets_json")
-        && q.exec("ALTER TABLE shots DROP COLUMN workflow_status") && q.exec("DROP TABLE IF EXISTS edit_sequence_history") && q.exec("DROP TABLE IF EXISTS edit_sequence_versions") && q.exec("DROP TABLE IF EXISTS subtitle_tracks") && q.exec("PRAGMA user_version=18"), "downgrade");
+        && q.exec("ALTER TABLE shots DROP COLUMN workflow_status") && q.exec("DROP TABLE IF EXISTS edit_sequence_history") && q.exec("DROP TABLE IF EXISTS edit_sequence_versions") && q.exec("DROP TABLE IF EXISTS subtitle_tracks") && q.exec(QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")) && q.exec("PRAGMA user_version=18"), "downgrade");
     db.close();
     require(c.setLibraryRoot(temporary.filePath("library")) && c.openProject(path), c.errorMessage());
     require(c.visualReferences().size() == 2 && assets(c, ref).isEmpty(), QStringLiteral("旧条目迁移错误"));
@@ -157,7 +157,7 @@ void verify()
         && QDir(QDir(path).filePath("backups/migrations")).entryList({"before-schema-22-*.sqlite"}, QDir::Files).size() == 1,
         QStringLiteral("迁移备份缺失"));
     require(c.closeProject(), c.errorMessage());
-    require(db.open() && q.exec("DROP TABLE IF EXISTS edit_sequence_history") && q.exec("DROP TABLE IF EXISTS edit_sequence_versions") && q.exec("DROP TABLE IF EXISTS subtitle_tracks") && q.exec("PRAGMA user_version=18"), "prepare migration conflict");
+    require(db.open() && q.exec("DROP TABLE IF EXISTS edit_sequence_history") && q.exec("DROP TABLE IF EXISTS edit_sequence_versions") && q.exec("DROP TABLE IF EXISTS subtitle_tracks") && q.exec(QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")) && q.exec("PRAGMA user_version=18"), "prepare migration conflict");
     db.close();
     require(!c.openProject(path), QStringLiteral("迁移列冲突仍打开作品"));
     require(db.open() && q.exec("PRAGMA user_version") && q.next() && q.value(0).toInt() == 18,

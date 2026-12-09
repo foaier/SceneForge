@@ -163,10 +163,10 @@ void workloadAndMigration()
       require(!large.c.previewReuseEditSequenceGroup(before, large.source.versionId, large.source.groups[0].id, "90")["ready"].toBool()
         && !large.apply("90") && large.snapshot() == before, "external subtitle workload bypassed limit"); }
     Fixture f; require(f.c.closeProject(), f.c.errorMessage()); QString content, history;
-    database(f.dbPath, [&](auto& db) { sql(db, "PRAGMA user_version=43");
+    database(f.dbPath, [&](auto& db) { sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, "PRAGMA user_version=43");
         content = scalar(db, "SELECT group_concat(data_json,'|') FROM edit_sequence_versions"); history = scalar(db, "SELECT group_concat(data_json,'|') FROM edit_sequence_history"); });
     require(f.c.openProject(f.info.path) && f.c.closeProject(), f.c.errorMessage());
-    database(f.dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "63"
+    database(f.dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "64"
         && scalar(db, "SELECT group_concat(data_json,'|') FROM edit_sequence_versions") == content
         && scalar(db, "SELECT group_concat(data_json,'|') FROM edit_sequence_history") == history, "migration rewrote old JSON"); });
     const auto backups = QDir(QDir(f.info.path).filePath("backups/migrations")).entryInfoList({"before-schema-44-*.sqlite"}, QDir::Files);
@@ -174,11 +174,11 @@ void workloadAndMigration()
     database(backups[0].absoluteFilePath(), [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "43"
         && scalar(db, "SELECT group_concat(data_json,'|') FROM edit_sequence_versions") == content, "backup changed source"); });
     require(f.c.openProject(f.info.path) && f.c.selectEpisode(f.target.episodeId) && f.apply() && f.c.closeProject(), f.c.errorMessage());
-    database(f.dbPath, [](auto& db) { sql(db, "PRAGMA user_version=43"); }); auto old = bytes(f.dbPath);
+    database(f.dbPath, [](auto& db) { sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, "PRAGMA user_version=43"); }); auto old = bytes(f.dbPath);
     require(!f.c.openProject(f.info.path) && bytes(f.dbPath) == old, "future scope accepted in old database");
-    database(f.dbPath, [](auto& db) { sql(db, "PRAGMA user_version=44"); });
+    database(f.dbPath, [](auto& db) { sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, "PRAGMA user_version=44"); });
     require(f.c.openProject(f.info.path) && f.c.selectEpisode(f.target.episodeId) && f.c.undoEditSequence(f.snapshot()) && f.c.closeProject(), f.c.errorMessage());
-    database(f.dbPath, [](auto& db) { sql(db, "PRAGMA user_version=43"); }); old = bytes(f.dbPath);
+    database(f.dbPath, [](auto& db) { sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, "PRAGMA user_version=43"); }); old = bytes(f.dbPath);
     require(!f.c.openProject(f.info.path) && bytes(f.dbPath) == old, "future scope in history accepted");
     std::cout << "PASS external subtitle workload, schema backup and current/history future field refusal\n";
 }

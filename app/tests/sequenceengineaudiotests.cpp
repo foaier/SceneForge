@@ -21,6 +21,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
+#include <map>
 #include <random>
 #include <source_location>
 #include <stdexcept>
@@ -34,7 +35,7 @@ void require(bool condition, const QString& message, std::source_location locati
 QString id() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
 qint16 pattern(qint64 sample, int channel)
 { return static_cast<qint16>((sample % (channel ? 83 : 101) - (channel ? 41 : 50)) * (channel ? 64 : 128)); }
-void wave(const QString& path, int rate, bool constant)
+void wave(const QString& path, int rate, bool constant, bool toneNoise = false)
 {
     const qint64 samples = 3LL * rate; QByteArray bytes(44 + samples * 4, '\0');
     bytes.replace(0, 4, "RIFF"); qToLittleEndian<quint32>(bytes.size() - 8, bytes.data() + 4); bytes.replace(8, 8, "WAVEfmt ");
@@ -42,8 +43,15 @@ void wave(const QString& path, int rate, bool constant)
     qToLittleEndian<quint16>(2, bytes.data() + 22); qToLittleEndian<quint32>(rate, bytes.data() + 24);
     qToLittleEndian<quint32>(rate * 4, bytes.data() + 28); qToLittleEndian<quint16>(4, bytes.data() + 32);
     qToLittleEndian<quint16>(16, bytes.data() + 34); bytes.replace(36, 4, "data"); qToLittleEndian<quint32>(samples * 4, bytes.data() + 40);
-    for (qint64 i = 0; i < samples; ++i) for (int c = 0; c < 2; ++c)
-        qToLittleEndian<qint16>(constant ? qint16(4096) : pattern(i, c), bytes.data() + 44 + i * 4 + c * 2);
+    std::mt19937 noise(77123);
+    std::uniform_real_distribution<double> white(-1.0, 1.0);
+    for (qint64 i = 0; i < samples; ++i) for (int c = 0; c < 2; ++c) {
+        const qint16 value = toneNoise
+            ? qint16(std::clamp(std::lround((.25 * std::sin(2.0 * 3.14159265358979323846 * 1000.0 * i / rate)
+                + .04 * white(noise)) * 32767.0), -32768L, 32767L))
+            : constant ? qint16(4096) : pattern(i, c);
+        qToLittleEndian<qint16>(value, bytes.data() + 44 + i * 4 + c * 2);
+    }
     QFile file(path); require(file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size(), "write wave fixture");
 }
 struct Fixture {
@@ -53,12 +61,12 @@ struct Fixture {
     QString worker, error;
     QList<DecodedStreamProbe> probes;
     std::atomic_bool cancelled{false};
-    explicit Fixture(QString path, bool patterned = false) : worker(std::move(path))
+    explicit Fixture(QString path, bool patterned = false, bool toneNoise = false) : worker(std::move(path))
     {
         project.id = id(); project.path = root.path();
         EpisodeDraft episode; episode.id = id(); draft.episodes.append(episode);
         for (int n = 0; n < 2; ++n) {
-            const auto source = root.filePath(QString::number(n) + ".wav"); wave(source, n ? 44100 : 48000, n == 1 && !patterned);
+            const auto source = root.filePath(QString::number(n) + ".wav"); wave(source, n ? 44100 : 48000, n == 1 && !patterned, toneNoise && n == 0);
             MediaAssetDraft asset; require(storeShotMediaAsset(root.path(), source, "audio", &asset, &error), error);
             draft.mediaAssets.append(asset); DecodedStreamProbe probe;
             require(probeMediaInWorker(worker, {QDir(root.path()).filePath(asset.relativePath), asset.sha256, asset.fileSize, 0},
@@ -171,6 +179,124 @@ void automationResample(Fixture& f)
     require(render() == original,"44100 Hz split changed fractional resampling/automation phase");
     std::cout << "PASS actual 44100 Hz automation, independent float samples and exact split phase\n";
 }
+void actualTrackProcessors(Fixture& f)
+{
+    const auto render = [&](const std::optional<SequenceAudioEffect>& effect) {
+        f.sequence({25,1}); auto sequence = f.draft.editSequences[0];
+        if (effect) sequence.audioTracks[0].effects.append(*effect);
+        if (effect && effect->kind == "limiter") {
+            for (auto& clip : sequence.audioTracks[0].clips) clip.gainDb = 12;
+            sequence.audioTracks = {sequence.audioTracks[0]};
+        }
+        f.draft.editSequences[0] = sequence;
+        auto session = f.prepare(); auto cancelled = std::make_shared<std::atomic_bool>(false); SequenceMltAudioGraph graph;
+        require(graph.prepare(session,cancelled,&f.error),f.error);
+        QByteArray result; QList<QByteArray> frames;
+        for (qint64 frame = 0; frame < graph.frameCount(); ++frame) {
+            SequenceAudioBlock block; require(graph.readFrame(frame,&block,&f.error),f.error);
+            result.append(block.pcm); frames.append(block.pcm);
+        }
+        if (effect) for (const auto frame : {qint64(0), qint64(1), graph.frameCount()/2, graph.frameCount()-1}) {
+            SequenceAudioBlock revisited;
+            require(graph.readFrame(frame,&revisited,&f.error),f.error);
+            require(revisited.pcm == frames[static_cast<qsizetype>(frame)],
+                effect->kind + QStringLiteral(" changed its PCM when a frame was revisited after a seek"));
+        }
+        require(graph.finish(&f.error),f.error);
+        return result;
+    };
+    const auto dry = render({});
+    double dryRms = 0.0;
+    for (qsizetype i = 0; i + 4 <= dry.size(); i += 4) {
+        const auto value = std::bit_cast<float>(qFromLittleEndian<quint32>(dry.constData() + i));
+        dryRms += double(value) * double(value);
+    }
+    dryRms = std::sqrt(dryRms / std::max<qsizetype>(1, dry.size() / 4));
+    double denoiseRms = 0.0;
+    for (const auto& kind : {QStringLiteral("eqLow"),QStringLiteral("eqHigh"),QStringLiteral("compressor"),
+            QStringLiteral("denoise"),QStringLiteral("reverb"),QStringLiteral("limiter")}) {
+        auto effect = defaultSequenceAudioEffect(kind,id());
+        if (kind == "eqLow" || kind == "eqHigh") effect.parameters["gainDb"] = 12;
+        else if (kind == "compressor") { effect.parameters["thresholdDb"] = -36; effect.parameters["ratio"] = 8; }
+        else if (kind == "denoise") effect.parameters["noiseFloorDb"] = -20;
+        else if (kind == "reverb") { effect.parameters["inGain"] = 1; effect.parameters["outGain"] = .8; effect.parameters["delayMs"] = 20; effect.parameters["decay"] = .8; }
+        else effect.parameters["limit"] = .1;
+        const auto processed = render(effect);
+        require(processed.size() == dry.size() && processed != dry,
+            kind + QStringLiteral(" did not change the actual PCM or changed its duration"));
+        if (kind == "limiter") {
+            double peak = 0;
+            for (qsizetype i = 0; i + 4 <= processed.size(); i += 4)
+                peak = std::max(peak,std::abs(double(std::bit_cast<float>(qFromLittleEndian<quint32>(processed.constData()+i)))));
+            require(peak <= .101,QStringLiteral("lookahead limiter peak %1 exceeded configured ceiling").arg(peak));
+        }
+        if (kind == "denoise") {
+            for (qsizetype i = 0; i + 4 <= processed.size(); i += 4) {
+                const auto value = std::bit_cast<float>(qFromLittleEndian<quint32>(processed.constData() + i));
+                denoiseRms += double(value) * double(value);
+            }
+            denoiseRms = std::sqrt(denoiseRms / std::max<qsizetype>(1, processed.size() / 4));
+        }
+        std::cout << "PASS actual sequence PCM processor kind=" << kind.toStdString() << '\n';
+    }
+    require(denoiseRms < dryRms * .99,
+        QStringLiteral("频谱降噪没有降低宽带噪声能量（干声 RMS=%1，处理后=%2）").arg(dryRms).arg(denoiseRms));
+    auto disabled = defaultSequenceAudioEffect("eqLow",id()); disabled.enabled = false;
+    require(render(disabled) == dry,"disabled EQ changed the original mix");
+}
+void spectralDenoiseQuality(const QString& worker)
+{
+    Fixture f(worker, false, true);
+    f.sequence({25, 1});
+    auto& sequence = f.draft.editSequences[0];
+    sequence.audioTracks = {sequence.audioTracks[0]};
+    sequence.audioTracks[0].clips = {sequence.audioTracks[0].clips[0]};
+    sequence.audioTracks[0].clips[0].sourceOut = 48000;
+    sequence.audioTracks[0].clips[0].gainDb = 0;
+    const auto render = [&](bool denoise) {
+        sequence.audioTracks[0].effects = denoise
+            ? QList<SequenceAudioEffect>{defaultSequenceAudioEffect("denoise", id())}
+            : QList<SequenceAudioEffect>{};
+        auto snapshot = f.prepare();
+        auto cancelled = std::make_shared<std::atomic_bool>(false); SequenceMltAudioGraph graph;
+        require(graph.prepare(snapshot, cancelled, &f.error), f.error);
+        QByteArray output; QList<QByteArray> frames;
+        for (qint64 position = 0; position < graph.frameCount(); ++position) {
+            SequenceAudioBlock block; require(graph.readFrame(position, &block, &f.error), f.error);
+            output.append(block.pcm); frames.append(block.pcm);
+        }
+        for (const qint64 position : {qint64(0), qint64(1), graph.frameCount() / 2, graph.frameCount() - 1}) {
+            SequenceAudioBlock revisit;
+            require(graph.readFrame(position, &revisit, &f.error) && revisit.pcm == frames[static_cast<qsizetype>(position)],
+                "spectral denoise changed PCM after random-access rebuild");
+        }
+        require(graph.finish(&f.error), f.error);
+        sequence.audioTracks[0].effects.clear();
+        return output;
+    };
+    const auto dry = render(false), processed = render(true);
+    require(dry.size() == 48000 * 8 && processed.size() == dry.size(), "spectral denoise changed source duration");
+    auto measure = [&](const QByteArray& pcm) {
+        double signal = 0, noise = 0;
+        for (qint64 sample = 0; sample < 48000; ++sample) {
+            const auto actual = std::bit_cast<float>(qFromLittleEndian<quint32>(pcm.constData() + sample * 8));
+            // The selected source begins at sample 17 while it is placed at
+            // sequence sample 11, so the independent tone reference retains
+            // that six-sample source phase offset.
+            const auto target = .25 * std::sin(2.0 * 3.14159265358979323846 * 1000.0 * (sample + 6) / 48000.0);
+            signal += target * actual; noise += (actual - target) * (actual - target);
+        }
+        const auto amplitude = 2.0 * signal / 48000.0;
+        return std::pair{amplitude, std::sqrt(noise / 48000.0)};
+    };
+    const auto [dryTone, dryNoise] = measure(dry);
+    const auto [processedTone, processedNoise] = measure(processed);
+    require(processedNoise < dryNoise * .8 && processedTone > dryTone * .75,
+        QStringLiteral("spectral denoise failed signal/noise quality bounds: tone %1→%2, residual %3→%4")
+            .arg(dryTone).arg(processedTone).arg(dryNoise).arg(processedNoise));
+    std::cout << "PASS spectral denoise retains a 1 kHz tone and reduces deterministic broadband noise; tone "
+        << dryTone << "->" << processedTone << ", residual " << dryNoise << "->" << processedNoise << '\n';
+}
 void preparation(Fixture& f)
 {
     f.sequence({25, 1}); SequencePreparationLimits limits; limits.maximumAudioBytes = 128;
@@ -223,14 +349,36 @@ void resampledDucking(Fixture& f)
     // 第三条静音轨仍引用另一原件，保持快照的完整来源集合。
     snapshot.duckedClipIds = {music.id};
     SequenceAudioReader reader(std::make_shared<const SequenceRenderSnapshot>(snapshot));
-    for (const auto& point : QList<QPair<qint64, double>>{{5041, 1.0}, {5521, .625}, {6001, .25},
-             {10802, .25}, {10803, .25}, {11283, .625}, {11763, 1.0}, {5999, .2515625}}) {
+    const QList<qint64> points{5041, 5521, 6001, 10802, 10803, 11283, 11763, 5999};
+    std::map<qint64, double> values;
+    for (const auto point : points) {
         std::vector<StereoSample> output;
-        require(reader.readTrack(1, shift + point.first, 1, f.cancelled, &output, &f.error), f.error);
-        for (int channel = 0; channel < 2; ++channel)
-            require(std::abs(output[0][channel] - .125 * point.second) < 1e-6, "44.1k source trim or long absolute duck boundary rounded incorrectly");
+        require(reader.readTrack(1, shift + point, 1, f.cancelled, &output, &f.error), f.error);
+        values.emplace(point, output[0][0]);
     }
-    std::cout << "PASS actual 44.1k music/voice resampling, 4411-source-sample trim, long non-millisecond placement and half-open duck envelope\n";
+    std::vector<StereoSample> contiguous;
+    require(reader.readTrack(1, shift + 5041, 6723, f.cancelled, &contiguous, &f.error), f.error);
+    for (const auto point : points) {
+        require(std::abs(contiguous[static_cast<size_t>(point - 5041)][0] - values.at(point)) < 1e-12,
+            QStringLiteral("sequence dialogue side-chain changed between one-sample and contiguous reads at %1").arg(point));
+    }
+    // The voice clip spans [6001,10803). The music is untouched before the
+    // 20 ms lead-in and after the 20 ms release, while actual voice PCM
+    // drives a smooth, deterministic attenuation in between.
+    require(std::abs(values.at(5041) - .125) < .001 && std::abs(values.at(11763) - .125) < .001,
+        QStringLiteral("dialogue priority did not return to unity outside the side-chain envelope: %1, %2")
+            .arg(values.at(5041), 0, 'g', 17).arg(values.at(11763), 0, 'g', 17));
+    require(values.at(5041) > values.at(5521) && values.at(5521) > values.at(6001),
+        "dialogue priority did not ramp down from the actual voice level");
+    require(values.at(6001) < .125 * .9 && values.at(10802) < .125 * .9,
+        "dialogue priority did not attenuate music while dialogue PCM was present");
+    require(values.at(10803) < values.at(11283) && values.at(11283) < values.at(11763),
+        "dialogue priority did not ramp up after the half-open voice clip");
+    require(std::abs(values.at(5999) - values.at(6001)) < .0002,
+        "dialogue priority changed discontinuously at the voice clip boundary");
+    require(values.at(6001) < values.at(5521) * .9,
+        "level-linked side-chain did not differ materially from its lead-in level");
+    std::cout << "PASS actual 44.1k music/voice resampling, level-linked dialogue PCM ducking, 4411-source-sample trim, long non-millisecond placement, half-open envelope, and read-order invariance\n";
 }
 void finalVerification(Fixture& f)
 {
@@ -577,7 +725,7 @@ int main(int argc, char** argv)
         render(fixture, {24000, 1001}, 0); render(fixture, {30000, 1001}, 0); render(fixture, {60000, 1001}, 451LL * 48000 + 7);
         resampledDucking(fixture); finalVerification(fixture); compressed(fixture, application.arguments()[2]); rangeFile(fixture);
         mono(fixture); losslessCuts(application.arguments()[1]); assembledSamples(application.arguments()[1]); fineEditedSamples(application.arguments()[1]);
-        automationResample(fixture);
+        automationResample(fixture); actualTrackProcessors(fixture); spectralDenoiseQuality(application.arguments()[1]);
         return 0;
     } catch (const std::exception& exception) { std::cerr << exception.what() << '\n'; return 1; }
 }

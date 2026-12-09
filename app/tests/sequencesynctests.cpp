@@ -188,9 +188,9 @@ void transactionsAndMigration() {
     require(c.saveEditSequenceGraphic(snapshot(), track, {}, graphicValues(25)) && c.saveEditSequenceGraphic(snapshot(), track, {}, graphicValues(100)), c.errorMessage());
     const auto original = sequence(); const auto path = c.currentProjectPath(), dbPath = path + "/project.sqlite";
     require(c.closeProject(), c.errorMessage()); QString legacy, history;
-    database(dbPath, [&](auto& db) { legacy = scalar(db, "SELECT data_json FROM edit_sequence_versions"); history = scalar(db, "SELECT data_json FROM edit_sequence_history"); sql(db, "PRAGMA user_version=49"); });
+    database(dbPath, [&](auto& db) { legacy = scalar(db, "SELECT data_json FROM edit_sequence_versions"); history = scalar(db, "SELECT data_json FROM edit_sequence_history"); sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, "PRAGMA user_version=49"); });
     require(c.openProject(path), c.errorMessage());
-    database(dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "63" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == legacy
+    database(dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "64" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == legacy
         && scalar(db, "SELECT data_json FROM edit_sequence_history") == history, "migration rewrote old JSON"); });
     require(QDir(path + "/backups/migrations").entryList({"before-schema-50-*.sqlite"}, QDir::Files).size() == 1, "backup missing");
     auto baseline = snapshot(); const auto values = request("create", {}, ids(original), ids(original)[0], "标题同步");
@@ -226,7 +226,7 @@ void transactionsAndMigration() {
         && ProjectPackageService::restorePackage(root.filePath("sync.sfpackage"), root.path(), &restored, &error), error);
     require(c.openProject(restored.path) && c.selectEpisode(saved.episodeId) && sequence().syncGroups == saved.syncGroups, c.errorMessage());
     require(c.closeProject(), c.errorMessage());
-    database(restored.path + "/project.sqlite", [](auto& db) { sql(db, "PRAGMA user_version=49"); });
+    database(restored.path + "/project.sqlite", [](auto& db) { sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, "PRAGMA user_version=49"); });
     require(!c.openProject(restored.path), "old schema accepted synchronization future fields");
     database(restored.path + "/project.sqlite", [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "49", "failed migration changed version"); });
     std::cout << "PASS migration/backup/old-byte preservation, preview confirmation, transaction rollback, history, reopen, episode and package\n";

@@ -161,18 +161,18 @@ void packageAndMigration()
     require(snapshot.prepare(restoredInfo, restoredDraft, f.version, cancelled, &error), error);
     require(f.c.undoEditSequence(f.snapshot()) && f.c.closeProject(), f.c.errorMessage());
     QString content, history;
-    database(restored.path + "/project.sqlite", [&](auto& db) { content = scalar(db, "SELECT data_json FROM edit_sequence_versions"); history = scalar(db, "SELECT data_json FROM edit_sequence_history"); execute(db, "PRAGMA user_version=45"); });
+    database(restored.path + "/project.sqlite", [&](auto& db) { content = scalar(db, "SELECT data_json FROM edit_sequence_versions"); history = scalar(db, "SELECT data_json FROM edit_sequence_history"); execute(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); execute(db, "PRAGMA user_version=45"); });
     const auto oldBytes = bytes(restored.path + "/project.sqlite");
     require(!f.c.openProject(restored.path) && bytes(restored.path + "/project.sqlite") == oldBytes, "future image in history allowed into v45");
-    database(restored.path + "/project.sqlite", [](auto& db) { execute(db, "PRAGMA user_version=46"); });
+    database(restored.path + "/project.sqlite", [](auto& db) { execute(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); execute(db, "PRAGMA user_version=46"); });
     require(f.c.openProject(f.projectPath) && f.c.closeProject(), f.c.errorMessage());
-    database(f.dbPath, [](auto& db) { execute(db, "PRAGMA user_version=45"); }); const auto before = bytes(f.dbPath);
+    database(f.dbPath, [](auto& db) { execute(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); execute(db, "PRAGMA user_version=45"); }); const auto before = bytes(f.dbPath);
     require(!f.c.openProject(f.projectPath) && bytes(f.dbPath) == before, "future image in current snapshot accepted in v45");
-    database(f.dbPath, [](auto& db) { execute(db, "PRAGMA user_version=46"); });
+    database(f.dbPath, [](auto& db) { execute(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); execute(db, "PRAGMA user_version=46"); });
     Fixture legacy; require(legacy.c.closeProject(), legacy.c.errorMessage());
-    database(legacy.dbPath, [&](auto& db) { content = scalar(db, "SELECT data_json FROM edit_sequence_versions"); history = scalar(db, "SELECT data_json FROM edit_sequence_history"); execute(db, "PRAGMA user_version=45"); });
+    database(legacy.dbPath, [&](auto& db) { content = scalar(db, "SELECT data_json FROM edit_sequence_versions"); history = scalar(db, "SELECT data_json FROM edit_sequence_history"); execute(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); execute(db, "PRAGMA user_version=45"); });
     require(legacy.c.openProject(legacy.projectPath) && legacy.c.closeProject(), legacy.c.errorMessage());
-    database(legacy.dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "63" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == content
+    database(legacy.dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "64" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == content
         && scalar(db, "SELECT data_json FROM edit_sequence_history") == history, "migration rewrote legacy bytes"); });
     require(QDir(legacy.projectPath + "/backups/migrations").entryList({"before-schema-46-*.sqlite"}, QDir::Files).size() == 1, "migration backup missing");
     // 图片也可能只存在于作品级快照中，不能绕过旧库格式检查。
@@ -180,7 +180,7 @@ void packageAndMigration()
     database(legacy.dbPath, [&](auto& db) {
         QSqlQuery q(db); require(q.prepare("UPDATE content_history SET snapshot_json=json_set(snapshot_json,'$.editSequences',json(?)) WHERE scope_type='project'"), q.lastError().text());
         q.addBindValue(QString::fromUtf8(QJsonDocument(QJsonArray{QJsonDocument::fromJson(imageJson).object()}).toJson(QJsonDocument::Compact)));
-        require(q.exec() && q.numRowsAffected() > 0, "project history fixture missing"); execute(db, "PRAGMA user_version=45");
+        require(q.exec() && q.numRowsAffected() > 0, "project history fixture missing"); execute(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); execute(db, "PRAGMA user_version=45");
     });
     const auto projectHistoryBytes = bytes(legacy.dbPath);
     require(!legacy.c.openProject(legacy.projectPath) && bytes(legacy.dbPath) == projectHistoryBytes, "future image only in project history accepted in v45");

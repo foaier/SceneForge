@@ -198,17 +198,17 @@ void migration(const QString& root, const platform::NativeSpeechVoice& voice)
     require(c.saveDialogueVoiceSelection(c.dialogueVoiceSelectionSnapshot(line, first.value("id").toString(), false)), c.errorMessage());
     generate(speech, line, voice.id); retain(c, speech, line);
     require(c.closeProject(), c.errorMessage()); QString original, profile;
-    db(database, [&](auto& connection) { original = scalar(connection, "SELECT data_json FROM dialogue_lines"); profile = scalar(connection, "SELECT settings_json FROM voice_profiles"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=32"); });
+    db(database, [&](auto& connection) { original = scalar(connection, "SELECT data_json FROM dialogue_lines"); profile = scalar(connection, "SELECT settings_json FROM voice_profiles"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(connection, "PRAGMA user_version=32"); });
     require(c.openProject(path) && c.closeProject(), c.errorMessage());
-    db(database, [&](auto& connection) { require(scalar(connection, "PRAGMA user_version") == "63" && scalar(connection, "SELECT data_json FROM dialogue_lines") == original
+    db(database, [&](auto& connection) { require(scalar(connection, "PRAGMA user_version") == "64" && scalar(connection, "SELECT data_json FROM dialogue_lines") == original
         && scalar(connection, "SELECT settings_json FROM voice_profiles") == profile, "Migration rewrote old JSON or saved role selection"); });
     require(!QDir(QDir(path).filePath("backups/migrations")).entryList({"before-schema-33-*.sqlite"}, QDir::Files).isEmpty(), "Migration backup missing");
-    db(database, [](auto& connection) { sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=32"); sql(connection, "UPDATE dialogue_lines SET data_json=json_set(data_json,'$.speechPlan',json('{}'))"); });
+    db(database, [](auto& connection) { sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(connection, "PRAGMA user_version=32"); sql(connection, "UPDATE dialogue_lines SET data_json=json_set(data_json,'$.speechPlan',json('{}'))"); });
     auto originalBytes = bytes(database); require(!c.openProject(path) && bytes(database) == originalBytes, "Empty plan accepted or original changed");
     db(database, [&](auto& connection) { QSqlQuery q(connection); q.prepare("UPDATE dialogue_lines SET data_json=?"); q.addBindValue(original); require(q.exec(), q.lastError().text()); });
     require(c.openProject(path), c.errorMessage()); auto plan = c.dialogueSpeechPlanSnapshot(line).value("plan").toMap();
     require(c.saveDialogueSpeechPlan(c.dialogueSpeechPlanSnapshot(line), plan) && c.closeProject(), c.errorMessage());
-    db(database, [](auto& connection) { sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=32"); });
+    db(database, [](auto& connection) { sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(connection, "PRAGMA user_version=32"); });
     originalBytes = bytes(database); require(!c.openProject(path) && bytes(database) == originalBytes, "Future plan accepted by old migration");
     std::cout << "PASS v32-to-v33 backup/unchanged old generation JSON, empty and future plan rejection with original preservation\n";
 }

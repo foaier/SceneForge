@@ -228,6 +228,7 @@ void verifyMigrationAndFailure()
         sql(db, QStringLiteral("DROP TABLE shot_media_assets"));
         sql(db, QStringLiteral("DROP TABLE media_assets"));
         sql(db, QStringLiteral("DROP TABLE quality_finding_reviews"));
+        sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs"));
         sql(db, QStringLiteral("ALTER TABLE shots DROP COLUMN design_candidates_json"));
         sql(db, QStringLiteral("ALTER TABLE visual_references DROP COLUMN assets_json"));
         sql(db, QStringLiteral("ALTER TABLE shots DROP COLUMN workflow_status"));
@@ -236,7 +237,7 @@ void verifyMigrationAndFailure()
         sql(db, QStringLiteral("CREATE TABLE quality_finding_reviews(finding_id TEXT PRIMARY KEY, "
                                "status TEXT NOT NULL CHECK(status IN ('ignored','addressed')),updated_at TEXT NOT NULL)"));
         sql(db, QStringLiteral("INSERT INTO quality_finding_reviews VALUES('%1','ignored','old-time-a'),('%2','addressed','old-time-b')").arg(ignored, addressed));
-        sql(db, "DROP TABLE IF EXISTS edit_sequence_history"); sql(db, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(db, "DROP TABLE IF EXISTS subtitle_tracks"); sql(db, QStringLiteral("PRAGMA user_version=15"));
+        sql(db, "DROP TABLE IF EXISTS edit_sequence_history"); sql(db, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(db, "DROP TABLE IF EXISTS subtitle_tracks"); sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, QStringLiteral("PRAGMA user_version=15"));
     });
     require(repository.openProject(project.path, nullptr, &error), error);
     const auto reviews = repository.loadQualityFindingReviews(&error);
@@ -255,7 +256,7 @@ void verifyMigrationAndFailure()
     }, true);
     withDatabase(file, [](QSqlDatabase& db) {
         QSqlQuery query(db);
-        require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next() && query.value(0).toInt() == 63, QStringLiteral("版本未升级"));
+        require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next() && query.value(0).toInt() == 64, QStringLiteral("版本未升级"));
         require(query.exec(QStringLiteral("SELECT updated_at FROM quality_finding_reviews ORDER BY finding_id"))
             && query.next() && query.value(0) == QStringLiteral("old-time-a"), QStringLiteral("升级修改原记录时间"));
         query.finish();
@@ -280,6 +281,7 @@ void verifyMigrationAndFailure()
         require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next() && query.value(0).toInt() == 15, QStringLiteral("失败仍提升版本"));
         query.finish();
         sql(db, QStringLiteral("DROP TABLE quality_finding_reviews_v16"));
+        sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs"));
     });
     require(repository.openProject(project.path, nullptr, &error), error);
     require(!repository.setQualityFindingStatus(ignored, "intentional", &error, QStringLiteral("\n　\t")), QStringLiteral("存储接受空理由"));
@@ -292,6 +294,166 @@ void verifyMigrationAndFailure()
     require(repository.loadQualityFindingReviews(&error).isEmpty() && !error.isEmpty(), QStringLiteral("损坏记录静默报告为已确认"));
     repository.closeProject();
 }
+
+void verifySequenceFindingReviewIsRevisionScoped()
+{
+    QTemporaryDir directory;
+    require(directory.isValid(), QStringLiteral("无法创建剪辑检查状态测试目录。"));
+    ProjectController controller;
+    require(controller.setLibraryRoot(directory.path())
+        && controller.createProject(QStringLiteral("剪辑问题状态"), {}, QStringLiteral("single_short")), controller.errorMessage());
+    const auto versionId = controller.createEditSequence(controller.editSequenceSnapshot(), QStringLiteral("检查版"),
+        QStringLiteral("中文"), 25, 1, 1920, 1080);
+    require(!versionId.isEmpty(), controller.errorMessage());
+    const auto baseline = controller.editSequenceSnapshot(versionId);
+    const auto findingId = QString(64, QLatin1Char('e'));
+    const QVariantMap finding{{"id", findingId}, {"category", "video"}, {"message", QStringLiteral("工作台状态测试提示")},
+        {"firstFrame", 0}, {"endFrame", 1}, {"sequenceFrame", 0}};
+    require(controller.recordSequenceReviewRun(baseline, 0, 10, {finding}, {{"videoMethod", "测试方法"}})
+        .value("ready").toBool(), controller.errorMessage());
+    require(!controller.setSequenceFindingReviewStatus(baseline, QString(64, QLatin1Char('f')), QStringLiteral("ignored")),
+        QStringLiteral("存储接受了不属于工作台的问题身份"));
+    require(controller.setSequenceFindingReviewStatus(baseline, findingId, QStringLiteral("intentional"),
+        QStringLiteral("画面和声音均已人工复核，有意保留静音。")), controller.errorMessage());
+    auto response = controller.sequenceFindingReviewStatuses({findingId});
+    require(response.value("ready").toBool()
+        && response.value("statuses").toMap().value(findingId).toMap().value("status") == "intentional"
+        && response.value("statuses").toMap().value(findingId).toMap().value("reviewReason")
+            == QStringLiteral("画面和声音均已人工复核，有意保留静音。"), QStringLiteral("剪辑检查状态或理由没有保存"));
+
+    require(controller.renameEditSequence(baseline, QStringLiteral("改过的检查版")), controller.errorMessage());
+    require(!controller.setSequenceFindingReviewStatus(baseline, findingId, QStringLiteral("open")),
+        QStringLiteral("旧剪辑修订仍能覆盖成片检查状态"));
+    response = controller.sequenceFindingReviewStatuses({findingId});
+    require(response.value("ready").toBool()
+        && response.value("statuses").toMap().value(findingId).toMap().value("status") == "intentional",
+        QStringLiteral("拒绝旧修订操作时意外覆盖了保存状态"));
+
+    const auto projectPath = controller.currentProjectPath();
+    require(controller.closeProject() && controller.openProject(projectPath), controller.errorMessage());
+    response = controller.sequenceFindingReviewStatuses({findingId});
+    require(response.value("ready").toBool()
+        && response.value("statuses").toMap().value(findingId).toMap().value("status") == "intentional",
+        QStringLiteral("重开作品后剪辑问题状态丢失"));
+    require(!controller.setSequenceFindingReviewStatus(controller.editSequenceSnapshot(versionId), findingId,
+        QStringLiteral("open")), QStringLiteral("新修订接受了旧工作台提示身份"));
+    response = controller.sequenceFindingReviewStatuses({findingId});
+    require(response.value("ready").toBool()
+        && response.value("statuses").toMap().value(findingId).toMap().value("status") == "intentional",
+        QStringLiteral("重新打开后旧修订的复核状态不应被拒绝操作清除"));
+}
+
+void verifySequenceReviewWorkspacePersistenceAndPackages()
+{
+    QTemporaryDir directory;
+    ProjectController controller;
+    require(controller.setLibraryRoot(directory.path())
+        && controller.createProject(QStringLiteral("版本问题工作台"), {}, QStringLiteral("single_short")), controller.errorMessage());
+    const auto versionId = controller.createEditSequence(controller.editSequenceSnapshot(), QStringLiteral("工作台版"),
+        QStringLiteral("中文"), 25, 1, 1920, 1080);
+    require(!versionId.isEmpty(), controller.errorMessage());
+    const auto baseline = controller.editSequenceSnapshot(versionId);
+    const auto revisionId = baseline.value("sequence").toMap().value("revisionId").toString();
+    const auto firstId = QString(64, QLatin1Char('1'));
+    const auto secondId = QString(64, QLatin1Char('2'));
+    const auto makeFinding = [](const QString& id, qint64 first, qint64 end, const QString& message) {
+        return QVariantMap{{"id", id}, {"category", "video"}, {"message", message},
+            {"firstFrame", first}, {"endFrame", end}, {"sequenceFrame", first}, {"editTargets", QVariantList{}}};
+    };
+    const QVariantMap method{{"videoMethod", "测试帧检查方法"}, {"playbackCompleted", true}};
+    auto result = controller.recordSequenceReviewRun(baseline, 0, 100,
+        {makeFinding(firstId, 99, 101, QStringLiteral("黑帧提示"))}, method);
+    require(result.value("ready").toBool() && result.value("runs").toList().size() == 1
+        && result.value("findings").toList().size() == 1, QStringLiteral("首次检查批次未保存"));
+    result = controller.recordSequenceReviewRun(baseline, 100, 200,
+        {makeFinding(firstId, 99, 101, QStringLiteral("黑帧提示")), makeFinding(secondId, 150, 152, QStringLiteral("比例提示"))}, method);
+    require(result.value("ready").toBool() && result.value("runs").toList().size() == 2
+        && result.value("findings").toList().size() == 2
+        && result.value("findings").toList().first().toMap().value("checkedRanges").toList().size() == 2,
+        QStringLiteral("跨区间提示未合并或检查范围未保留"));
+    result = controller.recordSequenceReviewRun(baseline, 100, 200, {}, method);
+    require(result.value("ready").toBool() && result.value("runs").toList().size() == 2
+        && result.value("findings").toList().size() == 1,
+        QStringLiteral("空结果重跑未原子替换同区间批次"));
+    require(controller.setSequenceFindingReviewStatus(baseline, firstId, QStringLiteral("ignored")), controller.errorMessage());
+    result = controller.sequenceReviewWorkspace(baseline);
+    require(result.value("findings").toList().first().toMap().value("reviewStatus") == QStringLiteral("ignored"),
+        QStringLiteral("工作台没有合并问题复核状态"));
+    require(controller.setSequenceFindingReviewStatus(baseline, firstId, QStringLiteral("open")), controller.errorMessage());
+    result = controller.sequenceReviewWorkspace(baseline);
+    require(result.value("findings").toList().first().toMap().value("reviewStatus").toString().isEmpty(),
+        QStringLiteral("重新打开没有从持久工作台状态移除"));
+    require(controller.setSequenceFindingReviewStatus(baseline, firstId, QStringLiteral("ignored")), controller.errorMessage());
+    const auto projectPath = controller.currentProjectPath();
+    require(controller.closeProject() && controller.openProject(projectPath), controller.errorMessage());
+    result = controller.sequenceReviewWorkspace(controller.editSequenceSnapshot(versionId));
+    require(result.value("ready").toBool() && result.value("runs").toList().size() == 2
+        && result.value("findings").toList().size() == 1
+        && result.value("findings").toList().first().toMap().value("reviewStatus") == QStringLiteral("ignored"),
+        QStringLiteral("关闭重开后区间明细或复核状态丢失"));
+    auto stale = controller.editSequenceSnapshot(versionId);
+    require(controller.renameEditSequence(stale, QStringLiteral("新工作台修订")), controller.errorMessage());
+    require(!controller.recordSequenceReviewRun(stale, 200, 210, {}, method).value("ready").toBool(),
+        QStringLiteral("过期修订仍接受检查批次"));
+    require(controller.closeProject(), controller.errorMessage());
+
+    QString error;
+    ProjectRepository repository;
+    ProjectInfo source;
+    require(repository.setLibraryRoot(directory.path(), &error) && repository.openProject(projectPath, &source, &error), error);
+    const auto sourceWorkspace = repository.loadSequenceReviewWorkspace(versionId, revisionId, &error);
+    require(error.isEmpty() && sourceWorkspace.value("runs").toList().size() == 2, error);
+    repository.closeProject();
+    for (const bool includeAll : {true, false}) {
+        ProjectPackageContents contents;
+        contents.storyboard = includeAll;
+        const auto packagePath = directory.filePath(includeAll ? QStringLiteral("workspace-all.sfpackage") : QStringLiteral("workspace-partial.sfpackage"));
+        ProjectInfo restored;
+        require(ProjectPackageService::createPackage(source, packagePath, contents, &error)
+            && ProjectPackageService::restorePackage(packagePath, directory.path(), &restored, &error)
+            && repository.openProject(restored.path, nullptr, &error), error);
+        const auto restoredWorkspace = repository.loadSequenceReviewWorkspace(versionId, revisionId, &error);
+        require(error.isEmpty() && (includeAll ? restoredWorkspace.value("runs").toList().size() == 2
+                                                : restoredWorkspace.value("runs").toList().isEmpty()),
+            QStringLiteral("资料包工作台保留／排除范围错误"));
+        repository.closeProject();
+    }
+}
+
+void verifySequenceReviewWorkspaceSchemaMigration()
+{
+    QTemporaryDir directory;
+    ProjectRepository repository;
+    ProjectInfo project;
+    QString error;
+    require(repository.setLibraryRoot(directory.path(), &error)
+        && repository.createProject(QStringLiteral("工作台 v63 迁移"), {}, QStringLiteral("single_short"), &project, &error), error);
+    repository.closeProject();
+    const auto databasePath = QDir(project.path).filePath(QStringLiteral("project.sqlite"));
+    withDatabase(databasePath, [](QSqlDatabase& db) {
+        sql(db, QStringLiteral("DROP TABLE sequence_review_runs"));
+        sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, QStringLiteral("PRAGMA user_version=63"));
+    });
+    require(repository.openProject(project.path, nullptr, &error), error);
+    repository.closeProject();
+    withDatabase(databasePath, [](QSqlDatabase& db) {
+        QSqlQuery query(db);
+        require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next() && query.value(0).toInt() == 64,
+            QStringLiteral("v63 工作台迁移没有升级到 v64"));
+        require(query.exec(QStringLiteral("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='sequence_review_runs'"))
+            && query.next() && query.value(0).toInt() == 1, QStringLiteral("v64 工作台迁移未建表"));
+    });
+    const auto backups = QDir(QDir(project.path).filePath(QStringLiteral("backups/migrations")))
+        .entryInfoList({QStringLiteral("before-schema-64-*.sqlite")}, QDir::Files);
+    require(backups.size() == 1, QStringLiteral("v63 到 v64 迁移没有精确保存迁移前备份"));
+    withDatabase(backups.first().absoluteFilePath(), [](QSqlDatabase& db) {
+        QSqlQuery query(db);
+        require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next() && query.value(0).toInt() == 63,
+            QStringLiteral("v64 迁移备份不是 v63"));
+        require(query.exec(QStringLiteral("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='sequence_review_runs'"))
+            && query.next() && query.value(0).toInt() == 0, QStringLiteral("迁移前备份已含工作台表"));
+    }, true);
+}
 } // 匿名命名空间
 
 int main(int argc, char** argv)
@@ -302,6 +464,9 @@ int main(int argc, char** argv)
     try {
         verifySoundFindingUsesAvailableAudio();
         verifyWorkflowAndPackages();
+        verifySequenceFindingReviewIsRevisionScoped();
+        verifySequenceReviewWorkspacePersistenceAndPackages();
+        verifySequenceReviewWorkspaceSchemaMigration();
         verifyMigrationAndFailure();
         std::cout << "Quality review persistence, migration and stale confirmation checks passed.\n";
         return 0;

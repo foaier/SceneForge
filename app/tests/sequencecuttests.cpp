@@ -197,23 +197,23 @@ void transactionsAndPersistence()
 void migration()
 {
     Fixture legacy; require(legacy.c.closeProject(), legacy.c.errorMessage()); QString content, history;
-    database(legacy.dbPath, [&](auto& db) { content = scalar(db, "SELECT data_json FROM edit_sequence_versions"); history = scalar(db, "SELECT data_json FROM edit_sequence_history"); sql(db, "PRAGMA user_version=47"); });
+    database(legacy.dbPath, [&](auto& db) { content = scalar(db, "SELECT data_json FROM edit_sequence_versions"); history = scalar(db, "SELECT data_json FROM edit_sequence_history"); sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, "PRAGMA user_version=47"); });
     require(legacy.c.openProject(legacy.path) && legacy.c.closeProject(), legacy.c.errorMessage());
-    database(legacy.dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "63" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == content
+    database(legacy.dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "64" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == content
         && scalar(db, "SELECT data_json FROM edit_sequence_history") == history, "window migration rewrote old data"); });
     require(QDir(legacy.path + "/backups/migrations").entryList({"before-schema-48-*.sqlite"}, QDir::Files).size() == 1, "window migration backup missing");
     Fixture future; const auto original = future.sequence(); const auto values = request(original.videoTracks[0].clips[0].id, "38");
     auto preview = future.c.previewEditSequenceCut(future.baseline(), values);
     require(future.c.applyEditSequenceCut(future.baseline(), values, preview["confirmation"].toString()), future.c.errorMessage());
     const auto windowed = future.sequence(); QByteArray encoded; QString error; require(encodeEditSequence(windowed, &encoded, &error), error);
-    require(future.c.closeProject(), future.c.errorMessage()); database(future.dbPath, [](auto& db) { sql(db, "PRAGMA user_version=47"); });
+    require(future.c.closeProject(), future.c.errorMessage()); database(future.dbPath, [](auto& db) { sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, "PRAGMA user_version=47"); });
     const auto before = bytes(future.dbPath); require(!future.c.openProject(future.path) && bytes(future.dbPath) == before, "future window migrated in old database");
     for (bool disguised : {false, true}) {
         auto json = QJsonDocument::fromJson(encoded).object(); if (disguised) json["formatVersion"] = 11;
         database(legacy.dbPath, [&](auto& db) {
             QSqlQuery q(db); q.prepare("UPDATE content_history SET snapshot_json=json_set(snapshot_json,'$.editSequences',json(?)) WHERE scope_type='project'");
             q.addBindValue(QString::fromUtf8(QJsonDocument(QJsonArray{json}).toJson(QJsonDocument::Compact)));
-            require(q.exec() && q.numRowsAffected() > 0, "history-only fixture missing"); sql(db, "PRAGMA user_version=47");
+            require(q.exec() && q.numRowsAffected() > 0, "history-only fixture missing"); sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, "PRAGMA user_version=47");
         });
         const auto bytesBefore = bytes(legacy.dbPath);
         require(!legacy.c.openProject(legacy.path) && bytes(legacy.dbPath) == bytesBefore, "future/disguised window in project history accepted");

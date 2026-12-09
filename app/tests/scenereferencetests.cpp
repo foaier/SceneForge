@@ -260,7 +260,7 @@ void prepareVersion17(const QString& file)
         sql(db, "INSERT INTO story_impact_findings(impact_id,source_item_id,source_item_name,change_summary,target_type,evidence,"
             "assessment_status,review_status,reason,created_at,updated_at) VALUES('legacy','source','原设定','变化','shot',"
             "'原始证据','located','intentional','原始理由','old-created','old-updated')");
-        sql(db, "DROP TABLE IF EXISTS edit_sequence_history"); sql(db, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(db, "DROP TABLE IF EXISTS subtitle_tracks"); sql(db, "PRAGMA user_version=17");
+        sql(db, "DROP TABLE IF EXISTS edit_sequence_history"); sql(db, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(db, "DROP TABLE IF EXISTS subtitle_tracks"); sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, "PRAGMA user_version=17");
         sql(db, "ALTER TABLE shots DROP COLUMN design_candidates_json");
         sql(db, "ALTER TABLE visual_references DROP COLUMN assets_json");
         sql(db, "ALTER TABLE shots DROP COLUMN workflow_status");
@@ -291,7 +291,7 @@ void verifyMigrationAndFailure()
     require(c.openProject(path) && links(c, scene).isEmpty(), c.errorMessage());
     withDatabase(file, [](QSqlDatabase& db) {
         QSqlQuery query(db);
-        require(query.exec("PRAGMA user_version") && query.next() && query.value(0).toInt() == 63, QStringLiteral("迁移版本错误"));
+        require(query.exec("PRAGMA user_version") && query.next() && query.value(0).toInt() == 64, QStringLiteral("迁移版本错误"));
         require(query.exec("SELECT evidence,review_status,reason,created_at,updated_at FROM story_impact_findings WHERE impact_id='legacy'")
             && query.next() && query.value(0) == QStringLiteral("原始证据") && query.value(1) == "intentional"
             && query.value(2) == QStringLiteral("原始理由") && query.value(3) == "old-created" && query.value(4) == "old-updated",

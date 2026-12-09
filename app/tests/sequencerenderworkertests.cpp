@@ -208,11 +208,35 @@ void ducking(Fixture& f, const QString& probeWorker, const QString& worker)
     switched = draft; switched.soundCues.clear(); SequenceInputPlan missing;
     require(collectSequenceInputs(switched, sequence.versionId, &missing, &f.error) && missing.duckedClipIds.isEmpty(),
         "missing sound cue silently retained ducking");
-    const auto gainAt = [](qint64 sample) {
-        if (sample < 11051 || sample >= 54971) return 1.0;
-        if (sample < 12011) return 1.0 - .75 * (sample - 11051) / 960.0;
-        if (sample < 54011) return .25;
-        return .25 + .75 * (sample - 54011) / 960.0;
+    constexpr qint64 ramp = 960;
+    constexpr double gate = 0.015848931924611134;
+    constexpr double knee = 0.25;
+    const auto dialogueTarget = [](qint64 sample) {
+        double left = 0.0, right = 0.0;
+        for (const auto start : {12011LL, 30011LL}) {
+            if (sample >= start && sample < start + 24000) {
+                left += double(pattern(sample - start + 17, 0)) / 32768.0;
+                right += double(pattern(sample - start + 17, 1)) / 32768.0;
+            }
+        }
+        const auto level = std::max(std::abs(left), std::abs(right));
+        return std::clamp((level - gate) / (knee - gate), 0.0, 1.0);
+    };
+    const auto duckGainAt = [&](qint64 sample) {
+        const auto leftBegin = sample - ramp, leftEnd = sample + 1;
+        const auto rightBegin = sample + 1, rightEnd = sample + ramp + 1;
+        double activeWeight = 0.0, weighted = 0.0;
+        for (qint64 position = leftBegin; position < leftEnd; ++position) {
+            const auto target = dialogueTarget(position);
+            activeWeight += target; weighted += target * double(position - (leftBegin - 1));
+        }
+        for (qint64 position = rightBegin; position < rightEnd; ++position) {
+            const auto target = dialogueTarget(position);
+            activeWeight += target; weighted += target * double(rightEnd - position);
+        }
+        const auto amount = activeWeight > 1e-12
+            ? std::clamp(weighted / (double(ramp + 1) * activeWeight), 0.0, 1.0) : 0.0;
+        return 1.0 - .75 * amount;
     };
     SequenceAudioReader reader(std::make_shared<const SequenceRenderSnapshot>(snapshot));
     for (qint64 start : {54011LL, 0LL, 11051LL, 12011LL, 30011LL, 53900LL, 71000LL, 11050LL, 12010LL}) {
@@ -220,8 +244,10 @@ void ducking(Fixture& f, const QString& probeWorker, const QString& worker)
         require(reader.readTrack(1, start, 1501, f.cancelled, &block, &f.error), f.error);
         for (int i = 0; i < 1501; ++i) for (int channel = 0; channel < 2; ++channel) {
             const auto sample = start + i;
-            const auto expected = sample < 72000 ? pattern(sample + 111, channel) / 32768.0 * std::pow(10., -.3) * gainAt(sample) : 0;
-            require(std::abs(block[i][channel] - expected) < 1e-9, "random/block duck envelope differs from sample oracle");
+            const auto expected = sample < 72000 ? pattern(sample + 111, channel) / 32768.0 * std::pow(10., -.3) * duckGainAt(sample) : 0;
+            require(std::abs(block[i][channel] - expected) < 1e-9,
+                QStringLiteral("random/block duck envelope differs at sample %1 channel %2: actual %3 expected %4")
+                    .arg(sample).arg(channel).arg(block[i][channel], 0, 'g', 17).arg(expected, 0, 'g', 17));
         }
     }
     for (int mode = 0; mode < 4; ++mode) {
@@ -243,7 +269,7 @@ void ducking(Fixture& f, const QString& probeWorker, const QString& worker)
     const auto bytes = read(preview.path()); int maximumError = 0;
     for (qint64 i = 0; i < 73017 - 29; ++i) for (int channel = 0; channel < 2; ++channel) {
         const auto sample = i + 29;
-        double expected = sample < 72000 ? pattern(sample + 111, channel) * std::pow(10., -.3) * gainAt(sample) : 0;
+        double expected = sample < 72000 ? pattern(sample + 111, channel) * std::pow(10., -.3) * duckGainAt(sample) : 0;
         if (sample >= 12011 && sample < 36011) expected += pattern(sample - 12011 + 17, channel);
         if (sample >= 30011 && sample < 54011) expected += pattern(sample - 30011 + 17, channel);
         maximumError = std::max(maximumError, int(std::abs(qFromLittleEndian<qint16>(bytes.constData() + i * 4 + channel * 2) - std::lround(expected))));
@@ -277,6 +303,23 @@ void workerSuccess(Fixture& f, const QString& worker)
         std::cout << "PASS isolated worker sample oracle max_error=" << maximumError << " range_samples=" << receipt.sampleCount << " context/final verification\n";
     }
     require(!QFileInfo::exists(output), "preview directory leaked");
+}
+void audioProcessorBypass(Fixture& f, const QString& probeWorker, const QString& worker)
+{
+    auto draft=f.draft; auto& sequence=draft.editSequences[0]; sequence.audioTracks.resize(1);
+    auto effect=defaultSequenceAudioEffect("eqHigh",id()); effect.parameters["frequency"]=1000; effect.parameters["gainDb"]=12;
+    sequence.audioTracks[0].effects.append(effect);
+    auto session=std::make_shared<SequenceMediaSession>();
+    require(session->prepare(f.project,draft,sequence.versionId,probeWorker,f.cancelled,&f.error),f.error);
+    SequenceMixSnapshot processed,bypassed;
+    require(processed.prepare(worker,session,0,19200,f.cancelled,&f.error),f.error);
+    require(bypassed.prepare(worker,session,0,19200,f.cancelled,&f.error,180000,2LL*1024*1024*1024,{},true),f.error);
+    const auto processedPcm=read(processed.path()), dryPcm=read(bypassed.path());
+    require(processedPcm.size()==dryPcm.size()&&processedPcm!=dryPcm,"temporary processor bypass did not produce an unprocessed comparison mix");
+    require(processed.verifySources(f.cancelled,&f.error)&&bypassed.verifySources(f.cancelled,&f.error),f.error);
+    require(sequence.audioTracks[0].effects[0].enabled&&session->plan()->sequence.audioTracks[0].effects[0].enabled,
+        "comparison bypass modified the saved edit or media session");
+    std::cout << "PASS temporary before/after sequence-mix comparison, effect bypass is non-destructive\n";
 }
 void signedHandleWorker(Fixture& f, const QString& probeWorker, const QString& worker)
 {
@@ -454,8 +497,9 @@ int main(int argc, char** argv)
     try {
         require(app.arguments().size() == 4, "probe worker, render worker and fault helper required");
         Fixture fixture(app.arguments()[1]); codec(fixture);
-        qputenv("MLT_REPOSITORY", "Z:/invalid-development-plugin-path"); qputenv("MLT_PROFILES_PATH", "Z:/invalid-profiles");
         workerSuccess(fixture, app.arguments()[2]); directRequest(fixture, app.arguments()[2]);
+        audioProcessorBypass(fixture,app.arguments()[1],app.arguments()[2]);
+        qputenv("MLT_REPOSITORY", "Z:/invalid-development-plugin-path"); qputenv("MLT_PROFILES_PATH", "Z:/invalid-profiles");
         signedHandleWorker(fixture, app.arguments()[1], app.arguments()[2]);
         automation(fixture, app.arguments()[1], app.arguments()[2]);
         monoWorker(fixture, app.arguments()[1], app.arguments()[2]);

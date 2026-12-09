@@ -163,11 +163,11 @@ void migration()
 {
     Fixture f; require(f.c.closeProject(), f.c.errorMessage()); QString content, history;
     database(f.dbPath, [&](auto& db) {
-        sql(db, "PRAGMA user_version=42"); content = scalar(db, "SELECT data_json FROM edit_sequence_versions");
+        sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, "PRAGMA user_version=42"); content = scalar(db, "SELECT data_json FROM edit_sequence_versions");
         history = scalar(db, "SELECT data_json FROM edit_sequence_history");
     });
     require(f.c.openProject(f.path) && f.c.closeProject(), f.c.errorMessage());
-    database(f.dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "63" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == content
+    database(f.dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "64" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == content
         && scalar(db, "SELECT data_json FROM edit_sequence_history") == history, "migration rewrote old JSON"); });
     const auto backups = QDir(QDir(f.path).filePath("backups/migrations")).entryInfoList({"before-schema-43-*.sqlite"}, QDir::Files);
     require(backups.size() == 1, "presentation backup absent");
@@ -175,11 +175,11 @@ void migration()
         && scalar(db, "SELECT data_json FROM edit_sequence_versions") == content, "backup changed original"); });
     require(f.c.openProject(f.path), f.c.errorMessage()); const auto first = f.sequence().subtitleBindings[0].id;
     require(f.c.changeEditSequenceSubtitlePresentation(f.snapshot(), first, false, 0) && f.c.closeProject(), f.c.errorMessage());
-    database(f.dbPath, [](auto& db) { sql(db, "PRAGMA user_version=42"); }); auto original = bytes(f.dbPath);
+    database(f.dbPath, [](auto& db) { sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, "PRAGMA user_version=42"); }); auto original = bytes(f.dbPath);
     require(!f.c.openProject(f.path) && bytes(f.dbPath) == original, "future presentation accepted in old database");
-    database(f.dbPath, [](auto& db) { sql(db, "PRAGMA user_version=43"); });
+    database(f.dbPath, [](auto& db) { sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, "PRAGMA user_version=43"); });
     require(f.c.openProject(f.path) && f.c.undoEditSequence(f.snapshot()) && f.c.closeProject(), f.c.errorMessage());
-    database(f.dbPath, [](auto& db) { sql(db, "PRAGMA user_version=42"); }); original = bytes(f.dbPath);
+    database(f.dbPath, [](auto& db) { sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, "PRAGMA user_version=42"); }); original = bytes(f.dbPath);
     require(!f.c.openProject(f.path) && bytes(f.dbPath) == original, "future presentation in history accepted");
     std::cout << "PASS v42 backup, unchanged old JSON and future format refusal in current/history\n";
 }

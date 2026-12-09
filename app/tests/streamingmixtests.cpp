@@ -64,6 +64,17 @@ void kernel()
     }
     require(std::abs(std::sqrt(energy / (range.size() / 2)) - partial.rmsAfterClamp) < 1e-12
         && largestRead <= 2 * (4800 + 2 * media::PcmResampler::radius + 2), "range RMS or bounded read incorrect");
+    QByteArray adaptiveBytes;
+    const auto adaptive = media::renderPcmMixBlocks(sources, 0, total, sink(adaptiveBytes), cancelled,
+        .25, 20, 137, true);
+    require(adaptive.success && adaptive.adaptiveDialoguePriority && adaptive.dialoguePriorityFrames > 0
+        && adaptive.dialoguePeak > 0 && adaptiveBytes != expected,
+        "level-linked dialogue priority did not inspect dialogue PCM or change the side-chain mix");
+    QByteArray adaptiveSplit;
+    const auto adaptiveChunked = media::renderPcmMixBlocks(sources, 0, total, sink(adaptiveSplit), cancelled,
+        .25, 20, 4800, true);
+    require(adaptiveChunked.success && adaptiveSplit == adaptiveBytes,
+        "level-linked dialogue priority changed with block size");
     // 非整比例采样的独立期望值，覆盖块边界前后而不是只比较两次相同实现。
     auto plain = music; plain.duckForDialogue = false; QByteArray raw;
     plain.readFrames = [](qint64 begin, qint64 end, QString*) {

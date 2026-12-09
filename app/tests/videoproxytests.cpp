@@ -116,14 +116,29 @@ void failuresAndGeometry(Fixture& f)
         require(qint64(plan.width) * plan.aspectNumerator * facts.height == qint64(plan.height) * plan.aspectDenominator * facts.width,
             "proxy display aspect changed");
         require(writeVideoProxy(f.request(name), facts, 320, f.path(name + ".proxy.mkv"), 32 * 1024 * 1024, f.cancelled, &result, &error), error);
+        if (QString::fromLatin1(size) == QStringLiteral("4096x2160")) {
+            const auto highResolutionProxy = f.path(QStringLiteral("4096x2160.proxy-1920.mkv"));
+            require(writeVideoProxy(f.request(name), facts, 1920, highResolutionProxy,
+                512 * 1024 * 1024, f.cancelled, &result, &error), error);
+            require(result.proxy.width == 1920 && result.proxy.height == 1012 && result.proxy.frameCount == facts.frameCount
+                && result.proxy.frameRate == facts.frameRate
+                && result.proxy.attributes["video"].toObject()["colorTransfer"] == QStringLiteral("bt709"),
+                "UHD proxy did not retain frame timing, color, or bounded dimensions");
+            f.encode({"-i", f.path(name), "-vf", "scale=1920:1012:flags=bicubic+accurate_rnd", "-pix_fmt",
+                result.proxy.attributes["video"].toObject()["pixelFormat"].toString(), "-f", "rawvideo", f.path("uhd-expected.yuv")});
+            f.encode({"-i", highResolutionProxy, "-pix_fmt", result.proxy.attributes["video"].toObject()["pixelFormat"].toString(),
+                "-f", "rawvideo", f.path("uhd-actual.yuv")});
+            require(read(f.path("uhd-expected.yuv")) == read(f.path("uhd-actual.yuv")),
+                "UHD 1920-long-edge proxy differs from independently scaled source frames");
+        }
     }
-    std::cout << "PASS rejection, size budget, cancellation, partial cleanup, source protection, exact portrait/odd-ratio/UHD correspondence\n";
+    std::cout << "PASS rejection, size budget, cancellation, partial cleanup, source protection, exact portrait/odd-ratio/UHD and 1920 proxy correspondence\n";
 }
 void worker(Fixture& f)
 {
     const auto request = f.request("bt709.mkv"); const auto source = f.probe("bt709.mkv");
     const QJsonObject json{{"formatVersion", 1}, {"path", request.path}, {"sha256", request.sha256}, {"fileSize", request.fileSize},
-        {"streamIndex", 0}, {"timeoutMilliseconds", 120000}, {"expectedProbe", decodedProbeJson(source)},
+        {"streamIndex", 0}, {"timeoutMilliseconds", 120000}, {"trimAudioPadding", false}, {"expectedProbe", decodedProbeJson(source)},
         {"maximumDimension", 320}, {"maximumBytes", 32 * 1024 * 1024}};
     const auto path = f.path("request.json"); write(path, QJsonDocument(json).toJson(QJsonDocument::Compact));
     QProcess process; process.start(f.worker, {"--make-video-proxy", path});

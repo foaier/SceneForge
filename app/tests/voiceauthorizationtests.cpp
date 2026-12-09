@@ -113,10 +113,10 @@ void migration()
 {
     QTemporaryDir root; project::ProjectController c; require(c.setLibraryRoot(root.path()) && c.createProject("v27", {}), c.errorMessage());
     const auto path = c.currentProjectPath(), database = QDir(path).filePath("project.sqlite"); require(c.closeProject(), c.errorMessage());
-    db(database, [](auto& d) { sql(d, "DROP TABLE voice_authorizations"); sql(d, "DROP TABLE IF EXISTS edit_sequence_history"); sql(d, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(d, "DROP TABLE IF EXISTS subtitle_tracks"); sql(d, "PRAGMA user_version=27"); });
+    db(database, [](auto& d) { sql(d, "DROP TABLE voice_authorizations"); sql(d, "DROP TABLE IF EXISTS edit_sequence_history"); sql(d, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(d, "DROP TABLE IF EXISTS subtitle_tracks"); sql(d, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(d, "PRAGMA user_version=27"); });
     require(c.openProject(path) && c.voiceAuthorizations().isEmpty() && c.closeProject(), c.errorMessage());
     require(!QDir(QDir(path).filePath("backups/migrations")).entryList({"before-schema-28-*.sqlite"}, QDir::Files).isEmpty(), "migration backup missing");
-    db(database, [](auto& d) { sql(d, "DROP TABLE IF EXISTS edit_sequence_history"); sql(d, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(d, "DROP TABLE IF EXISTS subtitle_tracks"); sql(d, "PRAGMA user_version=27"); });
+    db(database, [](auto& d) { sql(d, "DROP TABLE IF EXISTS edit_sequence_history"); sql(d, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(d, "DROP TABLE IF EXISTS subtitle_tracks"); sql(d, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(d, "PRAGMA user_version=27"); });
     QFile file(database); require(file.open(QIODevice::ReadOnly), "database read"); const auto original = file.readAll(); file.close();
     require(!c.openProject(path), "unknown existing table overwritten");
     require(file.open(QIODevice::ReadOnly) && file.readAll() == original, "failed migration changed original"); file.close();

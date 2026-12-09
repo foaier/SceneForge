@@ -115,6 +115,28 @@ void edits()
         [](auto& s) { s.audioTracks[0].clips[0].source.sha256 = QString(64, 'z'); }};
     for (const auto& mutate : corrupt) { auto s = baseline; mutate(s); require(!validateEditSequence(s, &error) && !error.isEmpty(), "corrupt sequence accepted"); }
 }
+void projectScaleBoundaries()
+{
+    QString error; auto maximum = fixture(); auto clip = maximum.videoTracks[0].clips[0];
+    clip.shotId.clear(); clip.sourceIn = 0; clip.sourceOut = 1; clip.timelineFrames = 1; clip.timing.reset(); clip.window.reset();
+    maximum.videoTracks[0].clips.clear(); maximum.videoTracks[0].clips.reserve(9999);
+    for (int index = 0; index < 9999; ++index) {
+        clip.id = id(); clip.startFrame = qint64(index) * 2; maximum.videoTracks[0].clips.append(clip);
+    }
+    for (int index = 0; index < 126; ++index)
+        maximum.audioTracks.append({id(), QStringLiteral("空声音轨 %1").arg(index), false, {}});
+    require(maximum.videoTracks.size() + maximum.audioTracks.size() + maximum.graphicTracks.size() == 128
+        && validateEditSequence(maximum, &error), qPrintable(error));
+    QByteArray bytes; EditSequenceDraft decoded;
+    require(encodeEditSequence(maximum, &bytes, &error) && decodeEditSequence(bytes, &decoded, &error)
+        && decoded == maximum, qPrintable(error));
+
+    auto tooManyClips = maximum; clip.id = id(); clip.startFrame = 19998; tooManyClips.videoTracks[0].clips.append(clip);
+    require(!validateEditSequence(tooManyClips, &error) && !error.isEmpty(), "10001 media clips accepted");
+    auto tooManyTracks = maximum; tooManyTracks.audioTracks.append({id(), QStringLiteral("超出范围"), false, {}});
+    require(!validateEditSequence(tooManyTracks, &error) && !error.isEmpty(), "129 media/graphic tracks accepted");
+    std::cout << "PASS maximum 128-track/10000-clip sequence validates and round-trips; 129 tracks/10001 clips are rejected\n";
+}
 void codec()
 {
     const auto original = fixture(); QString error; QByteArray encoded;
@@ -139,11 +161,27 @@ void codec()
     auto broken = original; broken.versionId.clear();
     const auto previous = encoded;
     require(!encodeEditSequence(broken, &encoded, &error) && encoded == previous, "invalid model replaced encoded data");
+
+    auto withLimiter = original;
+    auto limiter = defaultSequenceAudioEffect("limiter", id());
+    withLimiter.audioTracks[0].effects.append(limiter);
+    require(encodeEditSequence(withLimiter, &encoded, &error), qPrintable(error));
+    auto legacy = QJsonDocument::fromJson(encoded).object();
+    legacy["formatVersion"] = 28;
+    auto tracks = legacy["audioTracks"].toArray(); auto track = tracks[0].toObject();
+    auto effects = track["effects"].toArray(); auto effect = effects[0].toObject();
+    auto parameters = effect["parameters"].toObject(); parameters.remove("attackMs"); parameters.remove("releaseMs");
+    parameters["knee"] = .25; effect["parameters"] = parameters; effects[0] = effect;
+    track["effects"] = effects; tracks[0] = track; legacy["audioTracks"] = tracks;
+    require(decodeEditSequence(QJsonDocument(legacy).toJson(), &decoded, &error), qPrintable(error));
+    const auto migrated = decoded.audioTracks[0].effects[0];
+    require(migrated.parameters.value("attackMs") == 5 && migrated.parameters.value("releaseMs") == 50
+        && !migrated.parameters.contains("knee"), "legacy format 28 limiter parameters did not migrate to lookahead defaults");
 }
 }
 int main(int argc, char** argv)
 {
     QCoreApplication application(argc, argv);
-    try { clocks(); edits(); codec(); std::cout << "PASS exact sequence clocks, edits, version isolation and strict exchange\n"; return 0; }
+    try { clocks(); edits(); projectScaleBoundaries(); codec(); std::cout << "PASS exact sequence clocks, edits, version isolation and strict exchange\n"; return 0; }
     catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }

@@ -117,7 +117,9 @@ void inventoryAndPolicy(MediaFixture& f)
     const auto supported = media::describeMediaCompatibility(sdr, format);
     for (const auto& value : supported["operations"].toList()) {
         const auto op = value.toMap();
-        if (op["key"] == "export") require(op["status"] == "unsupported" && !op["allowed"].toBool(), "future operation advertised as ready");
+        if (op["key"] == "export") require(op["status"] == "limited" && op["allowed"].toBool()
+            && op["requiresConfirmation"].toBool() && op["description"].toString().contains("PCM WAV"),
+            "sequence export operation limits or PCM WAV output were not disclosed");
         if (op["key"] == "proxy" || op["key"] == "proxyPreview") require(op["status"] == "limited" && op["allowed"].toBool() && op["requiresConfirmation"].toBool(), "proxy plan limits not shown");
     }
     std::cout << "PASS actual multi-stream/subtitle inventory, strict receipts, cancellation, SDR/HDR/unknown/unsupported operation states\n";

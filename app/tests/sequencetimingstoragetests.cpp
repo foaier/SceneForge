@@ -104,12 +104,12 @@ void migration()
         {"rateNumerator", 25}, {"rateDenominator", 1}}, true) && c.closeProject(), c.errorMessage());
     QString content, history;
     database(f.databasePath, [&](auto& db) {
-        sql(db, "PRAGMA user_version=39"); content = scalar(db, "SELECT data_json FROM edit_sequence_versions");
+        sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, "PRAGMA user_version=39"); content = scalar(db, "SELECT data_json FROM edit_sequence_versions");
         history = scalar(db, "SELECT data_json FROM edit_sequence_history");
     });
     require(c.openProject(f.path) && c.closeProject(), c.errorMessage());
     database(f.databasePath, [&](auto& db) {
-        require(scalar(db, "PRAGMA user_version") == "63" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == content
+        require(scalar(db, "PRAGMA user_version") == "64" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == content
             && scalar(db, "SELECT data_json FROM edit_sequence_history") == history, "timing migration rewrote old JSON");
     });
     const auto backups = QDir(QDir(f.path).filePath("backups/migrations")).entryInfoList({"before-schema-40-*.sqlite"}, QDir::Files);
@@ -119,7 +119,7 @@ void migration()
             "timing backup mismatch");
     });
     require(c.openProject(f.path), c.errorMessage()); f.rate(12); require(c.closeProject(), c.errorMessage());
-    database(f.databasePath, [](auto& db) { sql(db, "PRAGMA user_version=39"); });
+    database(f.databasePath, [](auto& db) { sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, "PRAGMA user_version=39"); });
     const auto before = read(f.databasePath);
     require(!c.openProject(f.path) && read(f.databasePath) == before, "premature anchor accepted or damaged old database");
     std::cout << "PASS v39 backup, old format 2/3 byte preservation, format 4 rejection before migration\n";

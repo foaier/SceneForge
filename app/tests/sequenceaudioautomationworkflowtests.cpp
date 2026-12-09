@@ -1,6 +1,7 @@
 #include "../src/project/projectcontroller.h"
 #include "../src/project/editsequencecodec.h"
 #include "../src/project/sequenceaudioautomationcodec.h"
+#include "../src/project/sequenceaudioeffectcodec.h"
 #include "../src/project/sequenceaudioautomationplan.h"
 #include "../src/project/sequencecut.h"
 #include "../src/project/projectpackageservice.h"
@@ -49,7 +50,11 @@ struct Fixture {
     QVariantMap request() const {
         media::AudioEnvelope envelope; envelope.gainDb.keys = {{0,-12},{48000,0,media::AudioEnvelopeInterpolation::Smooth}};
         envelope.balance.value = -.25; envelope.fadeIn = media::AudioFadeRange{0,12000}; envelope.fadeOut = media::AudioFadeRange{72000,96000};
-        return {{"targetId",track},{"envelope",audioEnvelopeJson(envelope).toVariantMap()}};
+        auto equalizer = defaultSequenceAudioEffect("eqLow",QUuid::createUuid().toString(QUuid::WithoutBraces));
+        equalizer.parameters["gainDb"] = 6;
+        auto limiter = defaultSequenceAudioEffect("limiter",QUuid::createUuid().toString(QUuid::WithoutBraces));
+        return {{"targetId",track},{"envelope",audioEnvelopeJson(envelope).toVariantMap()},
+            {"effects",sequenceAudioEffectsJson({equalizer,limiter}).toVariantList()}};
     }
     void save(const QVariantMap& values) {
         const auto preview = c.previewSequenceAudioAutomation(snapshot(),values); require(preview["canApply"].toBool(),preview["error"].toString());
@@ -76,8 +81,21 @@ void transactions()
     auto altered = values; auto envelope = altered["envelope"].toMap(); envelope["enabled"] = false; altered["envelope"] = envelope;
     require(!c.applySequenceAudioAutomation(baseline,altered,review["confirmation"].toString()),"changed parameters reused confirmation");
     f.save(values); const auto saved = f.sequence(); QByteArray encoded; QString error; EditSequenceDraft decoded;
-    require(encodeEditSequence(saved,&encoded,&error) && QJsonDocument::fromJson(encoded)["formatVersion"] == 27
+    require(encodeEditSequence(saved,&encoded,&error) && QJsonDocument::fromJson(encoded)["formatVersion"] == 29
         && decodeEditSequence(encoded,&decoded,&error) && decoded == saved,error);
+    require(saved.audioTracks[0].effects.size() == 2 && saved.audioTracks[0].effects[0].kind == "eqLow"
+        && saved.audioTracks[0].effects[0].parameters.value("gainDb") == 6
+        && saved.audioTracks[0].effects[1].parameters.value("attackMs") == 5
+        && saved.audioTracks[0].effects[1].parameters.value("releaseMs") == 50,"processor stack not retained in format 29");
+    auto oldAudio = QJsonDocument::fromJson(encoded).object(); oldAudio["formatVersion"] = 28;
+    auto oldTracks = oldAudio["audioTracks"].toArray(); auto oldTrack = oldTracks[0].toObject();
+    auto oldEffects = oldTrack["effects"].toArray(); auto oldLimiter = oldEffects[1].toObject();
+    auto oldParameters = oldLimiter["parameters"].toObject(); oldParameters["knee"] = .25;
+    oldParameters.remove("attackMs"); oldParameters.remove("releaseMs"); oldLimiter["parameters"] = oldParameters;
+    oldEffects[1] = oldLimiter; oldTrack["effects"] = oldEffects; oldTracks[0] = oldTrack; oldAudio["audioTracks"] = oldTracks;
+    require(decodeEditSequence(QJsonDocument(oldAudio).toJson(),&decoded,&error)
+        && decoded.audioTracks[0].effects[1].parameters.value("attackMs") == 5
+        && decoded.audioTracks[0].effects[1].parameters.value("releaseMs") == 50,error);
     auto legacy = QJsonDocument::fromJson(encoded).object(); legacy["formatVersion"] = 26;
     require(!decodeEditSequence(QJsonDocument(legacy).toJson(),&decoded,&error) && decoded == saved,"old format accepted audio automation");
     auto invalid = values; envelope = values["envelope"].toMap(); envelope["offsetSamples"] = "1"; invalid["envelope"] = envelope;
@@ -103,7 +121,7 @@ void transactions()
         && c.openProject(restored.path) && f.sequence() == packaged,error+c.errorMessage());
     values["envelope"] = QVariant{}; f.save(values); require(!f.sequence().audioTracks[0].automation,"clear left envelope");
     require(c.closeProject(),c.errorMessage());
-    std::cout << "PASS audio save rollback, confirmation, codec, locks, undo/redo, reopen, copy, package, disable and clear\n";
+    std::cout << "PASS audio save rollback, confirmation, processor stack codec, locks, undo/redo, reopen, copy, package, disable and clear\n";
 }
 void clipPlans()
 {
@@ -132,20 +150,20 @@ void clipPlans()
 void migration()
 {
     Fixture f; require(f.c.closeProject(),f.c.errorMessage()); QString old,history;
-    database(f.dbPath,[&](auto& db) { sql(db,"PRAGMA user_version=62"); old=scalar(db,"SELECT data_json FROM edit_sequence_versions"); history=scalar(db,"SELECT data_json FROM edit_sequence_history"); });
+    database(f.dbPath,[&](auto& db) { sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db,"PRAGMA user_version=62"); old=scalar(db,"SELECT data_json FROM edit_sequence_versions"); history=scalar(db,"SELECT data_json FROM edit_sequence_history"); });
     require(f.c.openProject(f.path) && f.c.closeProject(),f.c.errorMessage());
-    database(f.dbPath,[&](auto& db) { require(scalar(db,"PRAGMA user_version") == "63" && scalar(db,"SELECT data_json FROM edit_sequence_versions") == old
+    database(f.dbPath,[&](auto& db) { require(scalar(db,"PRAGMA user_version") == "64" && scalar(db,"SELECT data_json FROM edit_sequence_versions") == old
         && scalar(db,"SELECT data_json FROM edit_sequence_history") == history,"audio migration rewrote old JSON"); });
     const auto backups = QDir(f.path+"/backups/migrations").entryList({"before-schema-63-*.sqlite"},QDir::Files);
     require(backups.size() == 1,"audio migration backup missing");
     database(f.path+"/backups/migrations/"+backups[0],[&](auto& db) { require(scalar(db,"PRAGMA user_version") == "62"
         && scalar(db,"SELECT data_json FROM edit_sequence_versions") == old,"migration backup changed original"); });
     require(f.c.openProject(f.path),f.c.errorMessage()); f.save(f.request()); require(f.c.closeProject(),f.c.errorMessage());
-    database(f.dbPath,[](auto& db) { sql(db,"PRAGMA user_version=62"); }); auto before = bytes(f.dbPath);
+    database(f.dbPath,[](auto& db) { sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db,"PRAGMA user_version=62"); }); auto before = bytes(f.dbPath);
     require(!f.c.openProject(f.path) && bytes(f.dbPath) == before,"premature current automation accepted");
-    database(f.dbPath,[](auto& db) { sql(db,"PRAGMA user_version=63"); });
+    database(f.dbPath,[](auto& db) { sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db,"PRAGMA user_version=63"); });
     require(f.c.openProject(f.path) && f.c.undoEditSequence(f.snapshot()) && f.c.closeProject(),f.c.errorMessage());
-    database(f.dbPath,[](auto& db) { sql(db,"PRAGMA user_version=62"); }); before = bytes(f.dbPath);
+    database(f.dbPath,[](auto& db) { sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db,"PRAGMA user_version=62"); }); before = bytes(f.dbPath);
     require(!f.c.openProject(f.path) && bytes(f.dbPath) == before,"premature historical automation accepted");
     std::cout << "PASS schema62 backup, schema63 upgrade, original JSON and future current/history rejection\n";
 }

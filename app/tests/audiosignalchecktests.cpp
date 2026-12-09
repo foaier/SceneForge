@@ -57,9 +57,15 @@ void numeric(const QString& root)
             require(result.success && result.report.value("findings").toList().isEmpty(), result.error);
             for (const auto& v : result.report.value("channels").toList()) {
                 const auto ch=v.toMap(); require(ch.value("peak").toDouble()==.5 && ch.value("rms").toDouble()==.5
-                    && std::abs(ch.value("rmsDbfs").toDouble()+6.020599913)<1e-8 && ch.value("quietFrames").toLongLong()==0,
+                    && std::abs(ch.value("rmsDbfs").toDouble()+6.020599913)<1e-8
+                    && std::abs(ch.value("lufs").toDouble()+6.711599913)<1e-8
+                    && std::abs(ch.value("truePeak").toDouble()-.5)<1e-8
+                    && ch.value("quietFrames").toLongLong()==0,
                     "Numerical RMS/peak/channel independence mismatch");
             }
+            require(std::abs(result.report.value("integratedLufs").toDouble()+6.711599913)<1e-8
+                && std::abs(result.report.value("truePeak").toDouble()-.5)<1e-8,
+                "Integrated LUFS or true-peak summary was not stable across channels");
         }
     }
     QByteArray pcm;
@@ -115,6 +121,17 @@ void numeric(const QString& root)
         && std::abs(longLeft.value("rms").toDouble()-std::sqrt(.5/double(longFrames)))<1e-12
         && longLeft.value("longestQuietStartFrame")==1 && longLeft.value("longestQuietFrames")==longFrames-2,
         "Long analysis lost an edge, channel, or quiet interval");
+    QByteArray raw; for(const double value:{0.0,.5,-1.0}) { sample(&raw,value,16); sample(&raw,0,16); }
+    const auto rawPath=QDir(root).filePath("isolated-mix.pcm"); QFile rawFile(rawPath);
+    require(rawFile.open(QIODevice::WriteOnly)&&rawFile.write(raw)==raw.size(),"raw PCM fixture"); rawFile.close();
+    const media::WaveAudioInfo rawInfo{2,48000,16,4,3,0,12,false,0};
+    result=media::analyzeRawPcmSignal(rawPath,rawInfo,stop);
+    require(result.success&&rule(result.report,"full_scale")&&rule(result.report,"silent")
+        &&result.report.value("channels").toList()[0].toMap().value("firstFullScaleFrame")==2,
+        "Raw mixed PCM analysis lost a channel or exact sequence-local peak location");
+    auto wrongRawInfo=rawInfo; wrongRawInfo.dataBytes=8;
+    result=media::analyzeRawPcmSignal(rawPath,wrongRawInfo,stop);
+    require(!result.success&&result.report.isEmpty(),"Raw mixed PCM length mismatch accepted");
     std::cout<<"PASS PCM precision/channels, absolute quiet ranges, integer/float rails, silence/weak signals, bounded reading and cancellation\n";
 }
 void workflow(const QString& root)

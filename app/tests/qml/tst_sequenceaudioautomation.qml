@@ -63,6 +63,28 @@ TestCase {
         field(d,"audioAutomationValue").text = ".25"; field(d,"audioAutomationSetBase").clicked(); verify(!d.impact.ready); verify(!field(d,"applyAudioAutomation").enabled)
         save(d); compare(snapshot().sequence.audioTracks[0].automation.enabled,false); compare(snapshot().sequence.audioTracks[0].automation.balance.value,.25)
     }
+    function test_trackProcessorStackSaveDisableUndoAndReopen() {
+        var d = editor()
+        d.addEffect("eqLow"); d.addEffect("compressor"); d.addEffect("denoise"); d.addEffect("reverb"); d.addEffect("limiter")
+        compare(d.effects.length,5)
+        compare(d.effects[4].parameters.attackMs,5); compare(d.effects[4].parameters.releaseMs,50)
+        compare(field(d,"audioEffectParameter_4_attackMs").text,"5")
+        var gain = field(d,"audioEffectParameter_0_gainDb"); compare(gain.text,"0")
+        gain.forceActiveFocus(); gain.selectAll(); gain.text = "6"; keyClick(Qt.Key_Return)
+        compare(d.localError,"")
+        save(d)
+        var effects = snapshot().sequence.audioTracks[0].effects
+        compare(effects.length,5); compare(effects[0].kind,"eqLow"); compare(effects[0].parameters.gainDb,6)
+        verify(effects.every(function(effect) { return effect.enabled }))
+        verify(projectController.undoEditSequence(snapshot())); compare((snapshot().sequence.audioTracks[0].effects || []).length,0)
+        verify(projectController.redoEditSequence(snapshot())); compare(snapshot().sequence.audioTracks[0].effects,effects)
+        var path = projectController.currentProjectPath
+        verify(projectController.closeProject() && projectController.openProject(path)); compare(snapshot().sequence.audioTracks[0].effects,effects)
+        d = editor(); d.toggleEffect(0,false); save(d)
+        effects = snapshot().sequence.audioTracks[0].effects
+        verify(!effects[0].enabled); verify(effects.slice(1).every(function(effect) { return effect.enabled }))
+        compare(d.effectLabel("denoise"),qsTr("频谱降噪"))
+    }
     function test_invalidStaleLocksKeyboard() {
         var d = editor(); addKey(d,0,-12)
         field(d,"audioAutomationSample").text = "0.5"; field(d,"audioAutomationSetKey").clicked(); verify(d.localError.length > 0); compare(d.curve.keys.length,1)

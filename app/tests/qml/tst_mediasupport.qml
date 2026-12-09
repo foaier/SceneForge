@@ -68,7 +68,8 @@ TestCase {
         verify(index >= 0); asset.currentIndex = index; asset.activated(index)
         inspect(dialog); compare(mediaCapabilityController.report.status, "supported")
         var exportOp = mediaCapabilityController.report.operations.filter(function(o) { return o.key === "export" })[0]
-        compare(exportOp.status, "unsupported"); verify(!exportOp.allowed)
+        compare(exportOp.status, "limited"); verify(exportOp.allowed && exportOp.requiresConfirmation)
+        verify(exportOp.description.indexOf("PCM WAV") >= 0, exportOp.description)
         verify(projectController.renameEditSequence(snapshot(), "新版")); compare(mediaCapabilityController.status, "stale")
         verify(!control(dialog.contentItem, "inspectMediaActual").enabled)
         dialog.close(); m.close(); compare(mediaCapabilityController.status, "idle")
@@ -77,6 +78,8 @@ TestCase {
         var dialog = openSupport(); compare(dialog.availableAssets.length, 0)
         var pages = control(dialog.contentItem, "mediaSupportPages"); pages.currentIndex = 1
         verify(mediaCapabilityController.matrix.length >= 10)
+        var exportScope = mediaCapabilityController.matrix.filter(function(r) { return r.scope === "剪辑版本成片导出" })[0]
+        verify(exportScope && exportScope.description.indexOf("PCM WAV") >= 0 && exportScope.description.indexOf("2 GiB") >= 0)
         verify(mediaCapabilityController.matrix.some(function(r) { return r.scope.indexOf("轨") >= 0 || r.description.indexOf("128") >= 0 }))
         pages.forceActiveFocus(); tryCompare(pages, "activeFocus", true); keyClick(Qt.Key_Left)
         var close = control(dialog.footer, "closeMediaSupport"); close.forceActiveFocus(); tryCompare(close, "activeFocus", true)

@@ -92,9 +92,9 @@ void migration()
         && f.c.applyEditSequenceVideoEffects(baseline, values, preview["confirmation"].toString()), f.c.errorMessage());
     require(f.snapshot()["sequence"].toMap()["formatVersion"].toInt() == 17, "legacy effects fixture did not exercise format17");
     require(f.c.closeProject(), f.c.errorMessage()); QString current, history;
-    database(f.dbPath, [&](auto& db) { current = scalar(db, "SELECT data_json FROM edit_sequence_versions"); history = scalar(db, "SELECT data_json FROM edit_sequence_history"); sql(db, "PRAGMA user_version=53"); });
+    database(f.dbPath, [&](auto& db) { current = scalar(db, "SELECT data_json FROM edit_sequence_versions"); history = scalar(db, "SELECT data_json FROM edit_sequence_history"); sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, "PRAGMA user_version=53"); });
     require(f.c.openProject(f.path), f.c.errorMessage());
-    database(f.dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "63" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == current
+    database(f.dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "64" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == current
         && scalar(db, "SELECT data_json FROM edit_sequence_history") == history, "migration rewrote legacy bytes"); });
     const auto backups = QDir(f.path + "/backups/migrations").entryList({"before-schema-54-*.sqlite"}, QDir::Files);
     require(backups.size() == 1, "missing pre-migration backup");
@@ -140,7 +140,7 @@ void futureFields()
                 snapshot["editSequences"] = QJsonArray{QJsonObject::fromVariantMap(future)};
                 write(db, "UPDATE content_history SET snapshot_json=? WHERE scope_type='project'", QString::fromUtf8(QJsonDocument(snapshot).toJson(QJsonDocument::Compact)));
             } else sql(db, "DELETE FROM content_history WHERE scope_type='project'");
-            sql(db, "PRAGMA user_version=53");
+            sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, "PRAGMA user_version=53");
         });
         const auto before = QDir(f.path + "/backups/migrations").entryList(QDir::Files);
         require(!f.c.openProject(f.path), "old schema accepted future retiming fields");

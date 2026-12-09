@@ -80,6 +80,7 @@ void workflow(const QString& root)
     require(f.preview.status() == "completed" && events > 2 && pixels, f.preview.message());
     require(report.value("playbackCompleted").toBool() && report.value("previewFrames").toInt() == 20
         && report.value("playedFrames").toInt() == 38400 && report.value("overlapMilliseconds").toInt() == 600
+        && report.value("adaptiveDialoguePriority").toBool() && report.value("dialoguePeak").toDouble() >= 0
         && !report.value("extendsBeyondVideo").toBool() && report.value("silent").toBool(), "mixed audio/picture statistics wrong");
     require(f.plan() == plan && !f.c.audioIoBusy(), "preview changed plan");
     f.start(.2, .6); f.finish();

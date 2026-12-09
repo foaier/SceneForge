@@ -1,4 +1,5 @@
 #include "../src/media/sequencepreviewcontroller.h"
+#include "../src/media/sequenceframeanalysis.h"
 #include "../src/media/sequencesourcecontroller.h"
 #include "../src/media/sequencepicturesnapshot.h"
 #include "../src/media/videoproxyworkflow.h"
@@ -10,11 +11,14 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
+#include <QImage>
+#include <QJsonObject>
 #include <QProcess>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QThread>
 #include <QUuid>
+#include <algorithm>
 #include <iostream>
 #include <source_location>
 #include <stdexcept>
@@ -132,6 +136,141 @@ void plans(Fixture& f)
     require(makeSequencePreviewPlan(sequence, 7, 17, 320, &result, &error), error);
     require(result.firstSample == 11211 && result.endSample == 27227, "fractional boundaries drifted");
 }
+void frameAnalysis()
+{
+    const auto bytesFor = [](QRgb color) {
+        QImage image(4, 2, QImage::Format_RGBA64); image.fill(color);
+        return QByteArray(reinterpret_cast<const char*>(image.constBits()), qsizetype(image.sizeInBytes()));
+    };
+    const QList<QByteArray> frames{bytesFor(qRgb(0,0,0)),bytesFor(qRgb(0,0,0)),
+        bytesFor(qRgb(255,0,0)),bytesFor(qRgb(255,0,0)),bytesFor(qRgb(0,0,255))};
+    std::atomic_bool cancelled{false};
+    const auto result = analyzeSequencePreviewFrames(10,15,QSize(4,2),[&](qint64 frame,QByteArray* output,QString*) {
+        if (frame < 10 || frame >= 15) return false;
+        *output = frames[qsizetype(frame-10)]; return true;
+    },cancelled);
+    require(result.success && result.report["state"] == "complete" && result.report["analyzedFrames"] == 5,
+        "Bounded preview-frame analysis did not complete");
+    bool blackRun=false, duplicateRun=false;
+    for (const auto& item : result.report["findings"].toList()) {
+        const auto finding=item.toMap();
+        if (finding["rule"] == "near_black") blackRun = finding["firstFrame"] == 10 && finding["endFrame"] == 12;
+        if (finding["rule"] == "repeated_preview_frame") duplicateRun = finding["firstFrame"] == 12 && finding["endFrame"] == 14;
+    }
+    require(blackRun && duplicateRun,"Black/duplicate frame runs or frame locations were incorrect");
+
+    project::EditSequenceDraft sequence; sequence.width = 1920; sequence.height = 1080;
+    project::SequenceVideoTrack videoTrack; videoTrack.id = "video-track"; videoTrack.name = "画面";
+    project::SequenceVideoClip videoClip; videoClip.id = "video-clip"; videoClip.source.assetId = "asset";
+    videoClip.source.streamIndex = 0; videoClip.startFrame = 10; videoClip.timelineFrames = 20;
+    videoTrack.clips.append(videoClip); sequence.videoTracks.append(videoTrack);
+    SequenceDecodedSource source; source.assetId = "asset"; source.probe.mediaType = "video";
+    source.probe.streamIndex = 0; source.probe.width = 720; source.probe.height = 576;
+    source.probe.attributes = QJsonObject{{"video", QJsonObject{{"aspectNumerator", 16}, {"aspectDenominator", 15}}}};
+    SequenceSubtitleOverlay subtitleA; subtitleA.bindingId = "subtitle-a";
+    subtitleA.style.x = .1; subtitleA.style.y = .8; subtitleA.style.width = .8; subtitleA.style.height = .12;
+    subtitleA.cues.append({"segment-a", "第一句", 0, 48000, 0});
+    SequenceSubtitleOverlay subtitleB = subtitleA; subtitleB.bindingId = "subtitle-b";
+    subtitleB.cues[0].segmentId = "segment-b"; subtitleB.cues[0].text = "第二句";
+    project::SequenceGraphicTrack graphicTrack; graphicTrack.id = "graphic-track"; graphicTrack.name = "标题";
+    project::SequenceGraphicClip graphic; graphic.id = "graphic-clip"; graphic.name = "下三分之一标题";
+    graphic.kind = "text"; graphic.start = {0, 1}; graphic.end = {2, 1};
+    graphic.x = .2; graphic.y = .82; graphic.width = .3; graphic.height = .06;
+    graphicTrack.clips.append(graphic); sequence.graphicTracks.append(graphicTrack);
+    const auto context = analyzeSequencePreviewContext(sequence, {source}, {subtitleA, subtitleB}, 10, 30);
+    bool aspectRisk = false, subtitleRisk = false, graphicRisk = false;
+    for (const auto& item : context["findings"].toList()) {
+        const auto finding = item.toMap();
+        if (finding["rule"] == "aspect_ratio_risk")
+            aspectRisk = finding["firstFrame"] == 10 && finding["endFrame"] == 30 && finding["requiresHumanReview"].toBool();
+        if (finding["rule"] == "subtitle_overlap_risk")
+            subtitleRisk = finding["firstFrame"] == 10 && finding["endFrame"] == 25;
+        if (finding["rule"] == "subtitle_graphic_overlap_risk")
+            graphicRisk = finding["firstFrame"] == 10 && finding["graphicClip"] == "graphic-clip";
+    }
+    require(aspectRisk && subtitleRisk && graphicRisk,
+        "Timeline context risks did not identify mismatched display aspect and overlapping subtitle/title boxes at exact frames");
+    sequence.width = 1440; sequence.height = 1080; // Same 4:3 display aspect as this source's 16:15 pixel aspect.
+    const auto matching = analyzeSequencePreviewContext(sequence, {source}, {}, 10, 30);
+    const auto matchingFindings = matching["findings"].toList();
+    require(std::none_of(matchingFindings.cbegin(), matchingFindings.cend(),
+        [](const auto& item) { return item.toMap()["rule"] == "aspect_ratio_risk"; }),
+        "Matching source and sequence display aspects produced a false risk");
+
+    QImage texture(48, 27, QImage::Format_RGBA64);
+    for (int y = 0; y < texture.height(); ++y) for (int x = 0; x < texture.width(); ++x) {
+        const int level = 24 + (x * 73 + y * 151 + x * y * 17) % 220;
+        texture.setPixelColor(x, y, QColor(level, level, level));
+    }
+    QList<QByteArray> jitterFrames;
+    for (int frame = 0; frame < 10; ++frame) {
+        QImage shifted(texture.size(), texture.format()); const int offset = frame % 2;
+        for (int y = 0; y < texture.height(); ++y) for (int x = 0; x < texture.width(); ++x)
+            shifted.setPixelColor(x, y, texture.pixelColor(std::clamp(x - offset, 0, texture.width() - 1), y));
+        jitterFrames.append(QByteArray(reinterpret_cast<const char*>(shifted.constBits()), qsizetype(shifted.sizeInBytes())));
+    }
+    std::atomic_bool jitterCancelled{false};
+    const auto jitter = analyzeSequencePreviewFrames(20, 30, texture.size(), [&](qint64 frame, QByteArray* output, QString*) {
+        *output = jitterFrames[qsizetype(frame - 20)]; return true;
+    }, jitterCancelled);
+    bool jitterLocated = false;
+    for (const auto& item : jitter.report["findings"].toList()) {
+        const auto finding = item.toMap();
+        if (finding["rule"] == "camera_jitter_risk")
+            jitterLocated = finding["firstFrame"] == 20 && finding["endFrame"] == 30 && finding["requiresHumanReview"].toBool();
+    }
+    require(jitter.success && jitterLocated && jitter.report["method"].toString().contains("48×27"),
+        "Alternating global preview shifts were not reported with a bounded human-review method");
+    const auto stable = analyzeSequencePreviewFrames(0, 10, texture.size(), [&](qint64, QByteArray* output, QString*) {
+        *output = jitterFrames[0]; return true;
+    }, jitterCancelled);
+    const auto stableFindings = stable.report["findings"].toList();
+    require(std::none_of(stableFindings.cbegin(), stableFindings.cend(),
+        [](const auto& item) { return item.toMap()["rule"] == "camera_jitter_risk"; }),
+        "A stable textured picture produced a camera-jitter risk");
+
+    QImage softTexture(texture.size(), texture.format());
+    for (int y = 0; y < texture.height(); ++y) for (int x = 0; x < texture.width(); ++x) {
+        const int level = std::clamp(int(std::lround(128.0 + 78.0 * std::sin(x / 7.0) + 42.0 * std::cos(y / 6.0))), 0, 255);
+        softTexture.setPixelColor(x, y, QColor(level, level, level));
+    }
+    QList<QByteArray> blurFrames;
+    for (int frame = 0; frame < 10; ++frame) {
+        QImage shifted(softTexture.size(), softTexture.format()); const int offset = frame % 2;
+        for (int y = 0; y < softTexture.height(); ++y) for (int x = 0; x < softTexture.width(); ++x)
+            shifted.setPixelColor(x, y, softTexture.pixelColor(std::clamp(x - offset, 0, softTexture.width() - 1), y));
+        blurFrames.append(QByteArray(reinterpret_cast<const char*>(shifted.constBits()), qsizetype(shifted.sizeInBytes())));
+    }
+    const auto motionBlur = analyzeSequencePreviewFrames(40, 50, softTexture.size(), [&](qint64 frame, QByteArray* output, QString*) {
+        *output = blurFrames[qsizetype(frame - 40)]; return true;
+    }, jitterCancelled);
+    bool blurLocated = false;
+    for (const auto& item : motionBlur.report["findings"].toList()) {
+        const auto finding = item.toMap();
+        if (finding["rule"] == "motion_blur_risk")
+            blurLocated = finding["firstFrame"] == 40 && finding["endFrame"] == 50
+                && finding["requiresHumanReview"].toBool();
+    }
+    require(motionBlur.success && blurLocated && motionBlur.report["method"].toString().contains("拉普拉斯方差"),
+        "Moving soft frames did not produce a bounded motion-blur risk prompt");
+    const auto sharpMotion = analyzeSequencePreviewFrames(50, 60, texture.size(), [&](qint64 frame, QByteArray* output, QString*) {
+        *output = jitterFrames[qsizetype(frame - 50)]; return true;
+    }, jitterCancelled);
+    const auto sharpFindings = sharpMotion.report["findings"].toList();
+    require(std::none_of(sharpFindings.cbegin(), sharpFindings.cend(),
+        [](const auto& item) { return item.toMap()["rule"] == "motion_blur_risk"; }),
+        "Sharp moving texture produced a motion-blur risk");
+
+    const auto skipped=analyzeSequencePreviewFrames(0,1000,QSize(1280,720),
+        [](qint64,QByteArray*,QString*) { return false; },cancelled);
+    require(skipped.success && skipped.report["state"] == "skipped" && skipped.report["analyzedFrames"] == 0,
+        "Large preview analysis exceeded its explicit pixel budget");
+    cancelled.store(true);
+    const auto stopped=analyzeSequencePreviewFrames(0,5,QSize(4,2),
+        [&](qint64,QByteArray* output,QString*) { *output=frames[0]; return true; },cancelled);
+    require(!stopped.success && stopped.report.isEmpty(),"Cancelled image scan published a partial report");
+    std::cout << "PASS bounded pixel scan, alternating global-motion jitter risk, and timeline-context aspect/subtitle checks\n";
+}
 void actualPlayback(Fixture& f)
 {
     const auto saved = f.baseline(); const auto red = bytes(f.red), blue = bytes(f.blue), wave = bytes(f.wave);
@@ -155,6 +294,40 @@ void actualPlayback(Fixture& f)
     require(sawRed && sawBlue && sawGap && sawTail, "did not observe real shots/gap/audio tail");
     require(f.preview.report()["playedSamples"] == 134400 && f.preview.report()["playbackCompleted"].toBool()
         && f.preview.report()["peak"].toDouble() == 0, "actual device playback report wrong");
+    const auto signalReport = f.preview.report()["audioSignalAnalysis"].toMap();
+    bool hasSilentChannel = false;
+    const auto savedSequence = saved["sequence"].toMap();
+    const auto audioClip = savedSequence["audioTracks"].toList()[0].toMap()["clips"].toList()[0].toMap();
+    for (const auto& entry : signalReport["findings"].toList()) if (entry.toMap()["rule"] == "silent") {
+        hasSilentChannel = true;
+        require(entry.toMap()["id"].toString().size() == 64,
+            "Mixed-signal finding did not get a stable version-scoped identity");
+        const auto targets = entry.toMap()["editTargets"].toList();
+        require(std::any_of(targets.cbegin(), targets.cend(), [&](const auto& target) { return target.toMap()["clipId"] == audioClip["id"]; }),
+            "Mixed-signal finding did not identify its source track clip");
+        require(entry.toMap()["sequenceFrame"].toLongLong() >= f.preview.report()["firstFrame"].toLongLong()
+            && entry.toMap()["sequenceFrame"].toLongLong() < f.preview.report()["endFrame"].toLongLong(),
+            "Mixed-signal finding did not map to the selected timeline range");
+    }
+    require(signalReport["sampleRate"] == 48000 && hasSilentChannel,
+        "Verified sequence mix did not expose channel-localized signal findings");
+    const auto videoReport=f.preview.report()["videoFrameAnalysis"].toMap();
+    bool blackGap=false;
+    const auto videoTracks = savedSequence["videoTracks"].toList();
+    const auto firstVideoClip = videoTracks[0].toMap()["clips"].toList()[0].toMap();
+    const auto secondVideoClip = videoTracks[0].toMap()["clips"].toList()[1].toMap();
+    for(const auto& entry:videoReport["findings"].toList()) if(entry.toMap()["rule"]=="near_black") {
+        const auto finding=entry.toMap();
+        if (finding["firstFrame"].toLongLong()<=30&&finding["endFrame"].toLongLong()>25) {
+            require(finding["id"].toString().size() == 64,
+                "Video finding did not get a stable version-scoped identity");
+            const auto targets=finding["editTargets"].toList();
+            const auto hasTarget=[&](const QVariantMap& clip) { return std::any_of(targets.cbegin(),targets.cend(),[&](const auto& target) { return target.toMap()["clipId"]==clip["id"]; }); };
+            blackGap=hasTarget(firstVideoClip)&&hasTarget(secondVideoClip);
+        }
+    }
+    require(videoReport["state"]=="complete"&&videoReport["analyzedFrames"]==70&&blackGap,
+        "Actual prepared sequence frames did not report the black edit gap");
     require(f.baseline() == saved && bytes(f.red) == red && bytes(f.blue) == blue && bytes(f.wave) == wave, "preview changed saved state/originals");
     std::cout << "Device playback: " << f.preview.report()["publishedVideoFrames"].toLongLong() << " published, "
         << f.preview.report()["skippedVideoFrames"].toLongLong() << " frames skipped by device-position callbacks.\n";
@@ -384,7 +557,7 @@ int main(int argc, char** argv)
     try {
         require(argc == 5, "expected probe/mix/picture/encoder");
         SequencePreviewWorkers workers{QString::fromLocal8Bit(argv[1]), QString::fromLocal8Bit(argv[2]), QString::fromLocal8Bit(argv[3])};
-        Fixture fixture(workers, QString::fromLocal8Bit(argv[4])); plans(fixture); actualPlayback(fixture); proxyPlayback(fixture, workers); changedFormatPlayback(fixture); persistentPictures(fixture, workers);
+        Fixture fixture(workers, QString::fromLocal8Bit(argv[4])); plans(fixture); frameAnalysis(); actualPlayback(fixture); proxyPlayback(fixture, workers); changedFormatPlayback(fixture); persistentPictures(fixture, workers);
         actualSubtitles(fixture); navigation(fixture); controls(fixture, workers);
         std::cout << "Real sequence preview, scaled picture, device clock, pause/cancel/retry passed.\n"; return 0;
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }

@@ -141,7 +141,7 @@ void copiesAndPackages(const QString& root)
 {
     Fixture f(root); f.inspect(); f.confirm(); const auto saved = f.link(); const auto episode = f.c.currentEpisodeId();
     require(f.c.closeProject(), f.c.errorMessage());
-    db(f.database, [](auto& connection) { sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=29"); });
+    db(f.database, [](auto& connection) { sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(connection, "PRAGMA user_version=29"); });
     require(f.c.openProject(f.path) && f.link() == saved && f.status().value("status") == "linked",
         "v30 changed existing confirmed relation: " + f.c.errorMessage());
     require(f.c.duplicateEpisode(episode), f.c.errorMessage()); f.c.retrySave(); waitFor([&] { return f.c.saveStatus() == "saved"; });
@@ -179,7 +179,7 @@ void migration(const QString& root)
     project::ProjectInfo source; source.id = f.c.currentProjectId(); source.path = f.path; source.name = "Saved media"; source.projectType = "series";
     require(f.c.closeProject(), f.c.errorMessage());
     db(f.database, [](auto& connection) {
-        sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=28");
+        sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(connection, "PRAGMA user_version=28");
         sql(connection, "UPDATE dialogue_lines SET data_json=json_remove(data_json,'$.audioCandidates[0].mediaLink')");
     });
     // 尚未升级的作品也可导出筛选包；筛选不能把新字段写入旧版 JSON。
@@ -192,7 +192,7 @@ void migration(const QString& root)
         "filtered v28 package cannot migrate or changed source: " + f.c.errorMessage());
     require(f.c.openProject(f.path) && f.link().isEmpty() && f.c.closeProject(), f.c.errorMessage());
     require(!QDir(QDir(f.path).filePath("backups/migrations")).entryList({"before-schema-29-*.sqlite"}, QDir::Files).isEmpty(), "v28 backup missing");
-    db(f.database, [](auto& connection) { sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=28"); });
+    db(f.database, [](auto& connection) { sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(connection, "PRAGMA user_version=28"); });
     const auto conflict = read(f.database); require(!f.c.openProject(f.path) && read(f.database) == conflict, "conflicting old link overwritten");
     db(f.database, [](auto& connection) {
         sql(connection, "UPDATE dialogue_lines SET data_json=json_remove(data_json,'$.audioCandidates[0].mediaLink')");

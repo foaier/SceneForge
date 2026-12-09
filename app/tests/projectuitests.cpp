@@ -4,6 +4,7 @@
 #include "../src/media/mediacapabilitycontroller.h"
 #include "../src/media/videoproxycontroller.h"
 #include "../src/media/sequencepreviewcontroller.h"
+#include "../src/media/sequenceexportcontroller.h"
 #include "../src/media/sequenceeffectreferencecontroller.h"
 #include "../src/media/sequencemotioncontroller.h"
 #include "../src/media/displayscopesimageprovider.h"
@@ -19,6 +20,7 @@
 #include "../src/media/dialogueaudiocontroller.h"
 #include "../src/media/audiosignalcheckcontroller.h"
 #include "../src/media/mediatemporarycleanupcontroller.h"
+#include "../src/media/mediaextractioncontroller.h"
 #include "../src/media/speechgenerationcontroller.h"
 #include "../src/media/speechbatchcontroller.h"
 #include "../src/media/dialoguemediacheckcontroller.h"
@@ -42,16 +44,20 @@
 #include <QFontDatabase>
 #include <QHash>
 #include <QImage>
+#include <QJsonDocument>
 #include <QNetworkProxy>
 #include <QQmlEngine>
 #include <QQmlContext>
+#include <QProcess>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QSettings>
 #include <QTemporaryDir>
+#include <QtEndian>
 #include <QtQuickTest/quicktest.h>
 
 #include <cmath>
+#include <cstring>
 #include <memory>
 
 class ProjectUiTestCredentialStore final : public sceneforge::ai::AiCredentialStore {
@@ -101,6 +107,96 @@ class ProjectUiTestSetup final : public QObject {
     Q_OBJECT
 
 public:
+    Q_INVOKABLE qint64 localFileSize(const QString& path) const
+    {
+        const QFileInfo info(path);
+        return info.isFile() && !info.isSymLink() && !info.isJunction()
+            && info.absoluteFilePath() == info.canonicalFilePath() ? info.size() : -1;
+    }
+
+    Q_INVOKABLE QVariantMap inspectPcmWav(const QString& path) const
+    {
+        const QFileInfo info(path);
+        if (!info.isFile() || info.isSymLink() || info.isJunction() || info.size() < 44
+            || info.size() > 128LL * 1024 * 1024 || info.absoluteFilePath() != info.canonicalFilePath()) return {{"ok", false}};
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly)) return {{"ok", false}};
+        const auto header = file.read(44);
+        if (header.size() != 44 || std::memcmp(header.constData(), "RIFF", 4) != 0
+            || std::memcmp(header.constData() + 8, "WAVEfmt ", 8) != 0 || std::memcmp(header.constData() + 36, "data", 4) != 0)
+            return {{"ok", false}};
+        const int channels = qFromLittleEndian<quint16>(header.constData() + 22);
+        const quint32 rate = qFromLittleEndian<quint32>(header.constData() + 24);
+        const quint32 bytes = qFromLittleEndian<quint32>(header.constData() + 40);
+        if (qFromLittleEndian<quint32>(header.constData() + 4) != quint32(info.size() - 8)
+            || qFromLittleEndian<quint32>(header.constData() + 16) != 16
+            || qFromLittleEndian<quint16>(header.constData() + 20) != 1 || (channels != 1 && channels != 2)
+            || rate != 48000 || qFromLittleEndian<quint16>(header.constData() + 34) != 16
+            || bytes != quint32(info.size() - 44) || bytes % quint32(channels * 2)) return {{"ok", false}};
+#ifdef SCENEFORGE_TEST_FFMPEG_EXECUTABLE
+        QProcess decoder;
+        decoder.start(QStringLiteral(SCENEFORGE_TEST_FFMPEG_EXECUTABLE), {"-nostdin", "-hide_banner", "-v", "error", "-i", path,
+            "-map", "0:a:0", "-c:a", "pcm_s16le", "-f", "s16le", "pipe:1"});
+        if (!decoder.waitForStarted(5000) || !decoder.waitForFinished(60000) || decoder.exitStatus() != QProcess::NormalExit
+            || decoder.exitCode() != 0) return {{"ok", false}};
+        const auto decoded = decoder.readAllStandardOutput();
+        if (decoded.size() != int(bytes)) return {{"ok", false}};
+        quint64 nonZeroSamples = 0;
+        for (qsizetype offset = 0; offset + 1 < decoded.size(); offset += 2)
+            if (qFromLittleEndian<qint16>(decoded.constData() + offset) != 0) ++nonZeroSamples;
+#else
+        return {{"ok", false}};
+#endif
+        return {{"ok", true}, {"channels", channels}, {"sampleRate", rate}, {"bitsPerSample", 16},
+            {"dataBytes", bytes}, {"sampleCount", bytes / quint32(channels * 2)}, {"nonZeroSamples", qulonglong(nonZeroSamples)}};
+    }
+
+    Q_INVOKABLE QVariantMap readLocalJsonObject(const QString& path) const
+    {
+        const QFileInfo info(path);
+        if (!info.isFile() || info.isSymLink() || info.isJunction() || info.size() <= 0 || info.size() > 1024 * 1024
+            || info.absoluteFilePath() != info.canonicalFilePath()) return {{"ok", false}};
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly)) return {{"ok", false}};
+        QJsonParseError error;
+        const auto document = QJsonDocument::fromJson(file.read(1024 * 1024 + 1), &error);
+        return error.error == QJsonParseError::NoError && document.isObject()
+            ? QVariantMap{{"ok", true}, {"object", document.object().toVariantMap()}} : QVariantMap{{"ok", false}};
+    }
+
+    Q_INVOKABLE QVariantMap decodeVideoFramePng(const QString& path, const QString& imagePath) const
+    {
+#ifdef SCENEFORGE_TEST_FFMPEG_EXECUTABLE
+        QProcess decoder;
+        decoder.start(QStringLiteral(SCENEFORGE_TEST_FFMPEG_EXECUTABLE), {
+            QStringLiteral("-nostdin"), QStringLiteral("-hide_banner"), QStringLiteral("-v"), QStringLiteral("error"),
+            QStringLiteral("-i"), path, QStringLiteral("-map"), QStringLiteral("0:v:0"), QStringLiteral("-frames:v"),
+            QStringLiteral("1"), QStringLiteral("-f"), QStringLiteral("image2pipe"), QStringLiteral("-vcodec"),
+            QStringLiteral("png"), QStringLiteral("pipe:1")});
+        if (!decoder.waitForStarted(5000) || !decoder.waitForFinished(30000)
+            || decoder.exitStatus() != QProcess::NormalExit || decoder.exitCode() != 0) return {{"ok", false}};
+        const auto png = decoder.readAllStandardOutput();
+        if (png.isEmpty() || png.size() > 16 * 1024 * 1024) return {{"ok", false}};
+        const QImage image = QImage::fromData(png, "PNG");
+        if (image.isNull() || image.width() < 16 || image.height() < 16 || image.width() > 2048 || image.height() > 2048
+            || !image.save(imagePath)) return {{"ok", false}};
+        const QRect content(image.width() / 8, image.height() / 8, image.width() * 3 / 4, image.height() * 3 / 4);
+        quint64 red = 0, green = 0, blue = 0; int minimumLuma = 255, maximumLuma = 0;
+        for (int y = content.top(); y < content.bottom(); ++y) for (int x = content.left(); x < content.right(); ++x) {
+            const auto pixel = image.pixelColor(x, y); red += quint64(pixel.red()); green += quint64(pixel.green()); blue += quint64(pixel.blue());
+            const int luma = (pixel.red() * 2126 + pixel.green() * 7152 + pixel.blue() * 722 + 5000) / 10000;
+            minimumLuma = std::min(minimumLuma, luma); maximumLuma = std::max(maximumLuma, luma);
+        }
+        const quint64 count = quint64(content.width()) * content.height();
+        return {{"ok", count > 0}, {"width", image.width()}, {"height", image.height()},
+            {"meanRed", int(red / count)}, {"meanGreen", int(green / count)}, {"meanBlue", int(blue / count)},
+            {"minimumLuma", minimumLuma}, {"maximumLuma", maximumLuma}};
+#else
+        Q_UNUSED(path); Q_UNUSED(imagePath)
+        return {{"ok", false}};
+#endif
+    }
+
     Q_INVOKABLE QVariantMap windowPixel(QObject* object, double x, double y) const
     {
         auto* window = qobject_cast<QQuickWindow*>(object);
@@ -158,6 +254,21 @@ public:
         if (!m_libraryDirectory->isValid()) {
             qFatal("无法创建界面测试资料库目录。");
         }
+#ifdef SCENEFORGE_TEST_FFMPEG_EXECUTABLE
+        m_hdrVideoFixture = m_libraryDirectory->filePath(QStringLiteral("hdr-pq-fixture.mkv"));
+        QProcess ffmpeg;
+        ffmpeg.start(QStringLiteral(SCENEFORGE_TEST_FFMPEG_EXECUTABLE), {
+            QStringLiteral("-nostdin"), QStringLiteral("-hide_banner"), QStringLiteral("-v"), QStringLiteral("error"),
+            QStringLiteral("-y"), QStringLiteral("-filter_threads"), QStringLiteral("1"), QStringLiteral("-threads"), QStringLiteral("2"),
+            QStringLiteral("-f"), QStringLiteral("lavfi"), QStringLiteral("-i"), QStringLiteral("testsrc2=size=160x120:rate=25:duration=1"),
+            QStringLiteral("-vf"), QStringLiteral("setsar=1,setfield=prog,setparams=range=limited:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc"),
+            QStringLiteral("-c:v"), QStringLiteral("ffv1"), QStringLiteral("-level"), QStringLiteral("3"),
+            QStringLiteral("-pix_fmt"), QStringLiteral("yuv420p10le"), QStringLiteral("-color_primaries"), QStringLiteral("bt2020"),
+            QStringLiteral("-colorspace"), QStringLiteral("bt2020nc"), QStringLiteral("-color_trc"), QStringLiteral("smpte2084"),
+            QStringLiteral("-color_range"), QStringLiteral("tv"), QStringLiteral("-chroma_sample_location"), QStringLiteral("left"), m_hdrVideoFixture});
+        if (!ffmpeg.waitForStarted(5000) || !ffmpeg.waitForFinished(30000) || ffmpeg.exitStatus() != QProcess::NormalExit || ffmpeg.exitCode() != 0)
+            qFatal("无法生成 PQ 到 Rec.709 导出验收样例：%s", qPrintable(QString::fromUtf8(ffmpeg.readAllStandardError())));
+#endif
         // 界面回归与作品一样使用本轮临时配置，避免旧服务/资料库设置污染测试。
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_libraryDirectory->filePath("settings-user"));
@@ -172,6 +283,18 @@ public:
         }
         audioFixture.close();
         if (!writeSilentWave(m_libraryDirectory->filePath("dialogue-fixture.wav"))) qFatal("无法创建 PCM WAV 录音样例。");
+        {
+            constexpr quint32 sampleCount = 48000;
+            constexpr quint32 dataBytes = sampleCount * 2;
+            QByteArray wave; QDataStream output(&wave, QIODevice::WriteOnly); output.setByteOrder(QDataStream::LittleEndian);
+            output.writeRawData("RIFF", 4); output << quint32(36 + dataBytes); output.writeRawData("WAVEfmt ", 8);
+            output << quint32(16) << quint16(1) << quint16(1) << quint32(48000) << quint32(96000) << quint16(2) << quint16(16);
+            output.writeRawData("data", 4); output << dataBytes;
+            for (quint32 frame = 0; frame < sampleCount; ++frame)
+                output << qint16((frame % 120) < 60 ? 8000 : -8000);
+            QFile file(m_libraryDirectory->filePath("sequence-audio-export-fixture.wav"));
+            if (!file.open(QIODevice::WriteOnly) || file.write(wave) != wave.size()) qFatal("无法创建声音导出非静音样例。");
+        }
         {
             QByteArray stereo; QDataStream output(&stereo, QIODevice::WriteOnly); output.setByteOrder(QDataStream::LittleEndian);
             constexpr quint32 dataBytes = 4800 * 4;
@@ -205,8 +328,10 @@ public:
         m_sequenceSourceController = std::make_unique<sceneforge::media::SequenceSourceController>(m_controller.get());
         m_sequenceFormatInspector = std::make_unique<sceneforge::media::SequenceFormatInspector>(m_controller.get());
         m_mediaCapabilityController = std::make_unique<sceneforge::media::MediaCapabilityController>(m_controller.get());
+        m_mediaExtractionController = std::make_unique<sceneforge::media::MediaExtractionController>(m_controller.get());
         m_videoProxyController = std::make_unique<sceneforge::media::VideoProxyController>(m_controller.get());
         m_sequencePreviewController = std::make_unique<sceneforge::media::SequencePreviewController>(m_controller.get());
+        m_sequenceExportController = std::make_unique<sceneforge::media::SequenceExportController>(m_controller.get());
         m_maskGeometryController = std::make_unique<sceneforge::project::MaskGeometryController>();
         m_sequenceEffectReferenceController = std::make_unique<sceneforge::media::SequenceEffectReferenceController>(m_controller.get());
         m_sequenceMotionController = std::make_unique<sceneforge::media::SequenceMotionController>(m_controller.get());
@@ -265,6 +390,11 @@ public:
         engine->addImageProvider("dialogue-preview", new sceneforge::media::PreviewImageProvider(m_dialoguePreviewController->frames()));
         engine->rootContext()->setContextProperty("localVideoTimingFixture", QUrl::fromLocalFile(m_libraryDirectory->filePath("timing-fixture.mp4")));
         engine->rootContext()->setContextProperty("localRec709VideoFixture", QUrl::fromLocalFile(m_libraryDirectory->filePath("rec709-fixture.mp4")));
+#ifdef SCENEFORGE_TEST_FFMPEG_EXECUTABLE
+        engine->rootContext()->setContextProperty("localHdrVideoFixture", QUrl::fromLocalFile(m_hdrVideoFixture));
+#else
+        engine->rootContext()->setContextProperty("localHdrVideoFixture", QUrl());
+#endif
         engine->rootContext()->setContextProperty("localMotionCameraFixture", QUrl::fromLocalFile(m_libraryDirectory->filePath("motion-camera.mp4")));
         engine->rootContext()->setContextProperty("localMotionRegionFixture", QUrl::fromLocalFile(m_libraryDirectory->filePath("motion-region.mp4")));
         QVariantList multicamFixtures;
@@ -276,8 +406,10 @@ public:
         engine->rootContext()->setContextProperty("sequenceSourceController", m_sequenceSourceController.get());
         engine->rootContext()->setContextProperty("sequenceFormatInspector", m_sequenceFormatInspector.get());
         engine->rootContext()->setContextProperty("mediaCapabilityController", m_mediaCapabilityController.get());
+        engine->rootContext()->setContextProperty("mediaExtractionController", m_mediaExtractionController.get());
         engine->rootContext()->setContextProperty("videoProxyController", m_videoProxyController.get());
         engine->rootContext()->setContextProperty("sequencePreviewController", m_sequencePreviewController.get());
+        engine->rootContext()->setContextProperty("sequenceExportController", m_sequenceExportController.get());
         engine->rootContext()->setContextProperty("maskGeometryController", m_maskGeometryController.get());
         engine->rootContext()->setContextProperty("sequenceEffectReferenceController", m_sequenceEffectReferenceController.get());
         engine->rootContext()->setContextProperty("sequenceMotionController", m_sequenceMotionController.get());
@@ -288,6 +420,7 @@ public:
         engine->addImageProvider("sound-mix-preview", new sceneforge::media::PreviewImageProvider(m_soundMixPreviewController->frames()));
         engine->rootContext()->setContextProperty("soundAudioController", m_soundAudioController.get());
         engine->rootContext()->setContextProperty("localWaveFixture", QUrl::fromLocalFile(m_libraryDirectory->filePath("dialogue-fixture.wav")));
+        engine->rootContext()->setContextProperty("localAudioExportFixture", QUrl::fromLocalFile(m_libraryDirectory->filePath("sequence-audio-export-fixture.wav")));
         engine->rootContext()->setContextProperty("localStereoWaveFixture", QUrl::fromLocalFile(m_libraryDirectory->filePath("stereo-fixture.wav")));
         engine->rootContext()->setContextProperty("floatWaveFixture", QUrl::fromLocalFile(m_libraryDirectory->filePath("float-wave.wav")));
         engine->rootContext()->setContextProperty("pcm24WaveFixture", QUrl::fromLocalFile(m_libraryDirectory->filePath("pcm24-wave.wav")));
@@ -322,14 +455,17 @@ private:
     NativeFileDialogDriver m_nativeFileDialogDriver;
     NativeAccessibilityProbe m_nativeAccessibilityProbe;
     std::unique_ptr<QTemporaryDir> m_libraryDirectory;
+    QString m_hdrVideoFixture;
     std::unique_ptr<sceneforge::project::ProjectController> m_controller;
     std::unique_ptr<sceneforge::media::SoundAudioController> m_soundAudioController;
     std::unique_ptr<sceneforge::media::SoundMixPreviewController> m_soundMixPreviewController;
     std::unique_ptr<sceneforge::media::SequenceSourceController> m_sequenceSourceController;
     std::unique_ptr<sceneforge::media::SequenceFormatInspector> m_sequenceFormatInspector;
     std::unique_ptr<sceneforge::media::MediaCapabilityController> m_mediaCapabilityController;
+    std::unique_ptr<sceneforge::media::MediaExtractionController> m_mediaExtractionController;
     std::unique_ptr<sceneforge::media::VideoProxyController> m_videoProxyController;
     std::unique_ptr<sceneforge::media::SequencePreviewController> m_sequencePreviewController;
+    std::unique_ptr<sceneforge::media::SequenceExportController> m_sequenceExportController;
     std::unique_ptr<sceneforge::project::MaskGeometryController> m_maskGeometryController;
     std::unique_ptr<sceneforge::media::SequenceEffectReferenceController> m_sequenceEffectReferenceController;
     std::unique_ptr<sceneforge::media::SequenceMotionController> m_sequenceMotionController;

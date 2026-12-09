@@ -177,7 +177,7 @@ void verifyMigrationAndCorruption()
     const QString path = c.currentProjectPath(), databasePath = QDir(path).filePath("project.sqlite");
     const QString projectId = c.currentProjectId();
     require(c.closeProject(), c.errorMessage());
-    withDatabase(databasePath, [](auto& db) { sql(db, "DROP TABLE IF EXISTS voice_authorizations"); sql(db, "DROP TABLE sound_cues"); sql(db, "DROP TABLE dialogue_lines"); sql(db, "DROP TABLE voice_profiles"); sql(db, "DROP TABLE IF EXISTS edit_sequence_history"); sql(db, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(db, "DROP TABLE IF EXISTS subtitle_tracks"); sql(db, "PRAGMA user_version=23"); });
+    withDatabase(databasePath, [](auto& db) { sql(db, "DROP TABLE IF EXISTS voice_authorizations"); sql(db, "DROP TABLE sound_cues"); sql(db, "DROP TABLE dialogue_lines"); sql(db, "DROP TABLE voice_profiles"); sql(db, "DROP TABLE IF EXISTS edit_sequence_history"); sql(db, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(db, "DROP TABLE IF EXISTS subtitle_tracks"); sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, "PRAGMA user_version=23"); });
     require(c.openProject(path) && c.currentProjectId() == projectId && c.voiceProfiles().isEmpty(), c.errorMessage());
     require(c.closeProject(), c.errorMessage());
     const auto backups = QDir(QDir(path).filePath("backups/migrations")).entryInfoList({"before-schema-24-*.sqlite"}, QDir::Files);
@@ -188,7 +188,7 @@ void verifyMigrationAndCorruption()
             && !db.tables().contains("voice_profiles"), QStringLiteral("迁移备份不是原版本"));
     });
     // 同名表冲突必须拒绝升级，不能把未知结构当作声音设定表接受。
-    withDatabase(databasePath, [](auto& db) { sql(db, "DROP TABLE dialogue_lines"); sql(db, "DROP TABLE IF EXISTS edit_sequence_history"); sql(db, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(db, "DROP TABLE IF EXISTS subtitle_tracks"); sql(db, "PRAGMA user_version=23"); });
+    withDatabase(databasePath, [](auto& db) { sql(db, "DROP TABLE dialogue_lines"); sql(db, "DROP TABLE IF EXISTS edit_sequence_history"); sql(db, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(db, "DROP TABLE IF EXISTS subtitle_tracks"); sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, "PRAGMA user_version=23"); });
     const auto original = bytes(databasePath);
     require(!c.openProject(path) && bytes(databasePath) == original, QStringLiteral("升级冲突未回滚"));
     withDatabase(databasePath, [](auto& db) { sql(db, "DROP TABLE IF EXISTS voice_authorizations"); sql(db, "DROP TABLE sound_cues"); sql(db, "DROP TABLE voice_profiles"); });

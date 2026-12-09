@@ -219,7 +219,7 @@ void createVersionOneProject(const QString& projectPath, const QString& id)
             "VALUES(1, ?, '旧版作品', '2026-11-27T12:00:00.000Z')"));
         query.addBindValue(id);
         require(query.exec(), query.lastError().text());
-        require(query.exec("DROP TABLE IF EXISTS edit_sequence_history") && query.exec("DROP TABLE IF EXISTS edit_sequence_versions") && query.exec("DROP TABLE IF EXISTS subtitle_tracks") && query.exec(QStringLiteral("PRAGMA user_version=1")), query.lastError().text());
+        require(query.exec("DROP TABLE IF EXISTS edit_sequence_history") && query.exec("DROP TABLE IF EXISTS edit_sequence_versions") && query.exec("DROP TABLE IF EXISTS subtitle_tracks") && query.exec(QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")) && query.exec(QStringLiteral("PRAGMA user_version=1")), query.lastError().text());
         database.close();
     }
     QSqlDatabase::removeDatabase(connectionName);
@@ -270,7 +270,7 @@ void createVersionTwoProject(const QString& projectPath, const QString& id)
             "INSERT INTO script_draft(singleton, content) VALUES(1, ?)"));
         query.addBindValue(QStringLiteral("旧版剧本正文必须保留。"));
         require(query.exec(), query.lastError().text());
-        require(query.exec("DROP TABLE IF EXISTS edit_sequence_history") && query.exec("DROP TABLE IF EXISTS edit_sequence_versions") && query.exec("DROP TABLE IF EXISTS subtitle_tracks") && query.exec(QStringLiteral("PRAGMA user_version=2")), query.lastError().text());
+        require(query.exec("DROP TABLE IF EXISTS edit_sequence_history") && query.exec("DROP TABLE IF EXISTS edit_sequence_versions") && query.exec("DROP TABLE IF EXISTS subtitle_tracks") && query.exec(QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")) && query.exec(QStringLiteral("PRAGMA user_version=2")), query.lastError().text());
         database.close();
     }
     QSqlDatabase::removeDatabase(connectionName);
@@ -387,8 +387,8 @@ void verifySchemaMigration()
         QStringLiteral("backups/migrations"));
     const QFileInfoList backups = QDir(migrationBackupDirectory).entryInfoList(
         QStringList{QStringLiteral("*.sqlite")}, QDir::Files);
-    require(backups.size() == 63 - 1,
-            QStringLiteral("逐版本迁移应生成 62 份备份，实际为 %1 份。").arg(backups.size()));
+    require(backups.size() == 64 - 1,
+            QStringLiteral("逐版本迁移应生成 63 份备份，实际为 %1 份。").arg(backups.size()));
     repository.closeProject();
 
     // 完整迁移必须一次到达当前版本，且每一步备份都保留升级前的版本。
@@ -411,9 +411,9 @@ void verifySchemaMigration()
         return version;
     };
     const int migratedVersion = readSchemaVersion(QDir(projectPath).filePath(QStringLiteral("project.sqlite")));
-    require(migratedVersion == 63,
-            QStringLiteral("完整迁移停在 schema v%1，未到达 v63。").arg(migratedVersion));
-    for (int sourceVersion = 1; sourceVersion < 63; ++sourceVersion) {
+    require(migratedVersion == 64,
+            QStringLiteral("完整迁移停在 schema v%1，未到达 v64。").arg(migratedVersion));
+    for (int sourceVersion = 1; sourceVersion < 64; ++sourceVersion) {
         const auto matchingBackups = QDir(migrationBackupDirectory).entryInfoList(
             QStringList{QStringLiteral("before-schema-%1-*.sqlite").arg(sourceVersion + 1)}, QDir::Files);
         require(matchingBackups.size() == 1,
@@ -455,7 +455,7 @@ void verifySchemaTwoMigration()
         QStringLiteral("backups/migrations"));
     const QFileInfoList backups = QDir(migrationBackupDirectory).entryInfoList(
         QStringList{QStringLiteral("*.sqlite")}, QDir::Files);
-    require(backups.size() == 63 - 2,
+    require(backups.size() == 64 - 2,
             QStringLiteral("schema v2 的逐版本迁移没有分别生成备份。"));
 
     const QString connectionName = QStringLiteral("schema-version-check-")
@@ -467,8 +467,8 @@ void verifySchemaTwoMigration()
         require(database.open(), database.lastError().text());
         QSqlQuery query(database);
         require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next()
-                && query.value(0).toInt() == 63,
-                QStringLiteral("schema v2 作品未升级到当前 schema v44。"));
+                && query.value(0).toInt() == 64,
+                QStringLiteral("schema v2 作品未升级到当前 schema v64。"));
         require(query.exec(QStringLiteral(
                     "SELECT count(*) FROM sqlite_master WHERE type='table' "
                     "AND name='script_draft'"))
@@ -528,7 +528,7 @@ void verifySchemaThreeMigration()
                 query.lastError().text());
         require(query.exec(QStringLiteral("ALTER TABLE project_info DROP COLUMN archived")),
                 query.lastError().text());
-        require(query.exec("DROP TABLE IF EXISTS edit_sequence_history") && query.exec("DROP TABLE IF EXISTS edit_sequence_versions") && query.exec("DROP TABLE IF EXISTS subtitle_tracks") && query.exec(QStringLiteral("PRAGMA user_version=3")), query.lastError().text());
+        require(query.exec("DROP TABLE IF EXISTS edit_sequence_history") && query.exec("DROP TABLE IF EXISTS edit_sequence_versions") && query.exec("DROP TABLE IF EXISTS subtitle_tracks") && query.exec(QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")) && query.exec(QStringLiteral("PRAGMA user_version=3")), query.lastError().text());
         database.close();
     }
     QSqlDatabase::removeDatabase(connectionName);
@@ -552,8 +552,8 @@ void verifySchemaThreeMigration()
         require(database.open(), database.lastError().text());
         QSqlQuery query(database);
         require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next()
-                && query.value(0).toInt() == 63,
-                QStringLiteral("schema v3 作品没有升级到 schema v44。"));
+                && query.value(0).toInt() == 64,
+                QStringLiteral("schema v3 作品没有升级到 schema v64。"));
         database.close();
     }
     QSqlDatabase::removeDatabase(schemaCheckConnection);
@@ -562,7 +562,7 @@ void verifySchemaThreeMigration()
             QStringLiteral("backups/migrations")))
                                       .entryInfoList(QStringList{QStringLiteral("*.sqlite")},
                                                      QDir::Files);
-    require(backups.size() == 63 - 3,
+    require(backups.size() == 64 - 3,
             QStringLiteral("schema v3 迁移前没有生成可校验备份。"));
 }
 
@@ -665,7 +665,7 @@ void verifySchemaFourBibleMigration()
                 query.lastError().text());
         require(query.exec(QStringLiteral("ALTER TABLE project_info DROP COLUMN archived")),
                 query.lastError().text());
-        require(query.exec("DROP TABLE IF EXISTS edit_sequence_history") && query.exec("DROP TABLE IF EXISTS edit_sequence_versions") && query.exec("DROP TABLE IF EXISTS subtitle_tracks") && query.exec(QStringLiteral("PRAGMA user_version=4")), query.lastError().text());
+        require(query.exec("DROP TABLE IF EXISTS edit_sequence_history") && query.exec("DROP TABLE IF EXISTS edit_sequence_versions") && query.exec("DROP TABLE IF EXISTS subtitle_tracks") && query.exec(QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")) && query.exec(QStringLiteral("PRAGMA user_version=4")), query.lastError().text());
         require(query.exec(QStringLiteral(
                     "DELETE FROM content_history WHERE scope_type='bible_item'")),
                 query.lastError().text());
@@ -715,7 +715,7 @@ void verifySchemaFourBibleMigration()
         require(database.open(), database.lastError().text());
         QSqlQuery query(database);
         require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next()
-                    && query.value(0).toInt() == 63,
+                    && query.value(0).toInt() == 64,
                 QStringLiteral("schema v4 迁移没有继续完成 v5 到 v21。"));
         database.close();
     }
@@ -724,7 +724,7 @@ void verifySchemaFourBibleMigration()
                                            QStringLiteral("backups/migrations")))
                                       .entryInfoList(QStringList{QStringLiteral("*.sqlite")},
                                                      QDir::Files);
-    require(backups.size() == 63 - 4, QStringLiteral("schema v4 迁移前没有生成数据库备份。"));
+    require(backups.size() == 64 - 4, QStringLiteral("schema v4 迁移前没有生成数据库备份。"));
 }
 
 void verifyStructuredStoryAndScriptWorkflow()
@@ -2077,7 +2077,7 @@ void verifySchemaEightToNineMigration()
         dropSchemaElevenTables(query);
         require(query.exec(QStringLiteral("DROP TABLE story_impact_findings"))
                     && query.exec(QStringLiteral("ALTER TABLE project_info DROP COLUMN archived"))
-                    && query.exec("DROP TABLE IF EXISTS edit_sequence_history") && query.exec("DROP TABLE IF EXISTS edit_sequence_versions") && query.exec("DROP TABLE IF EXISTS subtitle_tracks") && query.exec(QStringLiteral("PRAGMA user_version=8")),
+                    && query.exec("DROP TABLE IF EXISTS edit_sequence_history") && query.exec("DROP TABLE IF EXISTS edit_sequence_versions") && query.exec("DROP TABLE IF EXISTS subtitle_tracks") && query.exec(QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")) && query.exec(QStringLiteral("PRAGMA user_version=8")),
                 QStringLiteral("无法准备 schema v8 测试数据库。"));
         database.close();
     }
@@ -2096,8 +2096,8 @@ void verifySchemaEightToNineMigration()
         require(database.open(), QStringLiteral("无法校验迁移后的作品数据库。"));
         QSqlQuery query(database);
         require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next()
-                    && query.value(0).toInt() == 63,
-                QStringLiteral("schema v8 作品没有迁移到 schema v44。"));
+                    && query.value(0).toInt() == 64,
+                QStringLiteral("schema v8 作品没有迁移到 schema v64。"));
         database.close();
     }
     QSqlDatabase::removeDatabase(checkConnection);
@@ -2520,7 +2520,7 @@ void verifySchemaNineToElevenMigration()
                     && query.exec(QStringLiteral("DROP TABLE scene_bible_items"))
                     && query.exec(QStringLiteral("ALTER TABLE scenes DROP COLUMN breakdown_json"))
                     && query.exec(QStringLiteral("ALTER TABLE project_info DROP COLUMN archived"))
-                    && query.exec("DROP TABLE IF EXISTS edit_sequence_history") && query.exec("DROP TABLE IF EXISTS edit_sequence_versions") && query.exec("DROP TABLE IF EXISTS subtitle_tracks") && query.exec(QStringLiteral("PRAGMA user_version=9")),
+                    && query.exec("DROP TABLE IF EXISTS edit_sequence_history") && query.exec("DROP TABLE IF EXISTS edit_sequence_versions") && query.exec("DROP TABLE IF EXISTS subtitle_tracks") && query.exec(QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")) && query.exec(QStringLiteral("PRAGMA user_version=9")),
                 QStringLiteral("无法准备 schema v9 作品样例：") + query.lastError().text());
         database.close();
     }
@@ -2553,8 +2553,8 @@ void verifySchemaNineToElevenMigration()
         require(database.open(), database.lastError().text());
         QSqlQuery query(database);
         require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next()
-                    && query.value(0).toInt() == 63,
-                QStringLiteral("schema v9 作品没有迁移到 schema v44。"));
+                    && query.value(0).toInt() == 64,
+                QStringLiteral("schema v9 作品没有迁移到 schema v64。"));
         require(query.exec(QStringLiteral(
                     "SELECT count(*) FROM sqlite_master WHERE type='table' "
                     "AND name IN ('shots', 'visual_references', 'shot_script_blocks', "
@@ -2575,8 +2575,8 @@ void verifySchemaNineToElevenMigration()
     const QFileInfoList backups = QDir(QDir(projectPath).filePath(
                                            QStringLiteral("backups/migrations")))
                                       .entryInfoList({QStringLiteral("before-schema-*.sqlite")}, QDir::Files);
-    require(backups.size() == 63 - 9,
-            QStringLiteral("schema v9→v44 逐版本迁移没有分别生成迁移前备份：%1 项。")
+    require(backups.size() == 64 - 9,
+            QStringLiteral("schema v9→v64 逐版本迁移没有分别生成迁移前备份：%1 项。")
                 .arg(backups.size()));
 }
 

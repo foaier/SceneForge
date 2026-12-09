@@ -169,7 +169,7 @@ void verifyFailuresAndMigration()
     db(database, [](auto& connection) {
         sql(connection, "DROP TABLE IF EXISTS voice_authorizations"); sql(connection, "DROP TABLE sound_cues");
         sql(connection, "UPDATE dialogue_lines SET data_json=json_remove(data_json,'$.audioCandidates')");
-        sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=25");
+        sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(connection, "PRAGMA user_version=25");
     });
     db(database, [](auto& connection) { sql(connection, "UPDATE dialogue_lines SET data_json=json_set(data_json,'$.delivery.tone',5)"); });
     const auto brokenOldSchema = bytes(database);
@@ -178,10 +178,10 @@ void verifyFailuresAndMigration()
     require(c.openProject(projectPath) && candidates(c, line).isEmpty() && c.closeProject(), c.errorMessage());
     const auto backups = QDir(QDir(projectPath).filePath("backups/migrations")).entryList({"before-schema-26-*.sqlite"}, QDir::Files);
     require(!backups.isEmpty(), "Audio migration backup missing");
-    db(database, [](auto& connection) { sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=25"); });
+    db(database, [](auto& connection) { sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(connection, "PRAGMA user_version=25"); });
     const auto databaseBytes = bytes(database);
     require(!c.openProject(projectPath) && bytes(database) == databaseBytes, "Conflicting migration overwritten");
-    db(database, [](auto& connection) { sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=29"); });
+    db(database, [](auto& connection) { sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(connection, "PRAGMA user_version=29"); });
     require(c.openProject(projectPath), c.errorMessage());
     imported(c, audio, line, file);
     require(c.closeProject(), c.errorMessage());

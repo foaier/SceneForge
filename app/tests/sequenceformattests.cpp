@@ -204,12 +204,12 @@ void migration()
     require(c.renameEditSequence(f.baseline(), "Historical format") && c.closeProject(), c.errorMessage());
     QString sequenceJson, historyJson;
     database(f.dbPath, [&](auto& db) {
-        sql(db, "PRAGMA user_version=38"); sequenceJson = scalar(db, "SELECT data_json FROM edit_sequence_versions");
+        sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, "PRAGMA user_version=38"); sequenceJson = scalar(db, "SELECT data_json FROM edit_sequence_versions");
         historyJson = scalar(db, "SELECT data_json FROM edit_sequence_history");
     });
     require(c.openProject(f.path) && c.closeProject(), c.errorMessage());
     database(f.dbPath, [&](auto& db) {
-        require(scalar(db, "PRAGMA user_version") == "63" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == sequenceJson
+        require(scalar(db, "PRAGMA user_version") == "64" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == sequenceJson
             && scalar(db, "SELECT data_json FROM edit_sequence_history") == historyJson, "migration rewrote old snapshots");
     });
     const auto backups = QDir(QDir(f.path).filePath("backups/migrations")).entryInfoList({"before-schema-39-*.sqlite"}, QDir::Files);
@@ -220,7 +220,7 @@ void migration()
     });
     for (int mode = 0; mode < 3; ++mode) {
         database(f.dbPath, [&](auto& db) {
-            sql(db, "PRAGMA user_version=38");
+            sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, "PRAGMA user_version=38");
             if (mode == 0) sql(db, "UPDATE edit_sequence_versions SET data_json=json_set(data_json,'$.formatVersion',3,'$.channels',1)");
             if (mode == 1) sql(db, "UPDATE edit_sequence_history SET data_json=json_set(data_json,'$.entries[0].sequence.formatVersion',3,'$.entries[0].sequence.channels',1)");
             if (mode == 2) sql(db, "UPDATE edit_sequence_history SET data_json=json_set(data_json,'$.currentId','bad')");

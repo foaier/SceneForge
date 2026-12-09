@@ -207,20 +207,20 @@ void subtitleWorkloadLimit()
 void migration()
 {
     Fixture f; require(f.c.closeProject(), f.c.errorMessage()); QString content, history;
-    database(f.dbPath, [&](auto& db) { sql(db, "PRAGMA user_version=41"); content = scalar(db, "SELECT data_json FROM edit_sequence_versions"); history = scalar(db, "SELECT data_json FROM edit_sequence_history"); });
+    database(f.dbPath, [&](auto& db) { sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, "PRAGMA user_version=41"); content = scalar(db, "SELECT data_json FROM edit_sequence_versions"); history = scalar(db, "SELECT data_json FROM edit_sequence_history"); });
     require(f.c.openProject(f.path) && f.c.closeProject(), f.c.errorMessage());
-    database(f.dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "63" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == content
+    database(f.dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "64" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == content
         && scalar(db, "SELECT data_json FROM edit_sequence_history") == history, "migration rewrote old bytes"); });
     const auto backups = QDir(QDir(f.path).filePath("backups/migrations")).entryInfoList({"before-schema-42-*.sqlite"}, QDir::Files);
     require(backups.size() == 1, "group migration backup absent");
     database(backups[0].absoluteFilePath(), [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "41"
         && scalar(db, "SELECT data_json FROM edit_sequence_versions") == content, "backup changed source"); });
     require(f.c.openProject(f.path) && f.c.saveEditSequenceGroup(f.snapshot(), {}, f.values(), true) && f.c.closeProject(), f.c.errorMessage());
-    database(f.dbPath, [](auto& db) { sql(db, "PRAGMA user_version=41"); }); auto original = bytes(f.dbPath);
+    database(f.dbPath, [](auto& db) { sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, "PRAGMA user_version=41"); }); auto original = bytes(f.dbPath);
     require(!f.c.openProject(f.path) && bytes(f.dbPath) == original, "future group accepted in legacy DB");
-    database(f.dbPath, [](auto& db) { sql(db, "PRAGMA user_version=42"); });
+    database(f.dbPath, [](auto& db) { sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, "PRAGMA user_version=42"); });
     require(f.c.openProject(f.path) && f.c.undoEditSequence(f.snapshot()) && f.c.closeProject(), f.c.errorMessage());
-    database(f.dbPath, [](auto& db) { sql(db, "PRAGMA user_version=41"); }); original = bytes(f.dbPath);
+    database(f.dbPath, [](auto& db) { sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, "PRAGMA user_version=41"); }); original = bytes(f.dbPath);
     require(!f.c.openProject(f.path) && bytes(f.dbPath) == original, "future group in history accepted");
     std::cout << "PASS v41 backup, unchanged historical JSON and future group refusal in current/history\n";
 }

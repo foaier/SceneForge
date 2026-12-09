@@ -137,19 +137,19 @@ void transactions()
 void migration()
 {
     Fixture f; require(f.c.closeProject(),f.c.errorMessage()); QString old,history;
-    database(f.dbPath,[&](auto& db){sql(db,"PRAGMA user_version=61"); old=scalar(db,"SELECT data_json FROM edit_sequence_versions"); history=scalar(db,"SELECT data_json FROM edit_sequence_history");});
+    database(f.dbPath,[&](auto& db){sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db,"PRAGMA user_version=61"); old=scalar(db,"SELECT data_json FROM edit_sequence_versions"); history=scalar(db,"SELECT data_json FROM edit_sequence_history");});
     require(f.c.openProject(f.path) && f.c.closeProject(),f.c.errorMessage());
-    database(f.dbPath,[&](auto& db){require(scalar(db,"PRAGMA user_version") == "63" && scalar(db,"SELECT data_json FROM edit_sequence_versions") == old
+    database(f.dbPath,[&](auto& db){require(scalar(db,"PRAGMA user_version") == "64" && scalar(db,"SELECT data_json FROM edit_sequence_versions") == old
         && scalar(db,"SELECT data_json FROM edit_sequence_history") == history,"subtitle migration rewrote legacy JSON");});
     const auto backups = QDir(f.path+"/backups/migrations").entryList({"before-schema-62-*.sqlite"},QDir::Files);
     require(backups.size() == 1,"subtitle style migration backup missing");
     database(f.path+"/backups/migrations/"+backups[0],[&](auto& db){require(scalar(db,"PRAGMA user_version") == "61" && scalar(db,"SELECT data_json FROM edit_sequence_versions") == old,"backup changed old schema/data");});
     require(f.c.openProject(f.path),f.c.errorMessage()); f.save(f.request()); require(f.c.closeProject(),f.c.errorMessage());
-    database(f.dbPath,[](auto& db){sql(db,"PRAGMA user_version=61");}); auto before = bytes(f.dbPath);
+    database(f.dbPath,[](auto& db){sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db,"PRAGMA user_version=61");}); auto before = bytes(f.dbPath);
     require(!f.c.openProject(f.path) && bytes(f.dbPath) == before,"future current subtitle style accepted");
-    database(f.dbPath,[](auto& db){sql(db,"PRAGMA user_version=62");});
+    database(f.dbPath,[](auto& db){sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db,"PRAGMA user_version=62");});
     require(f.c.openProject(f.path) && f.c.undoEditSequence(f.snapshot()) && f.c.closeProject(),f.c.errorMessage());
-    database(f.dbPath,[](auto& db){sql(db,"PRAGMA user_version=61");}); before = bytes(f.dbPath);
+    database(f.dbPath,[](auto& db){sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db,"PRAGMA user_version=61");}); before = bytes(f.dbPath);
     require(!f.c.openProject(f.path) && bytes(f.dbPath) == before,"future historical subtitle style accepted");
     std::cout << "PASS schema61 backup, schema62 upgrade, original JSON and premature current/history rejection\n";
 }

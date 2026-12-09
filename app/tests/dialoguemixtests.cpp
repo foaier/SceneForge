@@ -142,18 +142,18 @@ void workflow(const QString& root)
     require(!clip(c, zh).contains("mixSettings") && bytes(voiceFile) == original && clip(c, zh, 1).value("id") == alternative, "reset/source invariant failed");
     require(c.closeProject(), c.errorMessage());
     QString legacy;
-    db(database, [&](auto& connection) { legacy = scalar(connection, "SELECT group_concat(data_json,'|') FROM dialogue_lines"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=33"); });
+    db(database, [&](auto& connection) { legacy = scalar(connection, "SELECT group_concat(data_json,'|') FROM dialogue_lines"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(connection, "PRAGMA user_version=33"); });
     require(c.openProject(path) && c.closeProject(), c.errorMessage());
-    db(database, [&](auto& connection) { require(scalar(connection, "PRAGMA user_version") == "63" && scalar(connection, "SELECT group_concat(data_json,'|') FROM dialogue_lines") == legacy, "migration rewrote legacy JSON"); });
+    db(database, [&](auto& connection) { require(scalar(connection, "PRAGMA user_version") == "64" && scalar(connection, "SELECT group_concat(data_json,'|') FROM dialogue_lines") == legacy, "migration rewrote legacy JSON"); });
     require(!QDir(QDir(path).filePath("backups/migrations")).entryList({"before-schema-34-*.sqlite"}, QDir::Files).isEmpty(), "missing migration backup");
-    db(database, [](auto& connection) { sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=33"); sql(connection, "UPDATE dialogue_lines SET data_json=json_set(data_json,'$.audioCandidates[0].mixSettings',json('{\"gain\":1,\"muted\":false}'))"); });
+    db(database, [](auto& connection) { sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(connection, "PRAGMA user_version=33"); sql(connection, "UPDATE dialogue_lines SET data_json=json_set(data_json,'$.audioCandidates[0].mixSettings',json('{\"gain\":1,\"muted\":false}'))"); });
     QByteArray savedBytes;
     for (int version : {25, 26, 31, 32, 33}) {
         db(database, [&](auto& connection) { sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=" + QString::number(version)); });
         savedBytes = bytes(database);
         require(!c.openProject(path) && bytes(database) == savedBytes, "future default settings partially migrated schema " + QString::number(version));
     }
-    db(database, [](auto& connection) { sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, "PRAGMA user_version=34"); sql(connection, "UPDATE dialogue_lines SET data_json=json_set(data_json,'$.audioCandidates[0].mixSettings.gain','bad')"); });
+    db(database, [](auto& connection) { sql(connection, "DROP TABLE IF EXISTS edit_sequence_history"); sql(connection, "DROP TABLE IF EXISTS edit_sequence_versions"); sql(connection, "DROP TABLE IF EXISTS subtitle_tracks"); sql(connection, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(connection, "PRAGMA user_version=34"); sql(connection, "UPDATE dialogue_lines SET data_json=json_set(data_json,'$.audioCandidates[0].mixSettings.gain','bad')"); });
     savedBytes = bytes(database); require(!c.openProject(path) && bytes(database) == savedBytes, "corrupt settings accepted/changed");
     std::cout << "PASS actual PCM gain, silent dialogue/ducking, original/take/language isolation, stale/busy/atomic failure, reopen/copy/package, v33 migration and premature-field rejection before any v25/v26/v31/v32/v33 write\n";
 }

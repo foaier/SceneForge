@@ -149,12 +149,12 @@ void migrationsAndCorruption()
     QString snapshot;
     database(f.databasePath, [&](auto& db) {
         snapshot = scalar(db, "SELECT data_json FROM edit_sequence_versions");
-        sql(db, "DROP TABLE edit_sequence_history"); sql(db, "PRAGMA user_version=37");
+        sql(db, "DROP TABLE edit_sequence_history"); sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, "PRAGMA user_version=37");
     });
     require(c.openProject(f.path) && f.history()["entries"].toList().size() == 1 && f.name() == "Saved before upgrade", c.errorMessage());
     require(c.closeProject(), c.errorMessage());
     database(f.databasePath, [&](auto& db) {
-        require(scalar(db, "PRAGMA user_version") == "63" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == snapshot,
+        require(scalar(db, "PRAGMA user_version") == "64" && scalar(db, "SELECT data_json FROM edit_sequence_versions") == snapshot,
             "migration changed source sequence");
     });
     const auto backups = QDir(QDir(f.path).filePath("backups/migrations")).entryInfoList({"before-schema-38-*.sqlite"}, QDir::Files);
@@ -163,7 +163,7 @@ void migrationsAndCorruption()
         require(scalar(db, "PRAGMA user_version") == "37" && !db.tables().contains("edit_sequence_history")
             && scalar(db, "SELECT data_json FROM edit_sequence_versions") == snapshot, "backup failed to preserve old state");
     });
-    database(f.databasePath, [](auto& db) { sql(db, "PRAGMA user_version=37"); });
+    database(f.databasePath, [](auto& db) { sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, "PRAGMA user_version=37"); });
     auto before = bytes(f.databasePath);
     require(!c.openProject(f.path) && before == bytes(f.databasePath), "future table conflict modified old database");
     database(f.databasePath, [](auto& db) { sql(db, "DROP TABLE edit_sequence_history"); sql(db, "CREATE VIEW edit_sequence_history AS SELECT 1 AS blocked"); });

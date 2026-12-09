@@ -87,6 +87,29 @@ void rejectedAutomationPreservesOutput()
         "rejected automation changed the previous output");
 }
 
+void processorValidation()
+{
+    QList<SequenceAudioEffect> effects{
+        defaultSequenceAudioEffect("eqLow", "4f4c2e64-6c70-4bc0-9416-d6f4e8a2d801"),
+        defaultSequenceAudioEffect("compressor", "2a90a27a-b5ab-462c-9650-fc0ee563ba45"),
+        defaultSequenceAudioEffect("denoise", "b2e06eef-727c-4d9f-8b75-834b0c773923"),
+        defaultSequenceAudioEffect("reverb", "529c6d07-e7c2-4d56-9f67-523a98ab9ab8"),
+        defaultSequenceAudioEffect("limiter", "35ba4406-70f4-4b40-a1e3-34a3d437951c")};
+    QString error;
+    require(validateSequenceAudioEffects(effects, &error), "valid processor stack rejected");
+    effects[0].parameters["gainDb"] = 18.1;
+    require(!validateSequenceAudioEffects(effects, &error) && error.contains("范围"), "out-of-range EQ accepted");
+    effects[0].parameters["gainDb"] = 18; effects[1].parameters.remove("ratio");
+    require(!validateSequenceAudioEffects(effects, &error), "missing compressor parameter accepted");
+    effects[1] = defaultSequenceAudioEffect("limiter", "2a90a27a-b5ab-462c-9650-fc0ee563ba45");
+    effects[1].parameters["attackMs"] = .09;
+    require(!validateSequenceAudioEffects(effects, &error), "sub-minimum lookahead limiter attack accepted");
+    effects[1].parameters["attackMs"] = 5; effects[1].parameters["releaseMs"] = 8000.1;
+    require(!validateSequenceAudioEffects(effects, &error), "over-maximum lookahead limiter release accepted");
+    effects[1] = defaultSequenceAudioEffect("unknown", "2a90a27a-b5ab-462c-9650-fc0ee563ba45");
+    require(!validateSequenceAudioEffects(effects, &error), "unknown processor kind accepted");
+}
+
 } // namespace
 
 int main()
@@ -95,7 +118,8 @@ int main()
         retainedSourcePosition();
         fractionalNativeTrim();
         rejectedAutomationPreservesOutput();
-        std::cout << "PASS source-time automation survives trimming and positive/negative fractional phase; invalid mapping preserves output\n";
+        processorValidation();
+        std::cout << "PASS source-time automation survives trimming and positive/negative fractional phase; processor types and parameters are strictly validated\n";
         return 0;
     } catch (const std::exception& exception) {
         std::cerr << "FAIL " << exception.what() << '\n';

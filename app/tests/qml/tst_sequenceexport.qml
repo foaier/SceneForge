@@ -1,0 +1,290 @@
+import QtQuick
+import QtQuick.Controls
+import QtTest
+import "../../qml" as SceneForgeApp
+
+TestCase {
+    name: "SequenceExportWorkflow"
+    when: windowShown
+    property var appWindow: null
+    property string version: ""
+    Component { id: main; SceneForgeApp.Main { visible: true; width: 1024; height: 760 } }
+
+    function control(item, name) {
+        var found = findChild(item, name)
+        if (found) return found
+        if (item && item.objectName === name) return item
+        for (var child of (item ? item.children || [] : [])) { found = control(child, name); if (found) return found }
+        return null
+    }
+    function snapshot() { return projectController.editSequenceSnapshot(version) }
+    function localUrl(path) { return "file:///" + path.replace(/\\/g, "/") }
+
+    function init() {
+        failOnWarning(/file:.*(SequenceExport|SequenceManagerDialog).*qml/)
+        verify(sequenceProbeAvailable && sequencePlaybackAvailable)
+        verify(projectController.setLibraryRoot(documentExportDirectory + "/sequence-export-" + Date.now() + "-" + Math.random()))
+        verify(projectController.createProject("成片输出", "", "series"))
+        verify(projectController.createScene()); verify(projectController.createShot(projectController.scenes[0].id))
+        version = projectController.createEditSequence(projectController.editSequenceSnapshot(), "测试剪辑", "中文", 25, 1, 320, 180)
+        verify(version.length > 0)
+        appWindow = main.createObject(null); verify(appWindow !== null)
+        appWindow.requestActivate(); tryCompare(appWindow, "active", true)
+    }
+
+    function cleanup() {
+        sequenceExportController.cancel(); tryCompare(sequenceExportController, "busy", false, 30000); sequenceExportController.reset()
+        sequenceSourceController.cancel(); tryCompare(sequenceSourceController, "busy", false, 15000); sequenceSourceController.clearReview()
+        sequencePreviewController.cancel(); tryCompare(sequencePreviewController, "busy", false, 45000); sequencePreviewController.reset()
+        videoProxyController.cancel(); tryCompare(videoProxyController, "busy", false, 30000); videoProxyController.reset()
+        if (appWindow) appWindow.destroy()
+        appWindow = null
+        projectController.retrySave(); tryCompare(projectController, "saveStatus", "saved", 5000)
+        verify(projectController.closeProject())
+    }
+
+    function addKnownVideo() {
+        verify(projectController.importShotMediaAsset(projectController.shots[0].id, "video", localRec709VideoFixture, "video_reference"))
+        var before = snapshot(), choices = sequenceSourceController.choices(before, "video")
+        verify(choices.length > 0)
+        verify(sequenceSourceController.add(before, before.sequence.videoTracks[0].id, choices[0].key, 0, 0))
+        tryCompare(sequenceSourceController, "busy", false, 30000)
+        compare(sequenceSourceController.status, "completed", sequenceSourceController.message)
+    }
+
+    function addKnownAudio() {
+        verify(projectController.importShotMediaAsset(projectController.shots[0].id, "audio", localAudioExportFixture, "audio_other"))
+        var before = snapshot(), track = before.sequence.audioTracks[0].id
+        var choices = sequenceSourceController.choices(before, "audio")
+        verify(choices.length > 0)
+        verify(sequenceSourceController.add(before, track, choices[0].key, 0, 0))
+        tryCompare(sequenceSourceController, "busy", false, 30000)
+        compare(sequenceSourceController.status, "completed", sequenceSourceController.message)
+        compare(projectController.editSequenceSnapshot(version).sequence.audioTracks[0].clips.length, 1)
+    }
+
+    function addHdrVideo() {
+        verify(projectController.importShotMediaAsset(projectController.shots[0].id, "video", localHdrVideoFixture, "video_reference"))
+        var before = snapshot(), track = before.sequence.videoTracks[0].id
+        var choice = sequenceSourceController.choices(before, "video")[0]
+        verify(choice)
+        verify(sequenceSourceController.add(before, track, choice.key, 0, 0))
+        tryCompare(sequenceSourceController, "busy", false, 30000)
+        compare(sequenceSourceController.status, "confirmation_required", sequenceSourceController.message)
+        verify(sequenceSourceController.supportReport.requiresConfirmation)
+        verify(sequenceSourceController.confirmLimited(sequenceSourceController.reviewToken, true))
+        tryCompare(sequenceSourceController, "busy", false, 30000)
+        compare(sequenceSourceController.status, "completed", sequenceSourceController.message)
+    }
+
+    function openExport() {
+        var manager = findChild(appWindow, "sequenceManagerDialog")
+        manager.showManager(version); tryCompare(manager, "opened", true)
+        control(manager.contentItem, "openSequenceExport").clicked()
+        var dialog = findChild(appWindow, "sequenceExportDialog"); tryCompare(dialog, "opened", true)
+        return dialog
+    }
+
+    function prepareAndAcknowledge(dialog) {
+        verify(dialog.planReady, JSON.stringify(dialog.planView))
+        control(dialog.contentItem, "prepareSequenceExport").clicked()
+        tryCompare(sequenceExportController, "busy", false, 90000)
+        verify(sequenceExportController.status === "preview" || sequenceExportController.status === "confirmation_required",
+            sequenceExportController.message)
+        if (sequenceExportController.status === "confirmation_required") {
+            var limited = control(dialog.contentItem, "sequenceExportLimitedReview")
+            verify(limited.visible); limited.forceActiveFocus(); tryCompare(limited, "activeFocus", true); keyClick(Qt.Key_Space)
+            verify(limited.checked)
+            control(dialog.contentItem, "confirmSequenceExportLimited").clicked()
+        }
+        compare(sequenceExportController.status, "preview", sequenceExportController.message)
+        var acknowledgement = control(dialog.contentItem, "sequenceExportAcknowledgement")
+        verify(acknowledgement.visible); acknowledgement.forceActiveFocus(); tryCompare(acknowledgement, "activeFocus", true)
+        keyClick(Qt.Key_Space); verify(acknowledgement.checked)
+        verify(sequenceExportController.canExport, sequenceExportController.message)
+    }
+
+    function test_completeExportIndependentDecodeProvenanceAndNoOverwrite() {
+        addKnownVideo()
+        var before = JSON.stringify(snapshot()), dialog = openExport()
+        verify(dialog.planReady)
+        compare(dialog.planView.frameCount, 25); compare(dialog.planView.audioSampleCount, 48000)
+        compare(dialog.planView.width, 320); compare(dialog.planView.height, 180)
+        prepareAndAcknowledge(dialog)
+        compare(JSON.stringify(snapshot()), before)
+
+        var stem = documentExportDirectory + "/sequence-export-complete-" + Date.now()
+        verify(sequenceExportController.exportTo(localUrl(stem)))
+        tryCompare(sequenceExportController, "busy", false, 120000)
+        compare(sequenceExportController.status, "completed", sequenceExportController.message)
+        var result = sequenceExportController.report
+        var outputDigest = result.outputSha256
+        compare(result.encodedMedia.videoFrameCount, 25)
+        compare(result.encodedMedia.width, 320); compare(result.encodedMedia.height, 180)
+        compare(result.encodedMedia.frameRateNumerator, 25); compare(result.encodedMedia.frameRateDenominator, 1)
+        compare(result.encodedMedia.audioSampleCount, 48000); compare(result.encodedMedia.audioSampleRate, 48000)
+        compare(result.encodedMedia.audioChannels, 2); compare(result.encodedMedia.colorSpace, "bt709")
+        compare(result.encodedMedia.colorPrimaries, "bt709"); compare(result.encodedMedia.colorTransfer, "bt709")
+        var outputPath = stem + ".mp4"
+        verify(accessibilityTestProbe.localFileSize(outputPath) > 0)
+        var manifest = accessibilityTestProbe.readLocalJsonObject(stem + ".sceneforge.json")
+        verify(manifest.ok)
+        compare(manifest.object.outputSha256, outputDigest)
+        compare(manifest.object.encodedMedia.audioSampleCount, 48000)
+        verify(manifest.object.sources.length > 0)
+        compare(JSON.stringify(snapshot()), before)
+        var exportedBytes = result.outputBytes
+        verify(exportedBytes > 0)
+
+        dialog.showExport(snapshot())
+        prepareAndAcknowledge(dialog)
+        verify(!sequenceExportController.exportTo(localUrl(outputPath)))
+        verify(sequenceExportController.message.indexOf("不会覆盖") >= 0)
+        compare(accessibilityTestProbe.localFileSize(outputPath), exportedBytes)
+    }
+
+    function test_cancelDoesNotPublishAnyPart() {
+        addKnownVideo()
+        var dialog = openExport(); prepareAndAcknowledge(dialog)
+        var stem = documentExportDirectory + "/sequence-export-cancel-" + Date.now()
+        verify(sequenceExportController.exportTo(localUrl(stem)))
+        sequenceExportController.cancel()
+        tryCompare(sequenceExportController, "busy", false, 30000)
+        compare(sequenceExportController.status, "cancelled", sequenceExportController.message)
+        compare(sequenceExportController.outputUrl.toString(), "")
+        compare(accessibilityTestProbe.localFileSize(stem + ".mp4"), -1)
+        compare(accessibilityTestProbe.localFileSize(stem + ".sceneforge.json"), -1)
+        compare(snapshot().sequence.videoTracks[0].clips.length, 1)
+    }
+
+    function test_audioMixExportsAsPcmWavWithProvenanceAndNoOverwrite() {
+        addKnownAudio()
+        var before = JSON.stringify(snapshot()), dialog = openExport()
+        verify(dialog.planReady)
+        compare(dialog.planView.audioSampleCount, 48000)
+        prepareAndAcknowledge(dialog)
+        var button = control(dialog.contentItem, "chooseSequenceAudioExportDestination")
+        verify(button && button.visible && button.enabled)
+
+        var stem = documentExportDirectory + "/sequence-audio-export-" + Date.now()
+        var outputPath = stem + ".wav"
+        verify(sequenceExportController.exportAudioTo(localUrl(stem)))
+        tryCompare(sequenceExportController, "busy", false, 120000)
+        compare(sequenceExportController.status, "completed", sequenceExportController.message)
+        var result = sequenceExportController.report
+        var outputDigest = result.outputSha256
+        compare(result.container, "wav"); compare(result.audioCodec, "pcm_s16le")
+        compare(result.audioSampleRate, 48000); compare(result.audioChannels, 2)
+        compare(result.audioSampleCount, 48000); compare(result.audioDataBytes, 48000 * 2 * 2)
+        compare(result.published, true)
+        var inspection = accessibilityTestProbe.inspectPcmWav(outputPath)
+        verify(inspection.ok, "PCM WAV 结构或 FFmpeg 独立解码失败")
+        compare(inspection.sampleRate, 48000); compare(inspection.channels, 2)
+        compare(inspection.bitsPerSample, 16); compare(inspection.sampleCount, 48000)
+        verify(inspection.nonZeroSamples > 0, "已添加的非静音轨道未出现在混音中")
+
+        var manifestPath = stem + ".sceneforge.json"
+        var manifest = accessibilityTestProbe.readLocalJsonObject(manifestPath)
+        verify(manifest.ok)
+        compare(manifest.object.container, "wav"); compare(manifest.object.audioCodec, "pcm_s16le")
+        compare(manifest.object.outputSha256, result.outputSha256)
+        compare(manifest.object.audioSampleCount, 48000)
+        verify(manifest.object.sources.length > 0)
+        verify(manifest.object.sources.some(function(source) { return source.sourceSha256 && source.sourceSha256.length === 64 }))
+        verify(!Object.prototype.hasOwnProperty.call(manifest.object, "published"))
+        compare(JSON.stringify(snapshot()), before)
+
+        var originalBytes = accessibilityTestProbe.localFileSize(outputPath)
+        verify(originalBytes > 44)
+        dialog.showExport(snapshot()); prepareAndAcknowledge(dialog)
+        verify(!sequenceExportController.exportAudioTo(localUrl(outputPath)))
+        verify(sequenceExportController.message.indexOf("不会覆盖") >= 0)
+        compare(accessibilityTestProbe.localFileSize(outputPath), originalBytes)
+        compare(accessibilityTestProbe.readLocalJsonObject(manifestPath).object.outputSha256, outputDigest)
+        compare(JSON.stringify(snapshot()), before)
+    }
+
+    function test_cancelAudioExportDoesNotPublishAnyPart() {
+        addKnownAudio()
+        var dialog = openExport(); prepareAndAcknowledge(dialog)
+        var stem = documentExportDirectory + "/sequence-audio-cancel-" + Date.now()
+        verify(sequenceExportController.exportAudioTo(localUrl(stem)))
+        sequenceExportController.cancel()
+        tryCompare(sequenceExportController, "busy", false, 30000)
+        compare(sequenceExportController.status, "cancelled", sequenceExportController.message)
+        compare(sequenceExportController.outputUrl.toString(), "")
+        compare(accessibilityTestProbe.localFileSize(stem + ".wav"), -1)
+        compare(accessibilityTestProbe.localFileSize(stem + ".sceneforge.json"), -1)
+        compare(projectController.editSequenceSnapshot(version).sequence.audioTracks[0].clips.length, 1)
+    }
+
+    function test_pqSourceExportsAsCheckedRec709() {
+        if (!localHdrVideoFixture || !localHdrVideoFixture.toString()) skip("未配置已验证的本机 FFmpeg 测试编码器")
+        addHdrVideo()
+        var before = JSON.stringify(snapshot()), dialog = openExport()
+        prepareAndAcknowledge(dialog)
+        verify(sequenceExportController.report.compatibility.requiresConfirmation)
+        verify(sequenceExportController.report.compatibility.sources.some(function(source) { return source.status === "limited" }))
+        compare(JSON.stringify(snapshot()), before)
+
+        var stem = documentExportDirectory + "/sequence-export-pq-rec709-" + Date.now()
+        verify(sequenceExportController.exportTo(localUrl(stem)))
+        tryCompare(sequenceExportController, "busy", false, 120000)
+        compare(sequenceExportController.status, "completed", sequenceExportController.message)
+        var result = sequenceExportController.report
+        compare(result.encodedMedia.videoFrameCount, 25)
+        compare(result.encodedMedia.colorSpace, "bt709")
+        compare(result.encodedMedia.colorPrimaries, "bt709")
+        compare(result.encodedMedia.colorTransfer, "bt709")
+        var outputFrame = accessibilityTestProbe.decodeVideoFramePng(stem + ".mp4",
+            documentImportScreenshotPath + ".sequence-export-pq-rec709.png")
+        verify(outputFrame.ok, "导出后第一帧无法独立解码为 PNG")
+        compare(outputFrame.width, 320); compare(outputFrame.height, 180)
+        verify(outputFrame.maximumLuma - outputFrame.minimumLuma > 20, JSON.stringify(outputFrame))
+        verify(outputFrame.meanRed + outputFrame.meanGreen + outputFrame.meanBlue > 30, JSON.stringify(outputFrame))
+        compare(result.sources.length, 1)
+        compare(result.sources[0].sourceMode, "original")
+        var manifest = accessibilityTestProbe.readLocalJsonObject(stem + ".sceneforge.json")
+        verify(manifest.ok)
+        compare(manifest.object.encodedMedia.colorTransfer, "bt709")
+        compare(manifest.object.sources[0].sourceMode, "original")
+        compare(manifest.object.sources[0].sourceSha256, result.sources[0].sourceSha256)
+        compare(JSON.stringify(snapshot()), before)
+    }
+
+    function test_exportResolvesProxyPreviewBackToOriginal() {
+        addKnownVideo()
+        var baseline = snapshot(), clipsBefore = JSON.stringify(baseline.sequence.videoTracks[0].clips)
+        var assets = videoProxyController.assets(baseline)
+        compare(assets.length, 1)
+        verify(videoProxyController.inspect(baseline, assets[0].id, 0, 320))
+        tryCompare(videoProxyController, "busy", false, 30000)
+        compare(videoProxyController.status, "review", videoProxyController.message)
+        verify(videoProxyController.generate(true))
+        tryCompare(videoProxyController, "busy", false, 30000)
+        compare(videoProxyController.report.state, "ready", videoProxyController.message)
+
+        verify(sequencePreviewController.start(snapshot(), 0, 25, 320, false, true))
+        tryCompare(sequencePreviewController, "busy", false, 45000)
+        compare(sequencePreviewController.status, "completed", sequencePreviewController.message)
+        compare(sequencePreviewController.report.videoSourceMode, "proxy")
+        compare(sequencePreviewController.report.videoProxies.length, 1)
+        compare(JSON.stringify(snapshot().sequence.videoTracks[0].clips), clipsBefore)
+
+        var dialog = openExport()
+        prepareAndAcknowledge(dialog)
+        var stem = documentExportDirectory + "/sequence-export-original-after-proxy-" + Date.now()
+        verify(sequenceExportController.exportTo(localUrl(stem)))
+        tryCompare(sequenceExportController, "busy", false, 120000)
+        compare(sequenceExportController.status, "completed", sequenceExportController.message)
+        var result = sequenceExportController.report
+        compare(result.sources.length, 1)
+        compare(result.sources[0].sourceMode, "original")
+        compare(result.sources[0].sourceSha256.length, 64)
+        var manifest = accessibilityTestProbe.readLocalJsonObject(stem + ".sceneforge.json")
+        verify(manifest.ok)
+        compare(manifest.object.sources[0].sourceMode, "original")
+        compare(manifest.object.sources[0].sourceSha256, result.sources[0].sourceSha256)
+        compare(JSON.stringify(snapshot().sequence.videoTracks[0].clips), clipsBefore)
+    }
+}
