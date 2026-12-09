@@ -8,16 +8,6 @@ SequenceAudioReader::SequenceAudioReader(std::shared_ptr<const SequenceRenderSna
 {
     if (!m_snapshot || !validateSequenceRenderSnapshot(*m_snapshot, nullptr))
         throw std::invalid_argument("Invalid sequence render snapshot");
-    std::vector<std::pair<qint64, qint64>> ranges;
-    for (const auto& track : m_snapshot->sequence.audioTracks) if (!track.muted) for (const auto& clip : track.clips)
-        if (!clip.muted && !clip.dialogueId.isEmpty()) ranges.emplace_back(clip.startSample,
-            clip.startSample + project::sequenceAudioSampleCount(clip));
-    std::sort(ranges.begin(), ranges.end());
-    for (const auto& range : ranges) {
-        if (!m_dialogueRanges.empty() && range.first <= m_dialogueRanges.back().second)
-            m_dialogueRanges.back().second = std::max(m_dialogueRanges.back().second, range.second);
-        else m_dialogueRanges.push_back(range);
-    }
 }
 qint64 SequenceAudioReader::lengthSamples() const
 {
@@ -37,33 +27,88 @@ qint64 SequenceAudioReader::lengthSamples() const
 bool SequenceAudioReader::readTrack(int trackIndex, qint64 firstSample, qint64 sampleCount,
     const std::atomic_bool& cancelled, std::vector<StereoSample>* output, QString* error)
 {
+    return readTrackInternal(trackIndex, firstSample, sampleCount, cancelled, output, error, true);
+}
+bool SequenceAudioReader::readTrackInternal(int trackIndex, qint64 firstSample, qint64 sampleCount,
+    const std::atomic_bool& cancelled, std::vector<StereoSample>* output, QString* error,
+    bool applyDialoguePriority)
+{
     if (error) error->clear();
     const auto fail = [&](const QString& message) { if (error) *error = message; return false; };
-    if (!output || !m_snapshot || firstSample < 0 || sampleCount <= 0 || sampleCount > 48000
+    if (!output || !m_snapshot || firstSample < 0 || sampleCount <= 0
+        || sampleCount > (applyDialoguePriority ? 48000 : 50000)
         || firstSample > 86400LL * 48000 - sampleCount) return fail(QStringLiteral("序列声音读取范围或准备状态无效。"));
     const auto& sequence = m_snapshot->sequence;
     if (trackIndex < 0 || trackIndex >= sequence.audioTracks.size()) return fail(QStringLiteral("序列声音轨已失效。"));
     if (cancelled.load()) return fail(QStringLiteral("序列声音读取已取消。"));
     std::vector<StereoSample> result(static_cast<size_t>(sampleCount), {0, 0});
     const auto& track = sequence.audioTracks[trackIndex];
-    // 绝对采样位置决定包络，分块、跳读和重叠对白都不会重复衰减或重置过渡。
+    // 对白优先使用实际对白 PCM 电平，而不是只按对白片段时间段避让。为了让
+    // 任意顺序读取与连续读取完全一致，20 ms 起落过渡用当前块的目标电平前缀和
+    // 计算，不依赖上一次 readTrack 调用留下的状态。
     std::vector<double> duckGain;
-    if (!track.muted && std::any_of(track.clips.cbegin(), track.clips.cend(), [&](const auto& clip) {
+    if (applyDialoguePriority && !track.muted && std::any_of(track.clips.cbegin(), track.clips.cend(), [&](const auto& clip) {
         return !clip.muted && m_snapshot->duckedClipIds.contains(clip.id);
     })) {
-        duckGain.assign(static_cast<size_t>(sampleCount), 1.0);
-        constexpr qint64 ramp = 960; // 48 kHz 下前后各 20 ms，保持与单镜头混音一致。
-        auto range = std::lower_bound(m_dialogueRanges.cbegin(), m_dialogueRanges.cend(), firstSample,
-            [](const auto& item, qint64 sample) { return item.second + ramp <= sample; });
-        for (; range != m_dialogueRanges.cend() && range->first - ramp < firstSample + sampleCount; ++range) {
-            if (cancelled.load()) return fail(QStringLiteral("序列声音读取已取消。"));
-            const auto begin = std::max(firstSample, range->first - ramp), end = std::min(firstSample + sampleCount, range->second + ramp);
-            for (auto sample = begin; sample < end; ++sample) {
-                const double amount = sample < range->first ? double(sample - range->first + ramp) / ramp
-                    : sample >= range->second ? double(range->second + ramp - sample) / ramp : 1.0;
-                auto& gain = duckGain[static_cast<size_t>(sample - firstSample)];
-                gain = std::min(gain, 1.0 - .75 * amount);
+        constexpr qint64 ramp = 960; // 20 ms at 48 kHz
+        const qint64 expandedFirst = std::max<qint64>(0, firstSample - ramp);
+        const qint64 expandedCount = sampleCount + (firstSample - expandedFirst) + ramp;
+        std::vector<StereoSample> dialogue(static_cast<size_t>(expandedCount), {0, 0});
+        for (int dialogueTrack = 0; dialogueTrack < sequence.audioTracks.size(); ++dialogueTrack) {
+            const auto& candidate = sequence.audioTracks[dialogueTrack];
+            if (candidate.muted) continue;
+            bool hasDialogue = false;
+            for (const auto& clip : candidate.clips)
+                if (!clip.muted && !clip.dialogueId.isEmpty()) { hasDialogue = true; break; }
+            if (!hasDialogue) continue;
+            std::vector<StereoSample> block;
+            if (!readTrackInternal(dialogueTrack, expandedFirst, expandedCount, cancelled, &block, error, false)) return false;
+            for (size_t i = 0; i < dialogue.size(); ++i) {
+                dialogue[i][0] += block[i][0]; dialogue[i][1] += block[i][1];
+                if (!std::isfinite(dialogue[i][0]) || !std::isfinite(dialogue[i][1]))
+                    return fail(QStringLiteral("对白侧链电平出现非有限采样。"));
             }
+        }
+        constexpr double gate = 0.015848931924611134; // -36 dBFS
+        constexpr double knee = 0.25; // -12 dBFS
+        std::vector<double> target(static_cast<size_t>(expandedCount), 0.0);
+        std::vector<double> prefix(static_cast<size_t>(expandedCount + 1), 0.0), weighted(static_cast<size_t>(expandedCount + 1), 0.0);
+        for (qint64 i = 0; i < expandedCount; ++i) {
+            const auto level = std::max(std::abs(dialogue[static_cast<size_t>(i)][0]),
+                std::abs(dialogue[static_cast<size_t>(i)][1]));
+            target[static_cast<size_t>(i)] = std::clamp((level - gate) / (knee - gate), 0.0, 1.0);
+            prefix[static_cast<size_t>(i + 1)] = prefix[static_cast<size_t>(i)] + target[static_cast<size_t>(i)];
+            weighted[static_cast<size_t>(i + 1)] = weighted[static_cast<size_t>(i)] + target[static_cast<size_t>(i)] * double(i);
+        }
+        duckGain.resize(static_cast<size_t>(sampleCount), 1.0);
+        for (qint64 i = 0; i < sampleCount; ++i) {
+            if (cancelled.load()) return fail(QStringLiteral("序列声音读取已取消。"));
+            const qint64 k = i + firstSample - expandedFirst;
+            const auto sumRange = [&](qint64 begin, qint64 end) {
+                if (begin >= end) return 0.0;
+                begin = std::max<qint64>(0, begin); end = std::min(expandedCount, end);
+                return prefix[static_cast<size_t>(end)] - prefix[static_cast<size_t>(begin)];
+            };
+            const auto weightedRange = [&](qint64 begin, qint64 end) {
+                if (begin >= end) return 0.0;
+                begin = std::max<qint64>(0, begin); end = std::min(expandedCount, end);
+                return weighted[static_cast<size_t>(end)] - weighted[static_cast<size_t>(begin)];
+            };
+            // 对称三角窗保留实际对白电平，并在前后各约 20 ms 内平滑起落；
+            // 扩展读取范围使单采样、分块和跳读使用同一绝对侧链上下文。
+            const qint64 leftBegin = k - ramp, leftEnd = k + 1;
+            const qint64 rightBegin = k + 1, rightEnd = k + ramp + 1;
+            const auto leftSum = (weightedRange(leftBegin, leftEnd) - double(leftBegin - 1) * sumRange(leftBegin, leftEnd));
+            const auto rightSum = (double(rightEnd) * sumRange(rightBegin, rightEnd) - weightedRange(rightBegin, rightEnd));
+            // Use the actual active side-chain samples as a bounded window.
+            // Normalize by active weight so a constant dialogue level reaches
+            // the configured attenuation even when the 20 ms window straddles
+            // silence at a clip boundary.
+            const auto activeWeight = sumRange(leftBegin, leftEnd) + sumRange(rightBegin, rightEnd);
+            const auto amount = activeWeight > 1e-12
+                ? std::clamp((leftSum + rightSum) / (double(ramp + 1) * activeWeight), 0.0, 1.0)
+                : 0.0;
+            duckGain[static_cast<size_t>(i)] = 1.0 - .75 * amount;
         }
     }
     if (!track.muted) for (const auto& clip : track.clips) {
@@ -99,7 +144,7 @@ bool SequenceAudioReader::readTrack(int trackIndex, qint64 firstSample, qint64 s
         if (clip.automation && !project::renderSequenceAudioAutomation(clip,begin-clip.startSample,end-begin,cancelled,&automation,&failure))
             return fail(failure);
         const double gain = std::pow(10.0, clip.gainDb / 20.0);
-        const bool ducked = m_snapshot->duckedClipIds.contains(clip.id);
+        const bool ducked = applyDialoguePriority && m_snapshot->duckedClipIds.contains(clip.id);
         for (qint64 i = begin; i < end; ++i) for (int channel = 0; channel < 2; ++channel) {
             const double value = result[static_cast<size_t>(i - firstSample)][channel]
                 + samples[static_cast<size_t>(i - begin)][channel] * gain

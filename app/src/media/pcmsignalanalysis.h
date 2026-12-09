@@ -14,4 +14,7 @@ struct SignalAnalysisResult {
 SignalAnalysisResult analyzePcmSignal(const QString& path, const WaveAudioInfo& expected,
     qint64 firstFrame, qint64 endFrame, const std::atomic_bool& cancelled,
     const std::function<void(int)>& progress = {});
+// Analyze an isolated raw PCM render (for example the verified timeline mix), without a WAV header.
+SignalAnalysisResult analyzeRawPcmSignal(const QString& path, const WaveAudioInfo& format,
+    const std::atomic_bool& cancelled, const std::function<void(int)>& progress = {});
 }

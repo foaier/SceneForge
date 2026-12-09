@@ -31,7 +31,7 @@ qint64 pcmMixDurationFrames(const QList<PcmMixSource>& sources, QString* error)
 }
 PcmMixResult renderPcmMixBlocks(const QList<PcmMixSource>& sources, qint64 firstFrame, qint64 endFrame,
     const std::function<bool(const QByteArray&, QString*)>& writeBlock, const std::atomic_bool& cancelled,
-    double duckGain, int duckRampMilliseconds, int blockFrames)
+    double duckGain, int duckRampMilliseconds, int blockFrames, bool adaptiveDialoguePriority)
 {
     PcmMixResult result;
     const auto stop = [&] {
@@ -56,14 +56,52 @@ PcmMixResult renderPcmMixBlocks(const QList<PcmMixSource>& sources, qint64 first
             if (stop()) return result;
             if (!source.muted && source.gain > 0) resamplers.try_emplace(source.format.sampleRate, source.format.sampleRate);
         }
+        double sidechainAmount = 0;
+        const double sidechainStep = ramp > 0 ? 1.0 / double(ramp) : 1.0;
         for (qint64 position = firstFrame; position < endFrame; position += blockFrames) {
             if (stop()) return result;
             const auto count = std::min(qint64(blockFrames), endFrame - position);
             std::vector<double> mixed(size_t(count * 2), 0), duck(size_t(count), 0);
             std::vector<int> active(size_t(count), 0);
+            struct BlockSource { const PcmMixSource* source; qint64 begin; std::vector<StereoSample> samples; };
+            std::vector<BlockSource> decoded;
+            decoded.reserve(static_cast<size_t>(sources.size()));
+            for (const auto& source : sources) {
+                if (stop()) return result;
+                if (source.muted || source.gain == 0) continue;
+                const auto sourceStart = first(source), begin = std::max(position, sourceStart), limit = std::min(position + count, end(source));
+                if (limit <= begin) continue;
+                BlockSource item{&source, begin, {}};
+                if (!resamplers.at(source.format.sampleRate).render(source.format, source.sourceFrames,
+                    begin - sourceStart, limit - begin, source.readFrames, cancelled, &item.samples, &result.error)) {
+                    stop(); return result;
+                }
+                decoded.push_back(std::move(item));
+            }
             for (qint64 i = 0; i < count; ++i) {
                 const auto frame = position + i;
-                for (const auto& range : dialogueRanges) {
+                if (adaptiveDialoguePriority) {
+                    double level = 0;
+                    for (const auto& item : decoded) if (item.source->dialogue) {
+                        const auto index = frame - item.begin;
+                        if (index >= 0 && index < qint64(item.samples.size())) {
+                            const auto& sample = item.samples[static_cast<size_t>(index)];
+                            level = std::max(level, std::max(std::abs(sample[0]), std::abs(sample[1])) * item.source->gain);
+                        }
+                    }
+                    result.dialoguePeak = std::max(result.dialoguePeak, level);
+                    // A level gate prevents room tone from constantly lowering
+                    // music.  The upper knee is deliberately bounded and is
+                    // reported as a signal based priority, not speech recognition.
+                    constexpr double gate = 0.015848931924611134; // -36 dBFS
+                    constexpr double knee = 0.25;
+                    const auto levelAmount = std::clamp((level - gate) / (knee - gate), 0.0, 1.0);
+                    if (levelAmount > sidechainAmount)
+                        sidechainAmount = std::min(levelAmount, sidechainAmount + sidechainStep);
+                    else
+                        sidechainAmount = std::max(levelAmount, sidechainAmount - sidechainStep);
+                    duck[size_t(i)] = sidechainAmount;
+                } else for (const auto& range : dialogueRanges) {
                     double amount = 0;
                     if (frame >= range.first && frame < range.second) amount = 1;
                     else if (ramp > 0 && frame < range.first && frame >= range.first - ramp) amount = double(frame - (range.first - ramp)) / ramp;
@@ -71,25 +109,18 @@ PcmMixResult renderPcmMixBlocks(const QList<PcmMixSource>& sources, qint64 first
                     duck[size_t(i)] = std::max(duck[size_t(i)], amount);
                 }
             }
-            for (const auto& source : sources) {
-                if (stop()) return result;
-                if (source.muted || source.gain == 0) continue;
-                const auto sourceStart = first(source), begin = std::max(position, sourceStart), limit = std::min(position + count, end(source));
-                if (limit <= begin) continue;
-                std::vector<StereoSample> resampled;
-                if (!resamplers.at(source.format.sampleRate).render(source.format, source.sourceFrames,
-                    begin - sourceStart, limit - begin, source.readFrames, cancelled, &resampled, &result.error)) {
-                    stop(); return result;
-                }
-                for (qint64 frame = begin; frame < limit; ++frame) {
+            for (const auto& item : decoded) {
+                const auto& source = *item.source;
+                for (qint64 frame = item.begin; frame < std::min(position + count, end(source)); ++frame) {
                     if ((frame & 1023) == 0 && stop()) return result;
                     const auto index = size_t(frame - position);
                     ++active[index];
                     const auto gain = source.gain * (source.duckForDialogue && !source.dialogue ? 1 - (1 - duckGain) * duck[index] : 1);
                     for (int channel = 0; channel < 2; ++channel) {
-                        const auto value = resampled[size_t(frame - begin)][size_t(channel)];
+                        const auto value = item.samples[size_t(frame - item.begin)][size_t(channel)];
                         mixed[index * 2 + channel] += value * gain;
                     }
+                    if (source.duckForDialogue && !source.dialogue && duck[index] > 0) ++result.dialoguePriorityFrames;
                 }
             }
             QByteArray output(count * 4, Qt::Uninitialized);
@@ -112,6 +143,7 @@ PcmMixResult renderPcmMixBlocks(const QList<PcmMixSource>& sources, qint64 first
     if (stop()) return result;
     result.format = {2, pcmMixSampleRate, 16, 4, endFrame - firstFrame, 0, (endFrame - firstFrame) * 4};
     result.rmsAfterClamp = std::sqrt(energy / (result.format.frameCount * 2));
+    result.adaptiveDialoguePriority = adaptiveDialoguePriority;
     result.success = true; return result;
 }
 } // 命名空间 sceneforge::media

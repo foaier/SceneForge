@@ -22,5 +22,6 @@ qint64 pcmMixDurationFrames(const QList<PcmMixSource>& sources, QString* error);
 // 分块只改变存储方式；重采样相位、对白避让和统计始终使用范围内的绝对输出帧坐标。
 PcmMixResult renderPcmMixBlocks(const QList<PcmMixSource>& sources, qint64 firstFrame, qint64 endFrame,
     const std::function<bool(const QByteArray&, QString*)>& writeBlock, const std::atomic_bool& cancelled,
-    double duckGain = 0.25, int duckRampMilliseconds = 20, int blockFrames = 4800);
+    double duckGain = 0.25, int duckRampMilliseconds = 20, int blockFrames = 4800,
+    bool adaptiveDialoguePriority = false);
 } // 命名空间 sceneforge::media

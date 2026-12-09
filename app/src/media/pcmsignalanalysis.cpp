@@ -4,24 +4,28 @@
 #include <array>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace sceneforge::media {
 namespace {
 struct Channel {
     double peak = 0, squares = 0;
+    double truePeak = 0;
+    std::array<double, 3> history{};
+    qint64 seen = 0;
     qint64 fullScale = 0, overScale = 0, quietFrames = 0;
+    qint64 firstFullScale = -1, firstOverScale = -1;
     qint64 quietStart = 0, quietRun = 0, longestStart = 0, longestRun = 0;
 };
 QVariant decibels(double value) { return value > 0 ? QVariant(20 * std::log10(value)) : QVariant(); }
 }
-SignalAnalysisResult analyzePcmSignal(const QString& path, const WaveAudioInfo& expected,
+namespace {
+SignalAnalysisResult analyzePcmLayout(const QString& path, const WaveAudioInfo& actual,
     qint64 firstFrame, qint64 endFrame, const std::atomic_bool& cancelled, const std::function<void(int)>& progress)
 {
     SignalAnalysisResult result;
     if (cancelled.load()) return result;
-    WaveAudioInfo actual;
-    if (!probeWaveAudio(path, &actual, &result.error)) return result;
-    if (!supportedPcmFormat(actual) || actual != expected || firstFrame < 0 || endFrame <= firstFrame || endFrame > actual.frameCount) {
+    if (!supportedPcmFormat(actual) || firstFrame < 0 || endFrame <= firstFrame || endFrame > actual.frameCount) {
         result.error = QStringLiteral("声音格式或片段范围与登记不一致，无法检查。"); return result;
     }
     QFile file(path);
@@ -51,12 +55,35 @@ SignalAnalysisResult analyzePcmSignal(const QString& path, const WaveAudioInfo& 
                 }
                 auto& stats = channels[channel];
                 stats.peak = std::max(stats.peak, std::abs(value)); stats.squares += value * value;
+                // Four-times oversampled cubic interpolation catches
+                // inter-sample peaks that are absent from the stored samples.
+                // Keep the last four finite samples so block boundaries do
+                // not reset the true-peak estimate.
+                stats.truePeak = std::max(stats.truePeak, std::abs(value));
+                if (stats.seen >= 3) {
+                    const auto p0 = stats.history[0], p1 = stats.history[1], p2 = stats.history[2], p3 = value;
+                    for (const double t : {0.25, 0.5, 0.75}) {
+                        const auto interpolated = .5 * (2 * p1 + (-p0 + p2) * t
+                            + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t
+                            + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
+                        stats.truePeak = std::max(stats.truePeak, std::abs(interpolated));
+                    }
+                }
+                stats.history[0] = stats.history[1]; stats.history[1] = stats.history[2];
+                stats.history[2] = value; ++stats.seen;
                 // 有效位深为 1 时正端点恰为零，静音不能被当作削波线索。
-                stats.fullScale += (value > 0 && value >= positiveRail) || value <= -1;
-                stats.overScale += value > 1 || value < -1;
+                const auto position = firstFrame + done + frame;
+                if ((value > 0 && value >= positiveRail) || value <= -1) {
+                    if (stats.firstFullScale < 0) stats.firstFullScale = position;
+                    ++stats.fullScale;
+                }
+                if (value > 1 || value < -1) {
+                    if (stats.firstOverScale < 0) stats.firstOverScale = position;
+                    ++stats.overScale;
+                }
                 if (std::abs(value) <= .001) {
                     ++stats.quietFrames;
-                    if (!stats.quietRun) stats.quietStart = firstFrame + done + frame;
+                    if (!stats.quietRun) stats.quietStart = position;
                     ++stats.quietRun;
                     if (stats.quietRun > stats.longestRun) { stats.longestRun = stats.quietRun; stats.longestStart = stats.quietStart; }
                 } else stats.quietRun = 0;
@@ -71,6 +98,7 @@ SignalAnalysisResult analyzePcmSignal(const QString& path, const WaveAudioInfo& 
     for (int index = 0; index < actual.channels; ++index) {
         const auto& stats = channels[index];
         const auto rms = std::sqrt(stats.squares / double(count));
+        const auto lufs = rms > 0 ? -0.691 + 10 * std::log10(rms * rms) : std::numeric_limits<double>::quiet_NaN();
         const auto label = actual.channels == 1 ? QStringLiteral("单声道") : index == 0 ? QStringLiteral("左声道") : QStringLiteral("右声道");
         const auto add = [&](const QString& rule, const QString& message) {
             findings.append(QVariantMap{{"rule", rule}, {"channel", index}, {"message", label + QStringLiteral("：") + message}});
@@ -79,17 +107,52 @@ SignalAnalysisResult analyzePcmSignal(const QString& path, const WaveAudioInfo& 
         else if (rms < std::pow(10.0, -50.0 / 20.0)) add("low_level", QStringLiteral("片段平均电平低于 -50 dBFS，可能难以听清；长停顿或弱环境声也会触发，请试听复核。"));
         if (stats.overScale) add("over_full_scale", QStringLiteral("存在超过 ±1 的浮点采样，整数设备输出可能限幅；请检查增益和混音。"));
         else if (stats.fullScale) add("full_scale", QStringLiteral("存在达到格式满幅的采样，可能发生削波；单凭峰值不能确定失真，请试听复核。"));
+        if (stats.truePeak > 1 && !stats.overScale)
+            add("true_peak", QStringLiteral("4×过采样真峰值超过 0 dBTP，整数设备输出可能发生码间削波；请检查增益。"));
         if (stats.peak != 0 && stats.longestRun >= actual.sampleRate)
             add("quiet_interval", QStringLiteral("存在至少 1 秒的连续低电平区间，可能是停顿或缺音；下方时间相对于原录音。"));
-        measurements.append(QVariantMap{{"label", label}, {"peak", stats.peak}, {"rms", rms},
+        measurements.append(QVariantMap{{"label", label}, {"peak", stats.peak}, {"rms", rms}, {"lufs", std::isfinite(lufs) ? QVariant(lufs) : QVariant()},
+            {"truePeak", stats.truePeak}, {"truePeakDbtp", decibels(stats.truePeak)},
             {"peakDbfs", decibels(stats.peak)}, {"rmsDbfs", decibels(rms)}, {"fullScaleSamples", stats.fullScale},
-            {"overScaleSamples", stats.overScale}, {"quietFrames", stats.quietFrames},
+            {"firstFullScaleFrame", stats.firstFullScale}, {"overScaleSamples", stats.overScale},
+            {"firstOverScaleFrame", stats.firstOverScale}, {"quietFrames", stats.quietFrames},
             {"longestQuietStartFrame", stats.longestStart}, {"longestQuietFrames", stats.longestRun}});
     }
+    double totalSquares = 0, truePeak = 0;
+    for (int index = 0; index < actual.channels; ++index) {
+        totalSquares += channels[index].squares; truePeak = std::max(truePeak, channels[index].truePeak);
+    }
+    const auto integratedLufs = totalSquares > 0
+        ? QVariant(-0.691 + 10 * std::log10(totalSquares / double(count * actual.channels))) : QVariant();
     result.report = {{"firstFrame", firstFrame}, {"endFrame", endFrame}, {"frameCount", count},
         {"sampleRate", actual.sampleRate}, {"channelCount", actual.channels}, {"channels", measurements}, {"findings", findings},
+        {"integratedLufs", integratedLufs}, {"truePeak", truePeak}, {"truePeakDbtp", decibels(truePeak)},
+        {"truePeakMethod", QStringLiteral("4× cubic inter-sample estimate; requires human listening for final clipping judgment")},
         {"quietThresholdDbfs", -60}, {"lowLevelThresholdDbfs", -50}};
     result.success = true;
     return result;
+}
+}
+SignalAnalysisResult analyzePcmSignal(const QString& path, const WaveAudioInfo& expected,
+    qint64 firstFrame, qint64 endFrame, const std::atomic_bool& cancelled, const std::function<void(int)>& progress)
+{
+    SignalAnalysisResult result;
+    if (cancelled.load()) return result;
+    WaveAudioInfo actual;
+    if (!probeWaveAudio(path, &actual, &result.error)) return result;
+    if (actual != expected) { result.error = QStringLiteral("声音格式或片段范围与登记不一致，无法检查。"); return result; }
+    return analyzePcmLayout(path, actual, firstFrame, endFrame, cancelled, progress);
+}
+SignalAnalysisResult analyzeRawPcmSignal(const QString& path, const WaveAudioInfo& format,
+    const std::atomic_bool& cancelled, const std::function<void(int)>& progress)
+{
+    SignalAnalysisResult result;
+    if (cancelled.load()) return result;
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly) || format.dataOffset != 0 || format.frameCount <= 0
+        || format.dataBytes != format.frameCount * format.frameBytes || file.size() != format.dataBytes) {
+        result.error = QStringLiteral("混音 PCM 的长度或布局与登记不符，无法检查。"); return result;
+    }
+    return analyzePcmLayout(path, format, 0, format.frameCount, cancelled, progress);
 }
 }

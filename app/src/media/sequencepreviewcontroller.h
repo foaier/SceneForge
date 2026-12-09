@@ -37,8 +37,9 @@ public:
     DisplayScopesController* scopes() { return &m_scopes; }
     Q_INVOKABLE QVariantMap plan(const QVariantMap& baseline, double firstFrame, double endFrame, int maximumDimension, const QString& multicamGroupId = {}) const;
     Q_INVOKABLE bool start(const QVariantMap& baseline, double firstFrame, double endFrame, int maximumDimension,
-        bool reuseCache = false, bool useVideoProxies = false, const QString& multicamGroupId = {});
+        bool reuseCache = false, bool useVideoProxies = false, const QString& multicamGroupId = {}, bool bypassAudioEffects = false);
     Q_INVOKABLE bool confirmLimited(const QString& digest, bool accepted);
+    Q_INVOKABLE bool setFindingReview(const QString& findingId, const QString& status, const QString& reason = {});
     Q_INVOKABLE bool clearCache();
     Q_INVOKABLE void pause(bool paused);
     Q_INVOKABLE bool seekFrame(double frame);
@@ -54,8 +55,9 @@ private:
     void contextChanged();
     void finish();
     void clearFrame();
+    bool applyFindingReviewStatuses();
     bool startWithConsent(const QVariantMap& baseline, double firstFrame, double endFrame, int maximumDimension, bool reuseCache,
-        const QString& consent, bool useVideoProxies, const QString& multicamGroupId);
+        const QString& consent, bool useVideoProxies, const QString& multicamGroupId, bool bypassAudioEffects);
     project::ProjectController* m_projects;
     SequencePreviewWorkers m_workers;
     QThread* m_thread = nullptr;
@@ -66,6 +68,7 @@ private:
     int m_maximumDimension = 0;
     bool m_reuseCache = false;
     bool m_useVideoProxies = false;
+    bool m_bypassAudioEffects = false;
     QString m_multicamGroupId;
     qint64 m_requestedFrame = -1;
     bool m_loop = false;

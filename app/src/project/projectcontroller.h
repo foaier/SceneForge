@@ -504,6 +504,14 @@ public:
                                         const QString& targetId);
     Q_INVOKABLE bool setQualityFindingStatus(const QString& findingId,
                                              const QString& status);
+    Q_INVOKABLE QVariantMap sequenceFindingReviewStatuses(const QStringList& findingIds) const;
+    Q_INVOKABLE QVariantMap recordSequenceReviewRun(const QVariantMap& baseline, qint64 firstFrame, qint64 endFrame,
+        const QVariantList& findings, const QVariantMap& analysis);
+    Q_INVOKABLE QVariantMap sequenceReviewWorkspace(const QVariantMap& baseline) const;
+    Q_INVOKABLE bool setSequenceFindingReviewStatus(const QVariantMap& baseline,
+                                                     const QString& findingId,
+                                                     const QString& status,
+                                                     const QString& reason = QString());
     Q_INVOKABLE bool setQualityFindingIntentional(const QString& projectId,
                                                   const QVariantMap& baseline,
                                                   const QString& reason);

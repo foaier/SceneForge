@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <algorithm>
 
 namespace sceneforge::project {
@@ -86,6 +87,119 @@ bool ProjectController::setQualityFindingIntentional(const QString& projectId,
         return false;
     }
     return refreshQualityCheck();
+}
+
+QVariantMap ProjectController::sequenceFindingReviewStatuses(const QStringList& findingIds) const
+{
+    if (!hasOpenProject())
+        return {{QStringLiteral("ready"), false}, {QStringLiteral("error"), QStringLiteral("没有已打开的作品。")}};
+    QString error;
+    const auto allStatuses = m_repository.loadQualityFindingReviews(&error);
+    if (!error.isEmpty()) return {{QStringLiteral("ready"), false}, {QStringLiteral("error"), error}};
+    QVariantMap filtered;
+    for (const auto& id : findingIds) {
+        const auto status = allStatuses.value(id);
+        if (!status.isNull()) filtered.insert(id, status);
+    }
+    return {{QStringLiteral("ready"), true}, {QStringLiteral("statuses"), filtered}};
+}
+
+QVariantMap ProjectController::recordSequenceReviewRun(const QVariantMap& baseline, qint64 firstFrame, qint64 endFrame,
+    const QVariantList& findings, const QVariantMap& analysis)
+{
+    ProjectInfo info; ProjectDraft draft; QString error;
+    if (!captureEditSequence(baseline, &info, &draft, &error)) return {{"ready",false},{"error",error}};
+    const auto expected = baseline.value(QStringLiteral("sequence")).toMap();
+    const auto version = expected.value(QStringLiteral("versionId")).toString();
+    const auto revision = expected.value(QStringLiteral("revisionId")).toString();
+    const auto sequence = std::find_if(draft.editSequences.cbegin(), draft.editSequences.cend(), [&](const auto& item) {
+        return item.versionId == version;
+    });
+    if (sequence == draft.editSequences.cend() || sequence->revisionId != revision) {
+        error = QStringLiteral("检查依据已变化，未保存旧修订的问题明细。"); setError(error);
+        return {{"ready",false},{"error",error}};
+    }
+    if (!m_repository.replaceSequenceReviewRun(version, revision, firstFrame, endFrame, findings, analysis, &error)) {
+        setError(error); return {{"ready",false},{"error",error}};
+    }
+    clearError();
+    return sequenceReviewWorkspace(baseline);
+}
+
+QVariantMap ProjectController::sequenceReviewWorkspace(const QVariantMap& baseline) const
+{
+    ProjectInfo info; ProjectDraft draft; QString error;
+    if (!captureEditSequence(baseline, &info, &draft, &error)) return {{"ready",false},{"error",error}};
+    const auto expected = baseline.value(QStringLiteral("sequence")).toMap();
+    const auto version = expected.value(QStringLiteral("versionId")).toString();
+    const auto revision = expected.value(QStringLiteral("revisionId")).toString();
+    const auto sequence = std::find_if(draft.editSequences.cbegin(), draft.editSequences.cend(), [&](const auto& item) {
+        return item.versionId == version;
+    });
+    if (sequence == draft.editSequences.cend() || sequence->revisionId != revision)
+        return {{"ready",false},{"error",QStringLiteral("检查依据已变化，请重新打开版本问题工作台。")}};
+    auto workspace = m_repository.loadSequenceReviewWorkspace(version, revision, &error);
+    if (!error.isEmpty()) return {{"ready",false},{"error",error}};
+    const auto statuses = m_repository.loadQualityFindingReviews(&error);
+    if (!error.isEmpty()) return {{"ready",false},{"error",error}};
+    auto findings = workspace.value(QStringLiteral("findings")).toList();
+    for (auto& value : findings) {
+        auto finding = value.toMap();
+        const auto review = statuses.value(finding.value(QStringLiteral("id")).toString()).toMap();
+        finding.insert(QStringLiteral("reviewStatus"), review.value(QStringLiteral("status")).toString());
+        finding.insert(QStringLiteral("reviewReason"), review.value(QStringLiteral("reviewReason")).toString());
+        value = finding;
+    }
+    workspace.insert(QStringLiteral("findings"), findings);
+    workspace.insert(QStringLiteral("ready"), true);
+    return workspace;
+}
+
+bool ProjectController::setSequenceFindingReviewStatus(const QVariantMap& baseline,
+                                                        const QString& findingId,
+                                                        const QString& status,
+                                                        const QString& reason)
+{
+    static const QRegularExpression validId(QStringLiteral("^[0-9a-f]{64}$"));
+    if (!validId.match(findingId).hasMatch()) {
+        setError(QStringLiteral("成片检查提示身份无效，请重新运行检查。"));
+        return false;
+    }
+    ProjectInfo info;
+    ProjectDraft draft;
+    QString error;
+    if (!captureEditSequence(baseline, &info, &draft, &error)) {
+        setError(error);
+        return false;
+    }
+    if (status != QStringLiteral("open") && status != QStringLiteral("ignored")
+        && status != QStringLiteral("addressed") && status != QStringLiteral("intentional")) {
+        setError(QStringLiteral("成片检查提示处理状态无效。"));
+        return false;
+    }
+    const auto sequenceIdentity = baseline.value(QStringLiteral("sequence")).toMap();
+    const auto workspace = m_repository.loadSequenceReviewWorkspace(
+        sequenceIdentity.value(QStringLiteral("versionId")).toString(),
+        sequenceIdentity.value(QStringLiteral("revisionId")).toString(), &error);
+    if (!error.isEmpty()) {
+        setError(error);
+        return false;
+    }
+    const auto storedFindings = workspace.value(QStringLiteral("findings")).toList();
+    const bool findingExists = std::any_of(storedFindings.cbegin(), storedFindings.cend(), [&](const QVariant& value) {
+        return value.toMap().value(QStringLiteral("id")).toString() == findingId;
+    });
+    if (!findingExists) {
+        setError(QStringLiteral("成片检查提示不属于当前剪辑版本与修订的已保存工作台。"));
+        return false;
+    }
+    if (!m_repository.setQualityFindingStatus(findingId, status == QStringLiteral("open") ? QString{} : status,
+                                               &error, status == QStringLiteral("intentional") ? reason : QString{})) {
+        setError(error);
+        return false;
+    }
+    clearError();
+    return true;
 }
 
 bool ProjectController::refreshQualityCheck()

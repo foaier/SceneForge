@@ -32,6 +32,13 @@ Dialog {
         }).join("\n")
     }
     function showGraphics(value) { baseline = value; report = projects.editSequenceGraphics(value); organization = projects.editSequenceGroups(value); stale = !report.ready; localError = report.error || ""; trackChoice.currentIndex = (report.tracks || []).length ? 0 : -1; loadTrack(); open() }
+    function showFinding(value, id) {
+        showGraphics(value)
+        var tracks = report.tracks || []
+        var index = tracks.findIndex(function(track) { return (track.clips || []).some(function(clip) { return clip.id === id }) })
+        if (index < 0) { localError = qsTr("问题对应的图形片段已变化；请重新读取剪辑版本。"); return }
+        trackChoice.currentIndex = index; loadTrack(); loadGraphic(id)
+    }
     function loadTrack() { trackName.text = currentTrack.name || qsTr("图形 1"); trackVisible.checked = currentTrack.visible !== false; loadGraphic("") }
     function loadGraphic(id) {
         clipId = id; var c = currentTrack.clips.find(function(item) { return item.id === id }) || ({})

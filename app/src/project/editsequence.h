@@ -14,6 +14,7 @@
 #include "sequencevideotransition.h"
 #include "sequencesubtitlestyle.h"
 #include "sequenceaudioautomation.h"
+#include "sequenceaudioeffect.h"
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -69,6 +70,7 @@ struct SequenceAudioTrack {
     bool muted = false;
     QList<SequenceAudioClip> clips;
     std::optional<media::AudioEnvelope> automation{};
+    QList<SequenceAudioEffect> effects{};
     bool operator==(const SequenceAudioTrack&) const = default;
 };
 

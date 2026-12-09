@@ -9,15 +9,22 @@ Dialog {
     required property var preview
     property var baseline: ({})
     property var previewPlan: ({})
+    property var versionWorkspace: ({})
     property bool stale: false
     property bool initialPictureRevealed: false
+    property bool bypassAudioProcessors: false
     property string localError: ""
     property string multicamGroupId: ""
     property string selectedCameraId: ""
     property string selectionFirst: "0"
     property string selectionEnd: "0"
+    property string pendingFindingId: ""
     readonly property var cameraTiles: ((previewPlan.multicam || {}).tiles || []).filter(function(item) { return item.cameraId.length > 0 })
+    readonly property bool hasEnabledAudioProcessors: !multicamGroupId.length && ((baseline.sequence || {}).audioTracks || []).some(function(track) {
+        return !track.muted && (track.effects || []).some(function(effect) { return effect.enabled })
+    })
     signal selectionRequested(string groupId, string cameraId, string firstFrame, string endFrame)
+    signal editFindingRequested(string trackId, string clipId, string mediaType, double frame)
     title: multicamGroupId.length ? qsTr("多机位同步预览") : qsTr("多镜头音画预览")
     modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(960, parent.width - 32); height: Math.min(850, parent.height - 32)
@@ -28,12 +35,18 @@ Dialog {
     function showPreview(value, startFrame, groupId, endFrame) {
         if (preview.busy) return
         preview.reset(); baseline = value; stale = false; localError = ""
+        bypassAudioProcessors = false
         multicamGroupId = groupId || ""; selectedCameraId = ""
         first.text = startFrame === undefined ? "0" : String(startFrame)
         last.text = endFrame === undefined ? "" : String(endFrame)
-        extent.currentIndex = 1; videoProxies.checked = false; inspect()
+        extent.currentIndex = 1; videoProxies.checked = false; inspect(); loadVersionWorkspace()
         selectedCameraId = (cameraTiles[0] || {}).cameraId || ""
         selectionFirst = String(previewPlan.firstFrame || 0); selectionEnd = String(previewPlan.endFrame || 0); open()
+    }
+    function loadVersionWorkspace() {
+        if (multicamGroupId.length || !baseline.sequence) { versionWorkspace = {}; return }
+        versionWorkspace = projects.sequenceReviewWorkspace(baseline)
+        if (!versionWorkspace.ready) localError = versionWorkspace.error || qsTr("无法读取版本问题工作台。")
     }
     function inspect() {
         if (preview.busy) return
@@ -44,9 +57,27 @@ Dialog {
     function start() {
         inspect()
         initialPictureRevealed = false
-        if (previewPlan.ready) preview.start(baseline, previewPlan.firstFrame, previewPlan.endFrame, extent.model[extent.currentIndex], reuse.checked, videoProxies.checked, multicamGroupId)
+        if (previewPlan.ready) preview.start(baseline, previewPlan.firstFrame, previewPlan.endFrame, extent.model[extent.currentIndex], reuse.checked,
+            videoProxies.checked, multicamGroupId, bypassAudioProcessors)
     }
-    onClosed: { clearConfirmation.close(); preview.scopes.enabled = false; preview.reset() }
+    function locateAudioFinding(frame) {
+        if (preview.busy || stale || !isFinite(frame) || Math.floor(frame) !== frame) return
+        first.text = String(frame); last.text = String(frame + 1); start()
+    }
+    function locateVideoFinding(frame) {
+        if (preview.busy || stale || !isFinite(frame) || Math.floor(frame) !== frame) return
+        first.text = String(frame); last.text = String(frame + 1); start()
+    }
+    function requestFindingConfirmation(findingId) {
+        pendingFindingId = findingId
+        findingReason.text = ""
+        findingConfirmation.open()
+    }
+    function updateFindingReview(findingId, status) {
+        if (!preview.setFindingReview(findingId, status)) localError = projects.errorMessage || preview.message
+        else { localError = ""; versionWorkspace = projects.sequenceReviewWorkspace(baseline) }
+    }
+    onClosed: { clearConfirmation.close(); findingConfirmation.close(); preview.scopes.enabled = false; preview.reset() }
     Dialog {
         id: clearConfirmation; objectName: "clearSequenceCacheConfirmation"
         parent: Overlay.overlay; anchors.centerIn: parent; modal: true; title: qsTr("清理预览缓存")
@@ -59,6 +90,29 @@ Dialog {
             Button { text: qsTr("取消"); onClicked: clearConfirmation.close() }
             Button { objectName: "confirmClearSequenceCache"; text: qsTr("清理"); enabled: !dialog.projects.audioIoBusy
                 onClicked: { dialog.preview.clearCache(); clearConfirmation.close() } }
+        }
+    }
+    Dialog {
+        id: findingConfirmation; objectName: "sequenceFindingConfirmationDialog"
+        parent: Overlay.overlay; anchors.centerIn: parent; modal: true; title: qsTr("确认此检查提示")
+        width: Math.min(520, parent.width - 32); height: Math.min(300, parent.height - 32)
+        palette: dialog.palette
+        background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
+        contentItem: ColumnLayout {
+            Label { Layout.fillWidth: true; wrapMode: Text.Wrap
+                text: qsTr("确认前请检查对应画面或声音。记录简短理由；确认状态只用于当前剪辑版本和修订。") }
+            TextArea { id: findingReason; objectName: "sequenceFindingConfirmationReason"; Layout.fillWidth: true; Layout.fillHeight: true
+                Accessible.name: qsTr("确认检查提示的理由"); placeholderText: qsTr("必填理由") }
+        }
+        footer: DialogButtonBox {
+            Button { text: qsTr("取消"); onClicked: findingConfirmation.close() }
+            Button { objectName: "saveSequenceFindingConfirmation"; text: qsTr("保存确认")
+                enabled: findingReason.text.trim().length > 0 && !dialog.preview.busy && !dialog.stale
+                onClicked: {
+                    if (dialog.preview.setFindingReview(dialog.pendingFindingId, "intentional", findingReason.text)) {
+                        dialog.localError = ""; dialog.versionWorkspace = dialog.projects.sequenceReviewWorkspace(dialog.baseline); findingConfirmation.close()
+                    } else dialog.localError = dialog.projects.errorMessage || dialog.preview.message
+                } }
         }
     }
     Connections {
@@ -81,6 +135,10 @@ Dialog {
                 dialog.initialPictureRevealed = true
                 Qt.callLater(function() { if (dialog.visible) FocusNavigation.reveal(pictureArea) })
             }
+            if (dialog.preview.status === "completed" && dialog.preview.report.versionFindings)
+                dialog.versionWorkspace = dialog.preview.report.versionFindings
+            if (dialog.preview.status === "completed" && dialog.preview.report.versionFindingsError)
+                dialog.localError = dialog.preview.report.versionFindingsError
         }
     }
     Connections {
@@ -110,6 +168,12 @@ Dialog {
                     enabled: !dialog.preview.busy && !dialog.stale; onToggled: dialog.inspect() }
                 CheckBox { id: videoProxies; objectName: "sequencePreviewVideoProxies"; text: qsTr("使用已核验的视频代理"); Accessible.name: text
                     enabled: !dialog.preview.busy && !dialog.stale; onToggled: dialog.inspect() }
+                CheckBox { objectName: "sequencePreviewBypassAudioProcessors"; visible: dialog.hasEnabledAudioProcessors
+                    text: qsTr("临时旁路声音轨处理器，对照未处理声音"); Accessible.name: text
+                    checked: dialog.bypassAudioProcessors; enabled: !dialog.preview.busy && !dialog.stale
+                    onToggled: dialog.bypassAudioProcessors = checked }
+                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; visible: dialog.hasEnabledAudioProcessors
+                    text: qsTr("旁路仅用于本次预览；保存的处理器、剪辑、混音和历史不会改变。取消勾选并重新播放可对照已保存的处理结果。") }
                 Label { Layout.fillWidth: true; wrapMode: Text.Wrap
                     text: videoProxies.checked ? qsTr("本次选择代理：视频流需先在“视频代理”中生成。代理缺失、失效或原件无法核验时停止本次预览；可停止后取消此选项，用相同区间重新查看原件。声音和字幕保持原来源。")
                         : qsTr("本次选择原件：不依赖代理文件。停止后可切换来源并用相同区间重新预览；切换不会改变剪辑或历史。") }
@@ -247,6 +311,8 @@ Dialog {
                     visible: Boolean(dialog.previewPlan.subtitles && dialog.previewPlan.subtitles.hiddenBindings)
                     text: qsTr("当前隐藏 %1 条字幕关联，可在“字幕关联”中恢复显示。").arg(dialog.previewPlan.subtitles ? dialog.previewPlan.subtitles.hiddenBindings || 0 : 0) }
                 Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: dialog.preview.message; Accessible.name: text }
+                Label { objectName: "sequenceFindingReviewError"; Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#FFCE85"
+                    visible: dialog.localError.length > 0; text: dialog.localError; Accessible.name: text }
                 Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
                     visible: (dialog.previewPlan.duckedClips || 0) > 0
                     text: qsTr("%1 个声音片段沿用对白避让：对白期间降至 25%，前后各过渡 20 毫秒。只按未静音对白的放置范围处理，实际清晰度请试听。增强或静音可在片段中调整，避让开关在音乐与音效中调整。").arg(dialog.previewPlan.duckedClips || 0) }
@@ -255,6 +321,155 @@ Dialog {
                 Label { Layout.fillWidth: true; wrapMode: Text.Wrap; visible: Boolean(dialog.preview.report.playbackCompleted); textFormat: Text.PlainText
                     text: qsTr("播放完成。声音峰值 %1，限幅采样 %2；播放期间跨过 %3 帧画面。若画面跳动，可降低预览规格后重试。")
                         .arg((dialog.preview.report.peak || 0).toFixed(4)).arg(dialog.preview.report.clippedSamples || 0).arg(dialog.preview.report.skippedVideoFrames || 0) }
+                Label { objectName: "sequenceAudioProcessorPreviewMode"; Layout.fillWidth: true; wrapMode: Text.Wrap
+                    visible: Boolean(dialog.preview.report.playbackCompleted && dialog.hasEnabledAudioProcessors)
+                    text: dialog.preview.report.audioEffectsBypassed
+                        ? qsTr("本次试听已临时旁路所有启用的声音轨处理器；报告为未处理的对照混音。")
+                        : qsTr("本次试听使用已保存的声音轨处理器链。") }
+                Label { objectName: "sequenceAudioSignalDisclaimer"; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
+                    visible: Boolean(dialog.preview.report.playbackCompleted)
+                    text: qsTr("声音提示只检查本次所选区间的实际混音 PCM：显示静音、低电平、满幅和超满幅采样；另提供未做门限处理的平均 LUFS 与 4×三次插值真峰值估计。它不评估台词清晰度，也不等同完整 EBU R128／ITU-R BS.1770 测量；无提示不代表成片声音通过。") }
+                Label { objectName: "sequenceAudioLoudnessSummary"; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
+                    visible: Boolean(dialog.preview.report.playbackCompleted && dialog.preview.report.audioSignalAnalysis)
+                    text: {
+                        var report = dialog.preview.report.audioSignalAnalysis || ({})
+                        function db(value, unit) { return value === null || value === undefined ? qsTr("无信号") : Number(value).toFixed(2) + " " + unit }
+                        return qsTr("本次区间：综合 %1 LUFS；4×真峰值估计 %2 dBTP。真峰值方法：%3")
+                            .arg(db(report.integratedLufs, "LUFS"))
+                            .arg(db(report.truePeakDbtp, "dBTP"))
+                            .arg(report.truePeakMethod || "")
+                    } }
+                Repeater { model: (((dialog.preview.report || {}).audioSignalAnalysis || {}).findings || [])
+                    delegate: ColumnLayout { id: audioFindingRow; required property var modelData; required property int index; Layout.fillWidth: true
+                        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
+                            text: modelData.message + qsTr(" · 序列帧 %1").arg(modelData.sequenceFrame) }
+                        Label { objectName: "sequenceAudioFindingReviewStatus_" + audioFindingRow.index; Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#A5A8AE"
+                            visible: Boolean(audioFindingRow.modelData.reviewStatus)
+                            text: audioFindingRow.modelData.reviewStatus === "intentional" ? qsTr("已确认：%1").arg(audioFindingRow.modelData.reviewReason)
+                                : audioFindingRow.modelData.reviewStatus === "ignored" ? qsTr("已忽略此提示") : qsTr("已关闭此提示") }
+                        Flow { Layout.fillWidth: true; spacing: 6
+                            Button { objectName: "locateSequenceAudioFinding_" + audioFindingRow.index; text: qsTr("定位一帧"); Accessible.name: qsTr("定位声音提示到序列帧 %1").arg(audioFindingRow.modelData.sequenceFrame)
+                                enabled: dialog.preview.report.playbackCompleted && !dialog.preview.busy && !dialog.stale
+                                onClicked: dialog.locateAudioFinding(audioFindingRow.modelData.sequenceFrame) }
+                            Repeater { model: audioFindingRow.modelData.editTargets || []
+                                delegate: Button { required property var modelData; objectName: "editSequenceAudioFinding_" + audioFindingRow.index + "_" + modelData.clipId
+                                    text: qsTr("编辑：%1").arg(modelData.trackName)
+                                    Accessible.name: qsTr("从声音问题打开轨道 %1 的片段编辑").arg(modelData.trackName)
+                                    enabled: dialog.preview.report.playbackCompleted && !dialog.preview.busy && !dialog.stale
+                                    onClicked: dialog.editFindingRequested(modelData.trackId, modelData.clipId, modelData.mediaType, audioFindingRow.modelData.sequenceFrame) }
+                            }
+                            Button { objectName: "confirmSequenceAudioFinding_" + audioFindingRow.index; text: qsTr("确认")
+                                visible: audioFindingRow.modelData.reviewStatus !== "intentional"
+                                enabled: dialog.preview.report.playbackCompleted && !dialog.preview.busy && !dialog.stale
+                                onClicked: dialog.requestFindingConfirmation(audioFindingRow.modelData.id) }
+                            Button { objectName: "ignoreSequenceAudioFinding_" + audioFindingRow.index; text: qsTr("忽略")
+                                visible: !audioFindingRow.modelData.reviewStatus || audioFindingRow.modelData.reviewStatus === "ignored"
+                                enabled: dialog.preview.report.playbackCompleted && !dialog.preview.busy && !dialog.stale
+                                onClicked: dialog.updateFindingReview(audioFindingRow.modelData.id, "ignored") }
+                            Button { objectName: "closeSequenceAudioFinding_" + audioFindingRow.index; text: qsTr("关闭")
+                                visible: !audioFindingRow.modelData.reviewStatus || audioFindingRow.modelData.reviewStatus === "addressed"
+                                enabled: dialog.preview.report.playbackCompleted && !dialog.preview.busy && !dialog.stale
+                                onClicked: dialog.updateFindingReview(audioFindingRow.modelData.id, "addressed") }
+                            Button { objectName: "reopenSequenceAudioFinding_" + audioFindingRow.index; text: qsTr("重新打开")
+                                visible: Boolean(audioFindingRow.modelData.reviewStatus)
+                                enabled: dialog.preview.report.playbackCompleted && !dialog.preview.busy && !dialog.stale
+                                onClicked: dialog.updateFindingReview(audioFindingRow.modelData.id, "open") }
+                        }
+                    }
+                }
+                Label { objectName: "sequenceVideoFrameAnalysisDisclaimer"; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
+                    visible: Boolean(dialog.preview.report.playbackCompleted && dialog.preview.report.videoFrameAnalysis)
+                    text: (((dialog.preview.report || {}).videoFrameAnalysis || {}).state === "skipped")
+                        ? (((dialog.preview.report || {}).videoFrameAnalysis || {}).message || "")
+                        : qsTr("画面提示检查本次缩放预览帧，并对照已核验的素材比例、字幕与图形设置框。它不判定艺术意图、实际字形可读性、动画轨迹或原始分辨率细节；所有比例与遮挡线索都需人工复核。") }
+                Label { objectName: "sequenceContextFindingsTruncated"; Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#FFCE85"
+                    visible: Boolean(dialog.preview.report.playbackCompleted && ((dialog.preview.report.videoFrameAnalysis || {}).contextFindingsTruncated || (dialog.preview.report.videoFrameAnalysis || {}).truncated))
+                    text: qsTr("问题清单达到本次检查上限；当前报告可能未列出全部线索，请缩小范围后重新检查。") }
+                Label { objectName: "sequenceContextAnalysisMethod"; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
+                    visible: Boolean(dialog.preview.report.playbackCompleted && ((dialog.preview.report.videoFrameAnalysis || {}).contextMethod || "").length)
+                    text: {
+                        var report = dialog.preview.report.videoFrameAnalysis || ({})
+                        return [report.method || "", report.contextMethod || ""].filter(function(value) { return value.length }).join("\n")
+                    } }
+                ColumnLayout { objectName: "sequenceVersionReviewWorkspace"; Layout.fillWidth: true; spacing: 4
+                    visible: Boolean(!dialog.multicamGroupId.length && dialog.versionWorkspace.ready)
+                    Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
+                        text: qsTr("版本问题工作台：已保存 %1 个检查区间，汇总 %2 条问题。未列出的时间范围仍是未知，不能视为已检查。")
+                            .arg((dialog.versionWorkspace.runs || []).length).arg(dialog.versionWorkspace.findingCount || 0) }
+                    Repeater { model: dialog.versionWorkspace.runs || []
+                        delegate: Label { required property var modelData; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
+                            text: qsTr("已检查区间 %1–%2：%3 条提示；%4").arg(modelData.firstFrame).arg(modelData.endFrame - 1)
+                                .arg(modelData.findingCount).arg((modelData.analysis || {}).contextMethod || (modelData.analysis || {}).videoMethod || "") } }
+                    Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
+                        visible: (dialog.versionWorkspace.findings || []).length > 0
+                        text: qsTr("跨区间提示已合并显示；每条提示附带 checkedRanges，可按对应首帧定位回编辑。") }
+                    Repeater { model: dialog.versionWorkspace.findings || []
+                        delegate: ColumnLayout { id: versionFindingRow; required property var modelData; required property int index; Layout.fillWidth: true; spacing: 3
+                            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
+                                text: qsTr("[%1] %2 · %3").arg(versionFindingRow.modelData.reviewStatus || qsTr("未复核"))
+                                    .arg(versionFindingRow.modelData.message || "").arg((versionFindingRow.modelData.checkedRanges || []).map(function(r) { return r.firstFrame + "–" + (r.endFrame - 1) }).join(", ")) }
+                            Flow { Layout.fillWidth: true; spacing: 6
+                                Button { objectName: "locateVersionFinding_" + versionFindingRow.index; text: qsTr("定位")
+                                    enabled: !dialog.preview.busy && !dialog.stale
+                                    onClicked: versionFindingRow.modelData.category === "audio"
+                                        ? dialog.locateAudioFinding(versionFindingRow.modelData.sequenceFrame)
+                                        : dialog.locateVideoFinding(versionFindingRow.modelData.sequenceFrame) }
+                                Repeater { model: versionFindingRow.modelData.editTargets || []
+                                    delegate: Button { required property var modelData
+                                        text: qsTr("编辑：%1").arg(modelData.trackName)
+                                        enabled: !dialog.preview.busy && !dialog.stale
+                                        onClicked: dialog.editFindingRequested(modelData.trackId, modelData.clipId, modelData.mediaType,
+                                            versionFindingRow.modelData.sequenceFrame) }
+                                }
+                                Button { text: qsTr("忽略"); enabled: !dialog.preview.busy && !dialog.stale
+                                    onClicked: dialog.updateFindingReview(versionFindingRow.modelData.id, "ignored") }
+                                Button { text: qsTr("关闭"); enabled: !dialog.preview.busy && !dialog.stale
+                                    onClicked: dialog.updateFindingReview(versionFindingRow.modelData.id, "addressed") }
+                                Button { text: qsTr("重新打开"); enabled: !dialog.preview.busy && !dialog.stale
+                                    onClicked: dialog.updateFindingReview(versionFindingRow.modelData.id, "open") }
+                                Button { text: qsTr("确认"); enabled: !dialog.preview.busy && !dialog.stale
+                                    onClicked: dialog.requestFindingConfirmation(versionFindingRow.modelData.id) }
+                            }
+                        } }
+                }
+                Repeater { model: (((dialog.preview.report || {}).videoFrameAnalysis || {}).findings || [])
+                    delegate: ColumnLayout { id: videoFindingRow; required property var modelData; required property int index; Layout.fillWidth: true
+                        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
+                            text: modelData.message + qsTr(" · 序列帧 %1–%2").arg(modelData.firstFrame).arg(modelData.endFrame - 1) }
+                        Label { objectName: "sequenceVideoFindingReviewStatus_" + videoFindingRow.index; Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#A5A8AE"
+                            visible: Boolean(videoFindingRow.modelData.reviewStatus)
+                            text: videoFindingRow.modelData.reviewStatus === "intentional" ? qsTr("已确认：%1").arg(videoFindingRow.modelData.reviewReason)
+                                : videoFindingRow.modelData.reviewStatus === "ignored" ? qsTr("已忽略此提示") : qsTr("已关闭此提示") }
+                        Flow { Layout.fillWidth: true; spacing: 6
+                            Button { objectName: "locateSequenceVideoFinding_" + videoFindingRow.index; text: qsTr("定位首帧"); Accessible.name: qsTr("定位画面提示到序列帧 %1").arg(videoFindingRow.modelData.sequenceFrame)
+                                enabled: dialog.preview.report.playbackCompleted && !dialog.preview.busy && !dialog.stale
+                                onClicked: dialog.locateVideoFinding(videoFindingRow.modelData.sequenceFrame) }
+                            Repeater { model: videoFindingRow.modelData.editTargets || []
+                                delegate: Button { required property var modelData; objectName: "editSequenceVideoFinding_" + videoFindingRow.index + "_" + modelData.clipId
+                                    text: qsTr("编辑：%1").arg(modelData.trackName)
+                                    Accessible.name: qsTr("从画面问题打开轨道 %1 的片段编辑").arg(modelData.trackName)
+                                    enabled: dialog.preview.report.playbackCompleted && !dialog.preview.busy && !dialog.stale
+                                    onClicked: dialog.editFindingRequested(modelData.trackId, modelData.clipId, modelData.mediaType, videoFindingRow.modelData.sequenceFrame) }
+                            }
+                            Button { objectName: "confirmSequenceVideoFinding_" + videoFindingRow.index; text: qsTr("确认")
+                                visible: videoFindingRow.modelData.reviewStatus !== "intentional"
+                                enabled: dialog.preview.report.playbackCompleted && !dialog.preview.busy && !dialog.stale
+                                onClicked: dialog.requestFindingConfirmation(videoFindingRow.modelData.id) }
+                            Button { objectName: "ignoreSequenceVideoFinding_" + videoFindingRow.index; text: qsTr("忽略")
+                                visible: !videoFindingRow.modelData.reviewStatus || videoFindingRow.modelData.reviewStatus === "ignored"
+                                enabled: dialog.preview.report.playbackCompleted && !dialog.preview.busy && !dialog.stale
+                                onClicked: dialog.updateFindingReview(videoFindingRow.modelData.id, "ignored") }
+                            Button { objectName: "closeSequenceVideoFinding_" + videoFindingRow.index; text: qsTr("关闭")
+                                visible: !videoFindingRow.modelData.reviewStatus || videoFindingRow.modelData.reviewStatus === "addressed"
+                                enabled: dialog.preview.report.playbackCompleted && !dialog.preview.busy && !dialog.stale
+                                onClicked: dialog.updateFindingReview(videoFindingRow.modelData.id, "addressed") }
+                            Button { objectName: "reopenSequenceVideoFinding_" + videoFindingRow.index; text: qsTr("重新打开")
+                                visible: Boolean(videoFindingRow.modelData.reviewStatus)
+                                enabled: dialog.preview.report.playbackCompleted && !dialog.preview.busy && !dialog.stale
+                                onClicked: dialog.updateFindingReview(videoFindingRow.modelData.id, "open") }
+                        }
+                    }
+                }
                 Label { Layout.fillWidth: true; wrapMode: Text.Wrap; visible: Boolean(dialog.preview.report.playbackCompleted && reuse.checked)
                     text: qsTr("画面缓存：复用 %1 块，新建 %2 块，损坏后重建 %3 块；未能保留 %4 块（已重新渲染）。")
                         .arg((dialog.preview.report.pictureCache || {}).hit || 0).arg((dialog.preview.report.pictureCache || {}).stored || 0)

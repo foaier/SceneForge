@@ -110,13 +110,14 @@ Dialog {
                     objectName: "soundMixReport"; visible: dialog.audio.mixReport.durationMilliseconds !== undefined
                     Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
                     color: dialog.audio.mixReport.clippedSamples > 0 ? "#EF9A9A" : "#ECEDEF"
-                    text: visible ? qsTr("本次混音区间 %7–%8 秒，共 %1 秒；限幅前采样峰值 %2，RMS %3；饱和样本 %4；多轨重叠 %5 秒。%6\n%9\n统计来自本次计算的完整区间，不代表已听完；不是 LUFS／真峰值或对白清晰度判定。重叠可能是有意混音，来源文件变化后需重新试听。").arg(dialog.audio.mixReport.durationMilliseconds / 1000)
+                    text: visible ? qsTr("本次混音区间 %7–%8 秒，共 %1 秒；限幅前采样峰值 %2，RMS %3；饱和样本 %4；多轨重叠 %5 秒。%6\n%9\n%10\n统计来自本次计算的完整区间，不代表已听完；不是 LUFS／真峰值或对白清晰度判定。重叠可能是有意混音，来源文件变化后需重新试听。").arg(dialog.audio.mixReport.durationMilliseconds / 1000)
                         .arg(Number(dialog.audio.mixReport.peak).toFixed(3)).arg(Number(dialog.audio.mixReport.rms).toFixed(3))
                         .arg(dialog.audio.mixReport.clippedSamples).arg(dialog.audio.mixReport.overlapMilliseconds / 1000)
                         .arg(dialog.audio.mixReport.clippedSamples > 0 ? qsTr("输出存在饱和截断，请降低音量后重新试听。")
                             : dialog.audio.mixReport.silent ? qsTr("输出为静音。") : "")
                         .arg(dialog.audio.mixReport.rangeStartMilliseconds / 1000).arg(dialog.audio.mixReport.rangeEndMilliseconds / 1000)
-                        .arg(dialog.audio.mixReport.playbackCompleted ? qsTr("已完整播放并复核来源。") : qsTr("尚未完成整段播放与结束复核。")) : ""
+                        .arg(dialog.audio.mixReport.playbackCompleted ? qsTr("已完整播放并复核来源。") : qsTr("尚未完成整段播放与结束复核。"))
+                        .arg(dialog.audio.mixReport.adaptiveDialoguePriority ? qsTr("对白避让已按实际对白电平侧链计算，处理了 %1 帧；对白峰值 %2。").arg(dialog.audio.mixReport.dialoguePriorityFrames).arg(Number(dialog.audio.mixReport.dialoguePeak).toFixed(3)) : qsTr("本次未启用电平侧链对白避让。")) : ""
                 }
             }
         }

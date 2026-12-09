@@ -24,6 +24,7 @@ public:
     qint64 frameCount() const;
     qint64 contentSamples() const;
 private:
+    bool buildGraph(QString* error);
     struct State;
     std::unique_ptr<State> m_state;
 };

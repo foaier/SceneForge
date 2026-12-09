@@ -4,6 +4,9 @@
 #include "media/mediacapabilitycontroller.h"
 #include "media/videoproxycontroller.h"
 #include "media/sequencepreviewcontroller.h"
+#include "media/sequenceexportcontroller.h"
+#include "media/mediaextractioncontroller.h"
+#include "media/mediaprocessingcontroller.h"
 #include "media/sequenceeffectreferencecontroller.h"
 #include "media/sequencemotioncontroller.h"
 #include "media/displayscopesimageprovider.h"
@@ -56,6 +59,9 @@ int main(int argc, char* argv[])
     sceneforge::media::MediaCapabilityController mediaCapabilityController(&projectController);
     sceneforge::media::VideoProxyController videoProxyController(&projectController);
     sceneforge::media::SequencePreviewController sequencePreviewController(&projectController);
+    sceneforge::media::SequenceExportController sequenceExportController(&projectController);
+    sceneforge::media::MediaExtractionController mediaExtractionController(&projectController);
+    sceneforge::media::MediaProcessingController mediaProcessingController;
     sceneforge::media::SequenceEffectReferenceController sequenceEffectReferenceController(&projectController);
     sceneforge::media::SequenceMotionController sequenceMotionController(&projectController);
     sceneforge::media::SoundAudioController soundAudioController(&projectController);
@@ -87,6 +93,9 @@ int main(int argc, char* argv[])
     engine.rootContext()->setContextProperty("mediaCapabilityController", &mediaCapabilityController);
     engine.rootContext()->setContextProperty("videoProxyController", &videoProxyController);
     engine.rootContext()->setContextProperty("sequencePreviewController", &sequencePreviewController);
+    engine.rootContext()->setContextProperty("sequenceExportController", &sequenceExportController);
+    engine.rootContext()->setContextProperty("mediaExtractionController", &mediaExtractionController);
+    engine.rootContext()->setContextProperty("mediaProcessingController", &mediaProcessingController);
     engine.rootContext()->setContextProperty("sequenceEffectReferenceController", &sequenceEffectReferenceController);
     engine.rootContext()->setContextProperty("sequenceMotionController", &sequenceMotionController);
     engine.addImageProvider("sequence-preview", new sceneforge::media::PreviewImageProvider(sequencePreviewController.frames()));

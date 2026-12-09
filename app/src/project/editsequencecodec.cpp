@@ -1,6 +1,7 @@
 #include "editsequencecodec.h"
 #include "sequencesubtitlestylecodec.h"
 #include "sequenceaudioautomationcodec.h"
+#include "sequenceaudioeffectcodec.h"
 #include "sequenceproductioncodec.h"
 #include "sequencegraphiccodec.h"
 #include "sequencewindowcodec.h"
@@ -185,13 +186,15 @@ bool encodeEditSequence(const EditSequenceDraft& sequence, QByteArray* output, Q
     scan(sequence.videoTracks); scan(sequence.audioTracks);
     bool motion = false;
     bool audioAutomation = false;
+    bool audioEffects = false;
     for (const auto& track : sequence.audioTracks) {
         audioAutomation = audioAutomation || track.automation.has_value();
+        audioEffects = audioEffects || !track.effects.isEmpty();
         for (const auto& clip : track.clips) audioAutomation = audioAutomation || clip.automation.has_value();
     }
     for (const auto& track : sequence.videoTracks) for (const auto& clip : track.clips)
         for (const auto& effect : clip.effects) motion = motion || effect.kind == "stabilize" || effect.kind == "trackedMask";
-    const int version = audioAutomation ? 27 : subtitleStyle ? 26 : graphicAnimation ? 25 : motion ? 24 : filtered ? 23 : keyed ? 22 : masked ? 21 : graded ? 20 : !sequence.videoTransitions.isEmpty() ? 19 : retimed ? 18 : effects ? 17 : !sequence.multicamGroups.isEmpty() ? 16 : !sequence.productionRecords.isEmpty() ? 15 : !sequence.syncGroups.isEmpty() ? 14 : handles ? 13 : windows ? 12 : !sequence.lockedIds.isEmpty() ? 11 : images ? 10 : !sequence.graphicTracks.isEmpty() ? 9 : subtitleOrigin ? 8 : hiddenSubtitle ? 7 : !sequence.groups.isEmpty() ? 6 : !sequence.annotations.isEmpty() ? 5 : anchored ? 4 : extended ? 3 : 2;
+    const int version = audioEffects ? 29 : audioAutomation ? 27 : subtitleStyle ? 26 : graphicAnimation ? 25 : motion ? 24 : filtered ? 23 : keyed ? 22 : masked ? 21 : graded ? 20 : !sequence.videoTransitions.isEmpty() ? 19 : retimed ? 18 : effects ? 17 : !sequence.multicamGroups.isEmpty() ? 16 : !sequence.productionRecords.isEmpty() ? 15 : !sequence.syncGroups.isEmpty() ? 14 : handles ? 13 : windows ? 12 : !sequence.lockedIds.isEmpty() ? 11 : images ? 10 : !sequence.graphicTracks.isEmpty() ? 9 : subtitleOrigin ? 8 : hiddenSubtitle ? 7 : !sequence.groups.isEmpty() ? 6 : !sequence.annotations.isEmpty() ? 5 : anchored ? 4 : extended ? 3 : 2;
     QJsonArray videoTracks, audioTracks, subtitles;
     for (const auto& track : sequence.videoTracks) {
         QJsonArray clips; for (const auto& clip : track.clips) clips.append(videoMap(clip, version));
@@ -201,6 +204,7 @@ bool encodeEditSequence(const EditSequenceDraft& sequence, QByteArray* output, Q
         QJsonArray clips; for (const auto& clip : track.clips) clips.append(audioMap(clip, version));
         QJsonObject value{{"id", track.id}, {"name", track.name}, {"muted", track.muted}, {"clips", clips}};
         if (version >= 27) value.insert("automation",track.automation ? QJsonValue(audioEnvelopeJson(*track.automation)) : QJsonValue::Null);
+        if (version >= 28) value.insert("effects",sequenceAudioEffectsJson(track.effects));
         audioTracks.append(value);
     }
     for (const auto& link : sequence.subtitleBindings) {
@@ -252,7 +256,7 @@ bool decodeEditSequence(const QByteArray& input, EditSequenceDraft* output, QStr
         const auto parsed = QJsonDocument::fromJson(input);
         check(parsed.isObject());
         const auto v = parsed.object();
-        const auto version = integer(v, "formatVersion", 27); check(version >= 1);
+        const auto version = integer(v, "formatVersion", 29); check(version >= 1 && version <= 29);
         if (version == 1) keys(v, {"formatVersion", "sequenceId", "versionId", "revisionId", "episodeId", "parentVersionId",
                  "name", "language", "frameRate", "width", "height", "sampleRate", "videoTracks", "audioTracks"});
         else if (version == 2) keys(v, {"formatVersion", "sequenceId", "versionId", "revisionId", "episodeId", "parentVersionId",
@@ -339,10 +343,12 @@ bool decodeEditSequence(const QByteArray& input, EditSequenceDraft* output, QStr
         }
         for (const auto& entry : array(v, "audioTracks", 128)) {
             const auto t = object(entry);
-            if (version >= 27) keys(t, {"id", "name", "muted", "clips", "automation"});
+            if (version >= 28) keys(t, {"id", "name", "muted", "clips", "automation", "effects"});
+            else if (version >= 27) keys(t, {"id", "name", "muted", "clips", "automation"});
             else keys(t, {"id", "name", "muted", "clips"});
             SequenceAudioTrack track{string(t, "id"), string(t, "name"), boolean(t, "muted"), {}};
             if (version >= 27 && !t["automation"].isNull()) track.automation = readAudioEnvelope(t["automation"]);
+            if (version >= 28) track.effects = readSequenceAudioEffects(t["effects"], version);
             for (const auto& clip : array(t, "clips", 10000)) { check(++count <= 10000); track.clips.append(readAudio(clip, version)); }
             sequence.audioTracks.append(track);
         }

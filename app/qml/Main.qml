@@ -577,7 +577,7 @@ ApplicationWindow {
         projects: projectController
     }
     SoundManagerDialog { id: soundManagerDialog; projects: projectController; audio: soundAudioController; mixPreview: soundMixPreviewController }
-    SequenceManagerDialog { id: sequenceManagerDialog; projects: projectController; sources: sequenceSourceController; preview: sequencePreviewController; inspector: sequenceFormatInspector; capabilities: mediaCapabilityController; proxies: videoProxyController
+    SequenceManagerDialog { id: sequenceManagerDialog; projects: projectController; sources: sequenceSourceController; preview: sequencePreviewController; inspector: sequenceFormatInspector; capabilities: mediaCapabilityController; proxies: videoProxyController; exporter: sequenceExportController; extraction: mediaExtractionController
         onOriginRequested: function(target, back) { window.openSequenceOrigin(target, back) } }
     VoiceAuthorizationDialog { id: voiceAuthorizationDialog; projects: projectController }
     DialogueManagerDialog {

@@ -8,6 +8,9 @@ QVariantMap soundMixReport(const PcmMixResult& mix, qint64 firstFrame)
 {
     return {{"peak", mix.peakBeforeClamp}, {"rms", mix.rmsAfterClamp}, {"clippedSamples", mix.clippedSampleCount},
         {"overlapMilliseconds", mix.overlapFrameCount * 1000 / pcmMixSampleRate}, {"silent", mix.silentOutput},
+        {"adaptiveDialoguePriority", mix.adaptiveDialoguePriority},
+        {"dialoguePriorityFrames", mix.dialoguePriorityFrames},
+        {"dialoguePeak", mix.dialoguePeak},
         {"durationMilliseconds", mix.format.durationMilliseconds()}, {"rangeStartMilliseconds", firstFrame * 1000.0 / pcmMixSampleRate},
         {"rangeEndMilliseconds", (firstFrame + mix.format.frameCount) * 1000.0 / pcmMixSampleRate}, {"playbackCompleted", false}};
 }

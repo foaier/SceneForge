@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <algorithm>
 #include <stdexcept>
 
 namespace sceneforge::media {
@@ -16,9 +17,30 @@ struct TrackSource {
     std::shared_ptr<std::atomic_bool> cancelled;
     FrameTime clock;
     int trackIndex = -1;
+    QList<project::SequenceAudioEffect> effects;
     QString error;
 };
 using TrackOwner = std::shared_ptr<TrackSource>;
+
+// A bounded frequency-selective denoiser used for the denoise processor.  The
+// short symmetric FIR is a low-pass spectral estimate: it attenuates broadband
+// hiss while retaining the phase and sample count of the source.  It works on
+// each sequence frame, so arbitrary seeks remain deterministic.
+void applySpectralDenoise(std::vector<StereoSample>* samples, double noiseFloorDb)
+{
+    if (!samples || samples->empty()) return;
+    const qsizetype count = static_cast<qsizetype>(samples->size());
+    const double suppression = std::clamp((noiseFloorDb + 80.0) / 60.0, 0.0, 1.0);
+    const double blend = .45 + .45 * suppression;
+    const auto source = *samples;
+    for (qsizetype i = 0; i < count; ++i) for (int channel = 0; channel < 2; ++channel) {
+        const auto at = [&](qsizetype offset) {
+            return source[static_cast<size_t>(std::clamp<qsizetype>(i + offset, 0, count - 1))][channel];
+        };
+        const double filtered = (.1 * at(-2) + .2 * at(-1) + .4 * at(0) + .2 * at(1) + .1 * at(2));
+        (*samples)[static_cast<size_t>(i)][channel] = at(0) * (1.0 - blend) + filtered * blend;
+    }
+}
 int getTrackFrame(mlt_producer producer, mlt_frame_ptr result, int) noexcept
 {
     const auto owner = static_cast<TrackOwner*>(mlt_properties_get_data(MLT_PRODUCER_PROPERTIES(producer), "sceneforge_source", nullptr));
@@ -33,6 +55,8 @@ int getTrackFrame(mlt_producer producer, mlt_frame_ptr result, int) noexcept
         std::vector<StereoSample> samples(static_cast<size_t>(end - first), {0, 0});
         if (source.trackIndex >= 0)
             checked(source.reader->readTrack(source.trackIndex, first, end - first, *source.cancelled, &samples, &source.error), source.error);
+        for (const auto& effect : source.effects) if (effect.enabled && effect.kind == QStringLiteral("denoise"))
+            applySpectralDenoise(&samples, effect.parameters.value(QStringLiteral("noiseFloorDb")));
         const int bytes = static_cast<int>(samples.size() * 2 * sizeof(float));
         std::unique_ptr<void, decltype(&std::free)> buffer(std::malloc(bytes), &std::free);
         checked(buffer != nullptr, QStringLiteral("无法分配序列声音帧。"));
@@ -52,7 +76,8 @@ int getTrackFrame(mlt_producer producer, mlt_frame_ptr result, int) noexcept
     } catch (const std::exception& exception) { source.error = QString::fromUtf8(exception.what()); return 1; }
     catch (...) { source.error = QStringLiteral("序列声音帧读取异常。"); return 1; }
 }
-std::unique_ptr<Mlt::Producer> trackProducer(Mlt::Profile& profile, const TrackOwner& source, int frameCount)
+std::unique_ptr<Mlt::Producer> trackProducer(Mlt::Profile& profile, const TrackOwner& source, int frameCount,
+    const QList<project::SequenceAudioEffect>& effects)
 {
     const auto raw = mlt_producer_new(profile.get_profile());
     checked(raw != nullptr, QStringLiteral("无法创建序列声音来源。"));
@@ -65,6 +90,38 @@ std::unique_ptr<Mlt::Producer> trackProducer(Mlt::Profile& profile, const TrackO
     checked(producer->set_in_and_out(0, frameCount - 1) == 0, QStringLiteral("无法设置序列声音范围。"));
     Mlt::Filter conversion(profile, "audioconvert");
     checked(conversion.is_valid() && producer->attach(conversion) == 0, QStringLiteral("媒体声音格式模块不可用。"));
+    for (const auto& effect : effects) {
+        if (!effect.enabled) continue;
+        const auto number = [&](const char* key) { return effect.parameters.value(QLatin1String(key)); };
+        QString filterName;
+        if (effect.kind == "eqLow") filterName = "avfilter.bass";
+        else if (effect.kind == "eqHigh") filterName = "avfilter.treble";
+        else if (effect.kind == "compressor") filterName = "avfilter.acompressor";
+        // Denoise is applied to the interleaved source samples before MLT
+        // mixing; FFmpeg's afftdn returns a delayed planar block in this
+        // validated runtime and cannot satisfy the sample-exact graph API.
+        else if (effect.kind == "denoise") continue;
+        else if (effect.kind == "reverb") filterName = "avfilter.aecho";
+        else if (effect.kind == "limiter") filterName = "avfilter.alimiter";
+        else throw std::runtime_error("Unsupported audio effect kind");
+        Mlt::Filter processing(profile, filterName.toUtf8().constData());
+        checked(processing.is_valid(), QStringLiteral("声音处理器不可用：") + filterName);
+        if (effect.kind == "eqLow" || effect.kind == "eqHigh") {
+            processing.set("av.frequency", number("frequency")); processing.set("av.g", number("gainDb"));
+        } else if (effect.kind == "compressor") {
+            processing.set("av.threshold", std::pow(10.0, number("thresholdDb") / 20.0));
+            processing.set("av.ratio", number("ratio")); processing.set("av.attack", number("attackMs"));
+            processing.set("av.release", number("releaseMs"));
+        } else if (effect.kind == "denoise") processing.set("av.threshold", std::pow(10.0, number("noiseFloorDb") / 20.0));
+        else if (effect.kind == "limiter") {
+            processing.set("av.limit", number("limit")); processing.set("av.attack", number("attackMs"));
+            processing.set("av.release", number("releaseMs")); processing.set("av.level", 0);
+        } else if (effect.kind == "reverb") {
+            processing.set("av.in_gain", number("inGain")); processing.set("av.out_gain", number("outGain"));
+            processing.set("av.delays", number("delayMs")); processing.set("av.decays", number("decay"));
+        }
+        checked(producer->attach(processing) == 0, QStringLiteral("无法连接声音处理器：") + filterName);
+    }
     return producer;
 }
 }
@@ -76,6 +133,8 @@ struct SequenceMltAudioGraph::State {
     Mlt::Profile profile;
     std::vector<TrackOwner> sources;
     qint64 samples = 0, frames = 0;
+    qint64 nextFrame = 0;
+    bool renderedFrame = false, hasProcessors = false;
     bool finished = false;
     QString error;
     std::unique_ptr<Mlt::Tractor> graph;
@@ -116,24 +175,46 @@ bool SequenceMltAudioGraph::prepare(const SequenceRenderSnapshot& snapshot,
         state->profile.set_frame_rate(sequence.frameRate.numerator, sequence.frameRate.denominator);
         state->profile.set_sample_aspect(1, 1); state->profile.set_display_aspect(sequence.width, sequence.height);
         state->profile.set_progressive(1); state->profile.set_colorspace(709); state->profile.set_explicit(1);
-        state->graph = std::make_unique<Mlt::Tractor>(state->profile);
+        state->hasProcessors = std::any_of(sequence.audioTracks.cbegin(), sequence.audioTracks.cend(), [](const auto& track) {
+            return std::any_of(track.effects.cbegin(),track.effects.cend(),[](const auto& effect) { return effect.enabled; });
+        });
+        checked(!cancelled->load(), QStringLiteral("序列声音图准备已取消。"));
+        m_state = std::move(state);
+        if (!buildGraph(&failure)) { m_state.reset(); checked(false,failure); }
+        return true;
+    } catch (const std::exception& exception) { m_state.reset(); if (error) *error = QString::fromUtf8(exception.what()); return false; }
+}
+bool SequenceMltAudioGraph::buildGraph(QString* error)
+{
+    if (error) error->clear();
+    const auto fail = [&](const QString& message) { if (error) *error = message; return false; };
+    if (!m_state) return fail(QStringLiteral("序列声音图状态缺失。"));
+    try {
+        auto& state = *m_state; const auto& sequence = state.snapshot->sequence;
+        state.graph = std::make_unique<Mlt::Tractor>(state.profile); state.sources.clear();
+        const FrameTime clock(sequence.frameRate);
         // 明确的零值底轨控制所有空隙和末帧补零，不依赖引擎默认声音测试源。
         for (qsizetype index = -1; index < sequence.audioTracks.size(); ++index) {
-            auto source = std::make_shared<TrackSource>(TrackSource{state->reader, cancelled, clock, static_cast<int>(index), {}});
-            auto producer = trackProducer(state->profile, source, static_cast<int>(state->frames));
-            checked(state->graph->set_track(*producer, static_cast<int>(index + 1)) == 0, QStringLiteral("无法建立实际声音轨。"));
-            state->sources.push_back(source);
+            const QList<project::SequenceAudioEffect> effects = index >= 0
+                ? sequence.audioTracks[static_cast<qsizetype>(index)].effects : QList<project::SequenceAudioEffect>{};
+            auto source = std::make_shared<TrackSource>(TrackSource{state.reader, state.cancelled, clock,
+                static_cast<int>(index), effects, {}});
+            const QList<project::SequenceAudioEffect> noEffects;
+            const auto& graphEffects = index >= 0 ? sequence.audioTracks[static_cast<qsizetype>(index)].effects : noEffects;
+            auto producer = trackProducer(state.profile, source, static_cast<int>(state.frames), graphEffects);
+            checked(state.graph->set_track(*producer, static_cast<int>(index + 1)) == 0, QStringLiteral("无法建立实际声音轨。"));
+            state.sources.push_back(source);
             if (index >= 0) {
-                Mlt::Transition mix(state->profile, "mix");
+                Mlt::Transition mix(state.profile, "mix");
                 checked(mix.is_valid(), QStringLiteral("媒体混音模块不可用。"));
                 mix.set("sum", 1); mix.set("start", 1.0); mix.set("always_active", 1);
-                checked(mlt_field_plant_transition(mlt_tractor_field(state->graph->get_tractor()),
+                checked(mlt_field_plant_transition(mlt_tractor_field(state.graph->get_tractor()),
                     mix.get_transition(), 0, static_cast<int>(index + 1)) == 0, QStringLiteral("无法连接实际声音混合轨。"));
             }
         }
-        checked(!cancelled->load(), QStringLiteral("序列声音图准备已取消。"));
-        m_state = std::move(state); return true;
-    } catch (const std::exception& exception) { if (error) *error = QString::fromUtf8(exception.what()); return false; }
+        state.nextFrame = 0; state.renderedFrame = false;
+        return true;
+    } catch (const std::exception& exception) { return fail(QString::fromUtf8(exception.what())); }
 }
 bool SequenceMltAudioGraph::readFrame(qint64 position, SequenceAudioBlock* output, QString* error)
 {
@@ -147,6 +228,27 @@ bool SequenceMltAudioGraph::readFrame(qint64 position, SequenceAudioBlock* outpu
     if (!state.error.isEmpty()) return fail(state.error);
     try {
         checked(!state.cancelled->load(), QStringLiteral("序列声音渲染已取消。"));
+        if (state.hasProcessors && ((state.renderedFrame && position != state.nextFrame) || (!state.renderedFrame && position != 0))) {
+            checked(buildGraph(&state.error),state.error);
+            // Stateful FFmpeg audio filters need the samples before a seek target.
+            // Rebuild the filter graph and consume those frames in order to make
+            // arbitrary frame reads match a continuous render from the start.
+            for (qint64 warm = 0; warm < position; ++warm) {
+                checked(!state.cancelled->load(),QStringLiteral("序列声音预滚已取消。"));
+                checked(state.graph->seek(static_cast<int>(warm)) == 0,QStringLiteral("序列声音预滚定位失败。"));
+                std::unique_ptr<Mlt::Frame> prior(state.graph->get_frame());
+                checked(prior && prior->is_valid(),QStringLiteral("序列声音预滚帧不可用。"));
+                auto format = mlt_audio_f32le; int frequency = 48000, channels = 2;
+                const FrameTime warmClock(state.snapshot->sequence.frameRate);
+                const auto requested = static_cast<int>(warmClock.sampleAt(warm+1,48000)-warmClock.sampleAt(warm,48000));
+                int count = requested;
+                auto* samples = static_cast<const float*>(prior->get_audio(format,frequency,channels,count));
+                checked(samples && format == mlt_audio_f32le && frequency == 48000 && channels == 2 && count == requested,
+                    QStringLiteral("序列声音预滚格式无效。"));
+                for (const auto& source : state.sources) checked(source->error.isEmpty(),source->error);
+            }
+            checked(!state.cancelled->load(),QStringLiteral("序列声音预滚已取消。"));
+        }
         checked(state.graph->seek(static_cast<int>(position)) == 0, QStringLiteral("序列声音定位失败。"));
         std::unique_ptr<Mlt::Frame> frame(state.graph->get_frame());
         checked(frame && frame->is_valid(), QStringLiteral("序列声音帧不可用。"));
@@ -169,7 +271,7 @@ bool SequenceMltAudioGraph::readFrame(qint64 position, SequenceAudioBlock* outpu
             }
         } else result.pcm = QByteArray(reinterpret_cast<const char*>(samples), count * 2 * sizeof(float));
         checked(!state.cancelled->load(), QStringLiteral("序列声音渲染已取消。"));
-        *output = std::move(result); return true;
+        *output = std::move(result); state.nextFrame = position + 1; state.renderedFrame = true; return true;
     } catch (const std::exception& exception) { state.error = QString::fromUtf8(exception.what()); return fail(state.error); }
 }
 bool SequenceMltAudioGraph::finish(QString* error)

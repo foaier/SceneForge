@@ -117,6 +117,7 @@ bool validateEditSequence(const EditSequenceDraft& sequence, QString* error)
             if (!add(track.id) || !text(track.name, 200) || count > 10000)
                 return fail(error, QStringLiteral("声音轨身份、名称或片段数量无效。"));
             if (track.automation && !envelopeValid(*track.automation)) return false;
+            if (!validateSequenceAudioEffects(track.effects, error)) return false;
             for (const auto& clip : track.clips) {
                 if (!add(clip.id) || !sourceValid(clip.source) || !identity(clip.dialogueId, true)
                     || !identity(clip.soundCueId, true) || !identity(clip.candidateId, true)

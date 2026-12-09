@@ -1,6 +1,7 @@
 #include "projectcontroller.h"
 #include "sequenceaudioautomationplan.h"
 #include "sequenceaudioautomationcodec.h"
+#include "sequenceaudioeffectcodec.h"
 #include "editsequencediff.h"
 #include <QCryptographicHash>
 #include <QJsonDocument>
@@ -25,7 +26,7 @@ bool plan(const ProjectDraft& draft, const QVariantMap& baseline, const QVariant
     EditSequenceDraft* output, QString* error)
 {
     const auto* sequence = selected(draft,baseline);
-    if (!sequence || values.keys() != QStringList{"envelope","targetId"}
+    if (!sequence || values.keys() != QStringList{"effects","envelope","targetId"}
         || values["targetId"].metaType().id() != QMetaType::QString) {
         if (error) *error = QStringLiteral("声音自动化的版本或参数无效。");
         return false;
@@ -33,7 +34,8 @@ bool plan(const ProjectDraft& draft, const QVariantMap& baseline, const QVariant
     try {
         const auto json = QJsonValue::fromVariant(values["envelope"]);
         const auto envelope = json.isNull() ? std::optional<media::AudioEnvelope>{} : readAudioEnvelope(json);
-        return planSequenceAudioAutomation(*sequence,values["targetId"].toString(),envelope,output,error);
+        const auto effects = readSequenceAudioEffects(QJsonValue::fromVariant(values["effects"]));
+        return planSequenceAudioAutomation(*sequence,values["targetId"].toString(),envelope,output,error,effects);
     } catch (const std::exception& failure) { if (error) *error = QString::fromUtf8(failure.what()); return false; }
 }
 }
@@ -50,6 +52,7 @@ QVariantMap ProjectController::editSequenceAudioAutomation(const QVariantMap& ba
             {"locked",sequence->lockedIds.contains(track.id) || std::any_of(track.clips.cbegin(),track.clips.cend(),
                 [&](const auto& clip) { return sequence->lockedIds.contains(clip.id); })},
             {"envelope",audioEnvelopeJson(track.automation.value_or(media::AudioEnvelope{})).toVariantMap()},
+            {"effects",sequenceAudioEffectsJson(track.effects).toVariantList()},
             {"basis",QStringLiteral("时间线采样坐标；每秒 48000 个采样。复用偏移 %1 个采样。")
                 .arg(track.automation ? track.automation->offsetSamples : 0)}});
         for (const auto& clip : track.clips) {
@@ -59,6 +62,7 @@ QVariantMap ProjectController::editSequenceAudioAutomation(const QVariantMap& ba
                 {"kind","clip"},{"configured",clip.automation.has_value()},
                 {"locked",sequence->lockedIds.contains(track.id) || sequence->lockedIds.contains(clip.id)},
                 {"envelope",audioEnvelopeJson(clip.automation ? clip.automation->envelope : media::AudioEnvelope{}).toVariantMap()},
+                {"effects",QVariantList{}},
                 {"basis",QStringLiteral("以原素材 %1/%2 秒为零点，每秒 48000 个采样；裁剪、拆分及移动保留此基准。")
                     .arg(anchor.numerator).arg(anchor.denominator)}});
         }

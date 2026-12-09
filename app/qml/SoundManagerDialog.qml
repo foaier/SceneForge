@@ -105,7 +105,7 @@ Dialog {
                     CheckBox { id: muted; objectName: "soundMuted"; text: qsTr("静音"); onToggled: dialog.dirty = true }
                     CheckBox { id: duck; objectName: "soundDuck"; text: qsTr("避让对白"); onToggled: dialog.dirty = true }
                 }
-                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#A5A8AE"; text: qsTr("避让按已采用对白片段的时间范围降低至原音量的 25%，前后过渡 20 毫秒。尚未做语音识别，静音对白片段也会触发避让。") }
+                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#A5A8AE"; text: qsTr("独立声音混音预览会读取已采用对白的实际电平，在对白时间范围内按侧链强度降低音乐／音效，前后过渡 20 毫秒；这是信号电平避让，不是语音识别。静音对白片段不会触发避让。") }
                 TextField { id: mood; objectName: "soundMood"; Layout.fillWidth: true; placeholderText: qsTr("情绪，例如紧张、温暖"); Accessible.name: qsTr("声音情绪要求"); maximumLength: 4000; onTextEdited: dialog.dirty = true }
                 TextField { id: tempo; Layout.fillWidth: true; placeholderText: qsTr("节奏要求"); Accessible.name: placeholderText; maximumLength: 4000; onTextEdited: dialog.dirty = true }
                 TextField { id: intensity; Layout.fillWidth: true; placeholderText: qsTr("强弱变化要求"); Accessible.name: placeholderText; maximumLength: 4000; onTextEdited: dialog.dirty = true }

@@ -59,8 +59,9 @@ Dialog {
                             TextArea {
                                 objectName: "audioSignalChannel_" + index; Layout.fillWidth: true; readOnly: true; selectByMouse: true; wrapMode: TextEdit.Wrap; textFormat: TextEdit.PlainText
                                 Accessible.name: modelData.label + qsTr("信号测量值"); onActiveFocusChanged: if (activeFocus) FocusNavigation.reveal(this)
-                                text: qsTr("采样峰值：%1\n平均电平（RMS）：%2\n达到或超过满幅：%3 个采样；其中超过 ±1：%4 个\n不高于 −60 dBFS：%5% 的采样帧\n最长连续低电平区间：%6")
-                                    .arg(dialog.db(modelData.peakDbfs)).arg(dialog.db(modelData.rmsDbfs))
+                                text: qsTr("采样峰值：%1\n4×真峰值估计：%2\n平均电平（RMS）：%3\n未门限平均响度估计：%4 LUFS\n达到或超过满幅：%5 个采样；其中超过 ±1：%6 个\n不高于 −60 dBFS：%7% 的采样帧\n最长连续低电平区间：%8")
+                                    .arg(dialog.db(modelData.peakDbfs)).arg(dialog.db(modelData.truePeakDbtp))
+                                    .arg(dialog.db(modelData.rmsDbfs)).arg(dialog.db(modelData.lufs))
                                     .arg(modelData.fullScaleSamples).arg(modelData.overScaleSamples)
                                     .arg((100 * modelData.quietFrames / dialog.checker.report.frameCount).toFixed(1))
                                     .arg(modelData.longestQuietFrames > 0 ? dialog.seconds(modelData.longestQuietStartFrame) + "–" + dialog.seconds(modelData.longestQuietStartFrame + modelData.longestQuietFrames) + qsTr(" 秒（原录音坐标）") : qsTr("无"))
@@ -78,7 +79,7 @@ Dialog {
                 }
                 TextArea {
                     objectName: "audioSignalLimits"; Layout.fillWidth: true; readOnly: true; selectByMouse: true; wrapMode: TextEdit.Wrap; textFormat: TextEdit.PlainText; color: "#A5A8AE"
-                    text: qsTr("低电平提示采用片段 RMS 低于 −50 dBFS；连续低电平采用每个采样绝对值不高于 −60 dBFS 且持续至少 1 秒。停顿和弱环境声可能有意如此，提示需试听复核。满幅采样不一定代表削波。这里没有测量响度（LUFS）或真峰值，也未识别台词、噪声或对白清晰度；无提示不等于声音验收通过。")
+                    text: qsTr("低电平提示采用片段 RMS 低于 −50 dBFS；连续低电平采用每个采样绝对值不高于 −60 dBFS 且持续至少 1 秒。这里显示未做门限处理的 LUFS 估计和 4×三次插值真峰值估计，未实现 EBU R128／ITU-R BS.1770 的频率加权、门限与声道权重；停顿和弱环境声可能有意如此，必须试听复核。不能据此判定削波、台词、对白掩蔽或清晰度；无提示不等于声音验收通过。")
                     Accessible.name: qsTr("信号检查范围与阈值说明"); onActiveFocusChanged: if (activeFocus) FocusNavigation.reveal(this)
                 }
             }

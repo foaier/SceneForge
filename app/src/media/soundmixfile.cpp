@@ -81,7 +81,7 @@ bool SoundMixFile::prepare(const QString& root, const QVariantMap& plan, qint64 
         if (output.write(bytes) != bytes.size()) { *error = QStringLiteral("混音写入失败，请检查临时目录的可用空间。"); return false; }
         if (lastProgress.elapsed() >= 500) { if (progress) progress(); lastProgress.restart(); }
         return true;
-    }, cancelled);
+    }, cancelled, .25, 20, 4800, true);
     if (!m_analysis.success) return false;
     if (stop() || output.size() != m_analysis.format.dataBytes || !output.flush()) {
         m_analysis.success = false; m_analysis.error = QStringLiteral("混音已取消或输出未完整保存。"); return false;

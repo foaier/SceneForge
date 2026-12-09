@@ -11,6 +11,8 @@ Dialog {
     required property var inspector
     required property var capabilities
     required property var proxies
+    required property var exporter
+    required property var extraction
     property var baseline: ({})
     property var editHistory: ({})
     property var timing: ({})
@@ -51,7 +53,7 @@ Dialog {
     }
     function clipStart(c, type) { return type === "video" ? c.startFrame * sequence.frameRate.denominator / sequence.frameRate.numerator : c.startSample / 48000 }
     function clipLength(c, type) { return type === "video" ? ((timing.videoLengths || {})[c.id] || 0) * sequence.frameRate.denominator / sequence.frameRate.numerator : ((timing.audioLengths || {})[c.id] || 0) / 48000 }
-    onClosed: { sources.cancel(); clipEditor.close(); newVersion.close(); sourceDialog.close(); removeDialog.close(); previewDialog.close(); subtitleDialog.close(); subtitleStyleDialog.close(); historyDialog.close(); formatDialog.close(); annotationsDialog.close(); originsDialog.close(); groupsDialog.close(); graphicsDialog.close(); animationDialog.close(); audioAutomationDialog.close(); locksDialog.close(); moveDialog.close(); cutDialog.close(); assemblyDialog.close(); fineEditDialog.close(); effectsDialog.close(); retimeDialog.close(); transitionsDialog.close(); syncDialog.close(); multicamDialog.close(); productionDialog.close(); supportDialog.close(); proxyDialog.close(); limitedSourceDialog.close(); sources.clearReview() }
+    onClosed: { sources.cancel(); clipEditor.close(); newVersion.close(); sourceDialog.close(); removeDialog.close(); previewDialog.close(); subtitleDialog.close(); subtitleStyleDialog.close(); historyDialog.close(); formatDialog.close(); annotationsDialog.close(); originsDialog.close(); groupsDialog.close(); graphicsDialog.close(); animationDialog.close(); audioAutomationDialog.close(); locksDialog.close(); moveDialog.close(); cutDialog.close(); assemblyDialog.close(); fineEditDialog.close(); effectsDialog.close(); retimeDialog.close(); transitionsDialog.close(); syncDialog.close(); multicamDialog.close(); productionDialog.close(); supportDialog.close(); proxyDialog.close(); exportDialog.close(); limitedSourceDialog.close(); sources.clearReview() }
     Connections {
         target: dialog.projects
         function onDraftChanged() { if (dialog.visible) dialog.stale = true }
@@ -73,7 +75,16 @@ Dialog {
     }
     SequenceClipDialog { id: clipEditor; projects: dialog.projects; onSaved: dialog.refresh() }
     SequencePreviewDialog { id: previewDialog; projects: dialog.projects; preview: dialog.preview
-        onSelectionRequested: function(groupId, cameraId, firstFrame, endFrame) { multicamDialog.chooseSelection(groupId, cameraId, firstFrame, endFrame) } }
+        onSelectionRequested: function(groupId, cameraId, firstFrame, endFrame) { multicamDialog.chooseSelection(groupId, cameraId, firstFrame, endFrame) }
+        onEditFindingRequested: function(trackId, clipId, mediaType, frame) {
+            if (mediaType === "subtitle") { previewDialog.close(); subtitleStyleDialog.showEditor(dialog.baseline, clipId); return }
+            if (mediaType === "graphic") { previewDialog.close(); graphicsDialog.showFinding(dialog.baseline, clipId); return }
+            var tracks = mediaType === "video" ? dialog.sequence.videoTracks : dialog.sequence.audioTracks
+            var track = tracks.find(function(item) { return item.id === trackId })
+            var clip = track ? track.clips.find(function(item) { return item.id === clipId }) : null
+            if (!clip) { dialog.localError = qsTr("问题对应的轨道片段已变化；请重新读取剪辑版本。"); return }
+            previewDialog.close(); clipEditor.showClip(dialog.baseline, clip, mediaType)
+        } }
     SequenceSubtitleDialog { id: subtitleDialog; projects: dialog.projects; onSaved: dialog.refresh()
         onEditStyle: function(baseline, bindingId) { subtitleStyleDialog.showEditor(baseline, bindingId) }
         onInspectOrigin: function(contentId) { subtitleDialog.close(); originsDialog.showOrigins(dialog.baseline, contentId) } }
@@ -81,8 +92,9 @@ Dialog {
         onPlaybackRequested: function(baseline, frame) { previewDialog.showPreview(baseline, frame) } }
     SequenceHistoryDialog { id: historyDialog; projects: dialog.projects; onRestored: dialog.refresh() }
     SequenceFormatDialog { id: formatDialog; projects: dialog.projects; inspector: dialog.inspector; onSaved: dialog.refresh() }
-    MediaSupportDialog { id: supportDialog; projects: dialog.projects; capabilities: dialog.capabilities }
+    MediaSupportDialog { id: supportDialog; projects: dialog.projects; capabilities: dialog.capabilities; extraction: dialog.extraction }
     VideoProxyDialog { id: proxyDialog; projects: dialog.projects; proxies: dialog.proxies }
+    SequenceExportDialog { id: exportDialog; projects: dialog.projects; exporter: dialog.exporter }
     SequenceLimitedSourceDialog { id: limitedSourceDialog; sources: dialog.sources }
     SequenceAnnotationsDialog { id: annotationsDialog; projects: dialog.projects; onSaved: dialog.refresh()
         onLocateRequested: function(snapshot, frame) { previewDialog.showPreview(snapshot, frame) } }
@@ -138,6 +150,8 @@ Dialog {
                 onClicked: supportDialog.showSupport(dialog.baseline, "") }
             Button { objectName: "openVideoProxies"; text: qsTr("视频代理…"); Accessible.name: text; enabled: dialog.editable
                 onClicked: proxyDialog.showProxies(dialog.baseline) }
+            Button { objectName: "openSequenceExport"; text: qsTr("导出成片…"); Accessible.name: text; enabled: dialog.editable
+                onClicked: exportDialog.showExport(dialog.baseline) }
             Button { objectName: "openSequenceAnnotations"; text: qsTr("标记与待办…"); enabled: dialog.editable
                 onClicked: annotationsDialog.showAnnotations(dialog.baseline) }
             Button { objectName: "openSequenceGroups"; text: qsTr("分组与复用…"); enabled: dialog.editable

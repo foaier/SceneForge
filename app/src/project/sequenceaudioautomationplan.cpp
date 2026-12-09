@@ -4,7 +4,8 @@
 
 namespace sceneforge::project {
 bool planSequenceAudioAutomation(const EditSequenceDraft& source, const QString& targetId,
-    const std::optional<media::AudioEnvelope>& envelope, EditSequenceDraft* output, QString* error)
+    const std::optional<media::AudioEnvelope>& envelope, EditSequenceDraft* output, QString* error,
+    const std::optional<QList<SequenceAudioEffect>>& effects)
 {
     if (error) error->clear();
     const auto fail = [&](const QString& message) { if (error) *error = message; return false; };
@@ -14,6 +15,7 @@ bool planSequenceAudioAutomation(const EditSequenceDraft& source, const QString&
         std::string failure;
         if (!media::validateAudioEnvelope(*envelope,&failure)) return fail(QString::fromStdString(failure));
     }
+    if (effects && !validateSequenceAudioEffects(*effects,error)) return false;
     auto result = source;
     try {
         for (auto& track : result.audioTracks) {
@@ -23,6 +25,7 @@ bool planSequenceAudioAutomation(const EditSequenceDraft& source, const QString&
                 if (envelope && envelope->offsetSamples != (track.automation ? track.automation->offsetSamples : 0))
                     return fail(QStringLiteral("轨道时间基准已变化，请重新打开声音自动化。"));
                 track.automation = envelope;
+                if (effects) track.effects = *effects;
                 if (!validateEditSequence(result,error) || !validateSequenceLockedEdit(source,result,error)) return false;
                 *output = std::move(result); return true;
             }

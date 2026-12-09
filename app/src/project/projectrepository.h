@@ -54,6 +54,9 @@ public:
                                  const QJsonObject& snapshot,
                                  QString* errorMessage);
     QVariantMap loadQualityFindingReviews(QString* errorMessage) const;
+    bool replaceSequenceReviewRun(const QString& versionId, const QString& revisionId, qint64 firstFrame, qint64 endFrame,
+        const QVariantList& findings, const QVariantMap& analysis, QString* errorMessage);
+    QVariantMap loadSequenceReviewWorkspace(const QString& versionId, const QString& revisionId, QString* errorMessage) const;
     bool setQualityFindingStatus(const QString& findingId,
                                  const QString& status,
                                  QString* errorMessage, const QString& reason = {});

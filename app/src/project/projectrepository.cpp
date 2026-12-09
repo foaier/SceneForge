@@ -3217,6 +3217,19 @@ QVariantMap ProjectRepository::loadQualityFindingReviews(QString* errorMessage) 
     return loadQualityReviews(m_database, errorMessage);
 }
 
+bool ProjectRepository::replaceSequenceReviewRun(const QString& versionId, const QString& revisionId, qint64 firstFrame, qint64 endFrame,
+    const QVariantList& findings, const QVariantMap& analysis, QString* errorMessage)
+{
+    if (!hasOpenProject()) { assignError(errorMessage, QStringLiteral("没有已打开的作品。")); return false; }
+    return writeSequenceReviewRun(m_database, versionId, revisionId, firstFrame, endFrame, findings, analysis, errorMessage);
+}
+
+QVariantMap ProjectRepository::loadSequenceReviewWorkspace(const QString& versionId, const QString& revisionId, QString* errorMessage) const
+{
+    if (!hasOpenProject()) { assignError(errorMessage, QStringLiteral("没有已打开的作品。")); return {}; }
+    return sceneforge::project::loadSequenceReviewWorkspace(m_database, versionId, revisionId, errorMessage);
+}
+
 QVariantList ProjectRepository::loadStoryImpacts(QString* errorMessage) const
 {
     QVariantList impacts;
@@ -3449,10 +3462,10 @@ bool ProjectRepository::migrateProjectDatabase(QSqlDatabase& database,
                     &schemaVersion, errorMessage)) {
         return false;
     }
-    if (schemaVersion.toInt() == 63) {
+    if (schemaVersion.toInt() == 64) {
         return true;
     }
-    if (schemaVersion.toInt() < 1 || schemaVersion.toInt() > 63) {
+    if (schemaVersion.toInt() < 1 || schemaVersion.toInt() > 64) {
         assignError(errorMessage, QStringLiteral("作品数据库版本不受当前应用支持。"));
         return false;
     }
@@ -3465,6 +3478,9 @@ bool ProjectRepository::migrateProjectDatabase(QSqlDatabase& database,
     }
     if (schemaVersion.toInt() < 35 && database.tables().contains(QStringLiteral("subtitle_tracks"))) {
         assignError(errorMessage, QStringLiteral("旧版数据库包含未来字幕表，未执行迁移，请保留原件供检查。")); return false;
+    }
+    if (schemaVersion.toInt() < 64 && database.tables().contains(QStringLiteral("sequence_review_runs"))) {
+        assignError(errorMessage, QStringLiteral("旧版数据库包含未来成片问题工作台，未执行迁移，请保留原件供检查。")); return false;
     }
 
     // 在任何逐版本写入之前拒绝未来字段，避免先升级到 v33 才发现来源版本不合法。
@@ -3561,12 +3577,19 @@ bool ProjectRepository::migrateProjectDatabase(QSqlDatabase& database,
         }
     };
 
+    if (schemaVersion.toInt() == 63) {
+        if (!createSequenceReviewRunTable(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=64"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("成片问题工作台升级提交失败。")); rollback(); return false; }
+        return true;
+    }
     if (schemaVersion.toInt() == 62) {
         if (!validatePreSequenceAudioAutomation(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=63"))) {
             rollback(); return false;
         }
         if (!database.commit()) { assignError(errorMessage, QStringLiteral("声音自动化升级提交失败。")); rollback(); return false; }
-        return true;
+        return migrateProjectDatabase(database, projectPath, errorMessage);
     }
     if (schemaVersion.toInt() == 61) {
         if (!validatePreSequenceSubtitleStyle(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=62"))) {
@@ -5205,7 +5228,8 @@ bool ProjectRepository::initializeProjectDatabase(QSqlDatabase& database,
         || !createEditSequenceTable(database, errorMessage)
         || !createSequenceHistoryTable(database, errorMessage)
         || !createVoiceAuthorizationTable(database, errorMessage)
-        || !execute(QStringLiteral("PRAGMA user_version=63"))) {
+        || !createSequenceReviewRunTable(database, errorMessage)
+        || !execute(QStringLiteral("PRAGMA user_version=64"))) {
         rollback();
         return false;
     }
@@ -5239,7 +5263,7 @@ bool ProjectRepository::readProjectInfo(QSqlDatabase& database,
                     &schemaVersion, errorMessage)) {
         return false;
     }
-    if (schemaVersion.toInt() < 1 || schemaVersion.toInt() > 63) {
+    if (schemaVersion.toInt() < 1 || schemaVersion.toInt() > 64) {
         assignError(errorMessage, QStringLiteral("作品数据库版本不受当前应用支持。"));
         return false;
     }

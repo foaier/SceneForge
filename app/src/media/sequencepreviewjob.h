@@ -23,5 +23,6 @@ SequencePreviewResult playSequencePreview(const project::ProjectInfo& project, c
     const QString& version, const SequencePreviewPlan& plan, const SequencePreviewWorkers& workers,
     const std::atomic_bool& cancelled, const std::atomic_bool& paused, PreviewFrameMailbox* frames,
     const std::function<void(const QString&)>& phaseChanged, const QString& cacheRoot = {},
-    SequencePreviewNavigation* navigation = nullptr, const QString& compatibilityConsent = {}, bool useVideoProxies = false);
+    SequencePreviewNavigation* navigation = nullptr, const QString& compatibilityConsent = {}, bool useVideoProxies = false,
+    bool bypassAudioEffects = false);
 } // 命名空间 sceneforge::media

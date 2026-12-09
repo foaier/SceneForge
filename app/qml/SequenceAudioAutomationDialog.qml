@@ -9,6 +9,7 @@ Dialog {
     property var baseline: ({})
     property var report: ({})
     property var envelope: null
+    property var effects: []
     property var impact: ({})
     property bool stale: false
     property string localError: ""
@@ -27,6 +28,7 @@ Dialog {
     function loadParameter() { numericValue.text = String(curve.value); keys.currentIndex = -1; interpolation.currentIndex = 0 }
     function loadTarget() {
         envelope = target.envelope ? JSON.parse(JSON.stringify(target.envelope)) : null
+        effects = target.kind === "track" ? JSON.parse(JSON.stringify(target.effects || [])) : []
         loadParameter(); sample.text = "0"; invalidate()
     }
     function showEditor(value, targetId) {
@@ -36,7 +38,49 @@ Dialog {
         loadTarget(); localError = report.error || ""; open()
     }
     function refresh() { showEditor(projects.editSequenceSnapshot((baseline.sequence || {}).versionId || ""), target.id || "") }
-    function values() { return {targetId:target.id || "", envelope:envelope} }
+    function values() { return {targetId:target.id || "", envelope:envelope, effects:effects} }
+    function addEffect(kind) {
+        if (!editable || target.kind !== "track") return
+        invalidate()
+        var defaults = {
+            eqLow:{frequency:120,gainDb:0}, eqHigh:{frequency:4000,gainDb:0},
+            compressor:{thresholdDb:-18,ratio:3,attackMs:20,releaseMs:150}, denoise:{noiseFloorDb:-35},
+            reverb:{inGain:.7,outGain:.8,delayMs:60,decay:.25}, limiter:{limit:.95,attackMs:5,releaseMs:50}
+        }
+        var next = JSON.parse(JSON.stringify(effects))
+        if (next.length >= 16 || next.some(function(e) { return e.kind === kind })) { localError = qsTr("同一声音轨最多添加 16 项处理器，且每种处理器只能添加一次。"); return }
+        next.push({id:effectId(),kind:kind,enabled:true,parameters:defaults[kind]})
+        effects = next
+    }
+    function effectId() {
+        return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, function(c) {
+            var r = Math.random() * 16 | 0; return (c === "x" ? r : (r & 3 | 8)).toString(16)
+        })
+    }
+    function effectLabel(kind) {
+        return ({eqLow:qsTr("低频均衡"),eqHigh:qsTr("高频均衡"),compressor:qsTr("压缩"),denoise:qsTr("频谱降噪"),reverb:qsTr("混响"),limiter:qsTr("限幅")})[kind] || kind
+    }
+    function effectDescription(effect) {
+        var p = effect.parameters
+        if (effect.kind === "eqLow" || effect.kind === "eqHigh") return qsTr("中心频率 %1 Hz · 增益 %2 dB").arg(p.frequency).arg(p.gainDb)
+        if (effect.kind === "compressor") return qsTr("阈值 %1 dB · 压缩比 %2:1 · 起音 %3 ms · 释放 %4 ms").arg(p.thresholdDb).arg(p.ratio).arg(p.attackMs).arg(p.releaseMs)
+        if (effect.kind === "denoise") return qsTr("噪声底 %1 dB · 逐帧频谱抑制；会保留采样数并可能影响低电平对白").arg(p.noiseFloorDb)
+        if (effect.kind === "reverb") return qsTr("输入 %1 · 输出 %2 · 延迟 %3 ms · 衰减 %4").arg(p.inGain).arg(p.outGain).arg(p.delayMs).arg(p.decay)
+        if (effect.kind === "limiter") return qsTr("前瞻峰值上限 %1 · 起音 %2 ms · 释放 %3 ms").arg(p.limit).arg(p.attackMs).arg(p.releaseMs)
+        return ""
+    }
+    function effectParameterLabel(key) {
+        return ({frequency:qsTr("频率 Hz"),gainDb:qsTr("增益 dB"),thresholdDb:qsTr("阈值 dB"),ratio:qsTr("压缩比"),attackMs:qsTr("起音 ms"),releaseMs:qsTr("释放 ms"),noiseFloorDb:qsTr("噪声底 dB"),inGain:qsTr("输入增益"),outGain:qsTr("输出增益"),delayMs:qsTr("延迟 ms"),decay:qsTr("衰减"),limit:qsTr("峰值上限"),knee:qsTr("软膝宽度")})[key] || key
+    }
+    function setEffectParameter(index, key, text) {
+        invalidate(); var value = Number(text)
+        if (!isFinite(value)) { localError = qsTr("处理器参数须为有限数值。"); return }
+        var next = JSON.parse(JSON.stringify(effects)); next[index].parameters[key] = value; effects = next
+    }
+    function toggleEffect(index, enabled) {
+        invalidate(); var next = JSON.parse(JSON.stringify(effects)); next[index].enabled = enabled; effects = next
+    }
+    function removeEffect(index) { invalidate(); var next = JSON.parse(JSON.stringify(effects)); next.splice(index,1); effects = next }
     function change(op) {
         invalidate()
         if (!editable || !envelope) return
@@ -131,6 +175,41 @@ Dialog {
                         Flow { Layout.fillWidth: true; spacing: 8
                             Button { objectName: fadeRow.modelData.key + "Set"; text: qsTr("设置") + fadeRow.modelData.label; Accessible.name: text; onClicked: dialog.setFade(fadeRow.modelData.key,true,fadeFirst.text,fadeEnd.text) }
                             Button { objectName: fadeRow.modelData.key + "Clear"; text: qsTr("清除") + fadeRow.modelData.label; Accessible.name: text; enabled: Boolean(fadeRow.range); onClicked: dialog.setFade(fadeRow.modelData.key,false,"","") }
+                        }
+                    }
+                }
+            }
+            GroupBox { Layout.fillWidth: true; title: qsTr("轨道处理器（按列表顺序）"); visible: dialog.target.kind === "track"
+                ColumnLayout { anchors.fill: parent; spacing: 6
+                    Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: qsTr("处理器作用于该轨混合后的声音，参数保存在剪辑版本中；关闭单项会保留参数。") }
+                    Flow { Layout.fillWidth: true; spacing: 6
+                        Repeater { model: [{kind:"eqLow",label:qsTr("低频均衡")},{kind:"eqHigh",label:qsTr("高频均衡")},{kind:"compressor",label:qsTr("压缩")},{kind:"denoise",label:qsTr("噪声门")},{kind:"reverb",label:qsTr("混响")},{kind:"limiter",label:qsTr("限幅")}]
+                            delegate: Button { required property var modelData; objectName: "addAudioEffect_" + modelData.kind
+                                text: qsTr("添加：") + modelData.label; enabled: dialog.editable && !dialog.effects.some(function(e) { return e.kind === modelData.kind })
+                                onClicked: dialog.addEffect(modelData.kind) }
+                        }
+                    }
+                    Repeater { model: dialog.effects
+                        delegate: Frame { id: effectFrame; required property var modelData; required property int index; Layout.fillWidth: true
+                            ColumnLayout { anchors.fill: parent
+                                RowLayout { Layout.fillWidth: true
+                                    CheckBox { objectName: "audioEffectEnabled_" + index; checked: modelData.enabled; text: dialog.effectLabel(modelData.kind)
+                                        Accessible.name: text; enabled: dialog.editable; onClicked: dialog.toggleEffect(index,checked) }
+                                    Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: dialog.effectDescription(modelData) }
+                                    Button { objectName: "removeAudioEffect_" + index; text: qsTr("移除"); enabled: dialog.editable; onClicked: dialog.removeEffect(index) }
+                                }
+                                Flow { Layout.fillWidth: true; spacing: 8
+                                    Repeater { model: effectFrame.modelData && effectFrame.modelData.parameters ? Object.keys(effectFrame.modelData.parameters) : []
+                                        delegate: RowLayout { required property var modelData
+                                            Label { text: dialog.effectParameterLabel(modelData) }
+                                            TextField { objectName: "audioEffectParameter_" + effectFrame.index + "_" + modelData; width: 100
+                                                text: String(effectFrame.modelData && effectFrame.modelData.parameters ? effectFrame.modelData.parameters[modelData] : "");
+                                                Accessible.name: (effectFrame.modelData ? dialog.effectLabel(effectFrame.modelData.kind) + " · " : "") + dialog.effectParameterLabel(modelData)
+                                                enabled: dialog.editable && Boolean(effectFrame.modelData); onEditingFinished: if (effectFrame.modelData) dialog.setEffectParameter(effectFrame.index,modelData,text) }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

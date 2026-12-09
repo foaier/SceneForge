@@ -3,7 +3,7 @@
 
 namespace sceneforge::media {
 PcmMixResult mixPcmPreview(const QList<PcmMixInput>& inputs, const std::atomic_bool& cancelled,
-                          double duckGain, int duckRampMilliseconds)
+                          double duckGain, int duckRampMilliseconds, bool adaptiveDialoguePriority)
 {
     PcmMixResult result;
     if (cancelled.load()) { result.cancelled = true; return result; }
@@ -25,7 +25,7 @@ PcmMixResult mixPcmPreview(const QList<PcmMixInput>& inputs, const std::atomic_b
     if (frames > 32LL * 1024 * 1024 / 4) { result.error = QStringLiteral("内存混音输出超过 32 MiB，请使用分块文件试听。"); return result; }
     QByteArray bytes; bytes.reserve(frames * 4);
     result = renderPcmMixBlocks(sources, 0, frames, [&](const QByteArray& block, QString*) { bytes.append(block); return true; },
-        cancelled, duckGain, duckRampMilliseconds);
+        cancelled, duckGain, duckRampMilliseconds, 4800, adaptiveDialoguePriority);
     if (result.success) result.pcm = std::move(bytes);
     return result;
 }

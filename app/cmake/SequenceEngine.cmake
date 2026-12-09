@@ -45,6 +45,7 @@ add_custom_command(TARGET SceneForgeSequenceWorker POST_BUILD
     COMMAND ${CMAKE_COMMAND} "-DWORKER=$<TARGET_FILE:SceneForgeSequenceWorker>"
         "-DMLT_BUILD=${SCENEFORGE_MLT_BUILD}" "-DQT_BIN=$<TARGET_FILE_DIR:Qt6::Core>"
         "-DTOOLCHAIN_BIN=${sequence_toolchain_bin}" "-DOBJDUMP=${CMAKE_OBJDUMP}"
+        "-DWITH_AVFILTER=ON" "-DFFMPEG_BIN=${SCENEFORGE_FFMPEG_PREFIX}/bin"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/BundleSequenceWorker.cmake" VERBATIM)
 add_dependencies(SceneForge SceneForgeSequenceWorker)
 add_executable(SceneForgePictureWorker src/workers/sequencepicturemain.cpp src/workers/mediaprobebudget.cpp)
@@ -62,6 +63,35 @@ add_custom_command(TARGET SceneForgePictureWorker POST_BUILD
         "-DWITH_VIDEO=ON" "-DFFMPEG_BIN=${SCENEFORGE_FFMPEG_PREFIX}/bin"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/BundleSequenceWorker.cmake" VERBATIM)
 add_dependencies(SceneForge SceneForgePictureWorker)
+add_library(sceneforge_sequence_export STATIC src/media/sequenceexportrender.cpp)
+set_target_properties(sceneforge_sequence_export PROPERTIES AUTOMOC OFF)
+target_include_directories(sceneforge_sequence_export SYSTEM PRIVATE
+    "${SCENEFORGE_MLT_SOURCE}/src" "${SCENEFORGE_MLT_SOURCE}/src/mlt++" "${SCENEFORGE_MLT_BUILD}/src/framework"
+    "${SCENEFORGE_FFMPEG_PREFIX}/include")
+target_link_libraries(sceneforge_sequence_export PUBLIC sceneforge_sequence_probe PRIVATE sceneforge_sequence_video
+    sceneforge_sequence_engine sceneforge_mlt sceneforge_mlt++
+    "${SCENEFORGE_FFMPEG_PREFIX}/lib/libavcodec.dll.a"
+    "${SCENEFORGE_FFMPEG_PREFIX}/lib/libavformat.dll.a"
+    "${SCENEFORGE_FFMPEG_PREFIX}/lib/libavutil.dll.a"
+    "${SCENEFORGE_FFMPEG_PREFIX}/lib/libswresample.dll.a"
+    "${SCENEFORGE_FFMPEG_PREFIX}/lib/libswscale.dll.a")
+target_compile_options(sceneforge_sequence_export PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_executable(SceneForgeSequenceExportWorker src/workers/sequenceexportmain.cpp src/workers/mediaprobebudget.cpp)
+set_target_properties(SceneForgeSequenceExportWorker PROPERTIES AUTOMOC OFF
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/sequence-export")
+set_property(TARGET SceneForgeSequenceExportWorker APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/BundleSequenceWorker.cmake")
+target_include_directories(SceneForgeSequenceExportWorker SYSTEM PRIVATE
+    "${SCENEFORGE_MLT_SOURCE}/src" "${SCENEFORGE_MLT_SOURCE}/src/mlt++" "${SCENEFORGE_MLT_BUILD}/src/framework"
+    "${SCENEFORGE_FFMPEG_PREFIX}/include")
+target_link_libraries(SceneForgeSequenceExportWorker PRIVATE sceneforge_sequence_export Qt6::Gui sceneforge_mlt sceneforge_mlt++)
+target_compile_options(SceneForgeSequenceExportWorker PRIVATE -Wall -Wextra -Wpedantic -Werror)
+add_custom_command(TARGET SceneForgeSequenceExportWorker POST_BUILD
+    COMMAND ${CMAKE_COMMAND} "-DWORKER=$<TARGET_FILE:SceneForgeSequenceExportWorker>"
+        "-DMLT_BUILD=${SCENEFORGE_MLT_BUILD}" "-DQT_BIN=$<TARGET_FILE_DIR:Qt6::Core>"
+        "-DTOOLCHAIN_BIN=${sequence_toolchain_bin}" "-DOBJDUMP=${CMAKE_OBJDUMP}"
+        "-DWITH_VIDEO=ON" "-DFFMPEG_BIN=${SCENEFORGE_FFMPEG_PREFIX}/bin"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/BundleSequenceWorker.cmake" VERBATIM)
+add_dependencies(SceneForge SceneForgeSequenceExportWorker)
 if(BUILD_TESTING)
     add_executable(SequenceTransitionRenderTests tests/sequencetransitionrendertests.cpp)
     set_target_properties(SequenceTransitionRenderTests PROPERTIES AUTOMOC OFF)

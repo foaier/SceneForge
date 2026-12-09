@@ -5,8 +5,10 @@
 #include "../project/sequencesubtitles.h"
 #include "../project/sequenceinputs.h"
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <cmath>
+#include <algorithm>
 
 namespace sceneforge::media {
 namespace {
@@ -96,18 +98,68 @@ QVariantMap SequencePreviewController::plan(const QVariantMap& baseline, double 
     return result;
 }
 bool SequencePreviewController::start(const QVariantMap& baseline, double first, double last, int dimension, bool reuseCache, bool useVideoProxies,
-    const QString& multicamGroupId)
-{ return startWithConsent(baseline, first, last, dimension, reuseCache, {}, useVideoProxies, multicamGroupId); }
+    const QString& multicamGroupId, bool bypassAudioEffects)
+{ return startWithConsent(baseline, first, last, dimension, reuseCache, {}, useVideoProxies, multicamGroupId, bypassAudioEffects); }
 bool SequencePreviewController::confirmLimited(const QString& digest, bool accepted)
 {
     if (busy() || m_status != "confirmation_required" || !accepted || digest.isEmpty()
         || digest != m_report.value("compatibility").toMap().value("digest").toString()) return false;
     const auto baseline = m_baseline;
     const auto multicamGroupId = m_multicamGroupId;
-    return startWithConsent(baseline, double(m_firstFrame), double(m_endFrame), m_maximumDimension, m_reuseCache, digest, m_useVideoProxies, multicamGroupId);
+    return startWithConsent(baseline, double(m_firstFrame), double(m_endFrame), m_maximumDimension, m_reuseCache, digest,
+        m_useVideoProxies, multicamGroupId, m_bypassAudioEffects);
+}
+bool SequencePreviewController::applyFindingReviewStatuses()
+{
+    QStringList ids;
+    auto audio = m_report.value(QStringLiteral("audioSignalAnalysis")).toMap();
+    auto audioFindings = audio.value(QStringLiteral("findings")).toList();
+    auto video = m_report.value(QStringLiteral("videoFrameAnalysis")).toMap();
+    auto videoFindings = video.value(QStringLiteral("findings")).toList();
+    for (const auto& value : audioFindings) ids.append(value.toMap().value(QStringLiteral("id")).toString());
+    for (const auto& value : videoFindings) ids.append(value.toMap().value(QStringLiteral("id")).toString());
+    ids.removeAll(QString{});
+    if (ids.isEmpty()) return true;
+    const auto response = m_projects->sequenceFindingReviewStatuses(ids);
+    if (!response.value(QStringLiteral("ready")).toBool()) {
+        m_report.insert(QStringLiteral("reviewError"), response.value(QStringLiteral("error")));
+        return false;
+    }
+    const auto statuses = response.value(QStringLiteral("statuses")).toMap();
+    const auto apply = [&statuses](QVariantList* findings) {
+        for (auto& value : *findings) {
+            auto finding = value.toMap();
+            const auto review = statuses.value(finding.value(QStringLiteral("id")).toString()).toMap();
+            finding.insert(QStringLiteral("reviewStatus"), review.value(QStringLiteral("status")).toString());
+            finding.insert(QStringLiteral("reviewReason"), review.value(QStringLiteral("reviewReason")).toString());
+            value = finding;
+        }
+    };
+    apply(&audioFindings); apply(&videoFindings);
+    audio.insert(QStringLiteral("findings"), audioFindings);
+    video.insert(QStringLiteral("findings"), videoFindings);
+    m_report.insert(QStringLiteral("audioSignalAnalysis"), audio);
+    m_report.insert(QStringLiteral("videoFrameAnalysis"), video);
+    m_report.remove(QStringLiteral("reviewError"));
+    return true;
+}
+
+bool SequencePreviewController::setFindingReview(const QString& findingId, const QString& status, const QString& reason)
+{
+    if (busy() || m_invalidated || !m_report.value(QStringLiteral("playbackCompleted")).toBool()) return false;
+    if (!m_projects->setSequenceFindingReviewStatus(m_baseline, findingId, status, reason)) {
+        m_message = m_projects->errorMessage(); emit changed(); return false;
+    }
+    if (!applyFindingReviewStatuses()) {
+        m_message = QStringLiteral("提示状态已保存，但复核清单读取失败：%1").arg(m_report.value(QStringLiteral("reviewError")).toString());
+        emit changed(); return false;
+    }
+    m_message = QStringLiteral("已更新此剪辑版本与修订的检查提示状态。");
+    emit changed();
+    return true;
 }
 bool SequencePreviewController::startWithConsent(const QVariantMap& baseline, double first, double last, int dimension, bool reuseCache, const QString& consent,
-    bool useVideoProxies, const QString& multicamGroupId)
+    bool useVideoProxies, const QString& multicamGroupId, bool bypassAudioEffects)
 {
     if (busy()) return false;
     reset(); project::ProjectInfo info; project::ProjectDraft draft; SequencePreviewPlan prepared; QString error;
@@ -120,6 +172,7 @@ bool SequencePreviewController::startWithConsent(const QVariantMap& baseline, do
     m_navigation = std::make_shared<SequencePreviewNavigation>(); m_navigation->loop.store(m_loop);
     m_firstFrame = prepared.firstFrame; m_endFrame = prepared.endFrame;
     m_maximumDimension = dimension; m_reuseCache = reuseCache; m_useVideoProxies = useVideoProxies;
+    m_bypassAudioEffects = bypassAudioEffects;
     m_multicamGroupId = multicamGroupId;
     m_result = std::make_shared<SequencePreviewResult>();
     const auto version = baseline.value("sequence").toMap().value("versionId").toString();
@@ -127,11 +180,11 @@ bool SequencePreviewController::startWithConsent(const QVariantMap& baseline, do
     else for (const auto& sequence : draft.editSequences) if (sequence.versionId == version)
         m_subtitles = project::sequenceSubtitleSelection(draft, sequence, prepared.firstSample, prepared.endSample);
     if (!m_subtitles.value("ready").toBool()) { m_projects->endAudioIo(); return fail(m_subtitles.value("error").toString()); }
-    m_thread = QThread::create([this, info, draft, prepared, version, consent, useVideoProxies, workers = m_workers,
+    m_thread = QThread::create([this, info, draft, prepared, version, consent, useVideoProxies, bypassAudioEffects, workers = m_workers,
         cacheRoot = reuseCache ? defaultSequencePictureCacheRoot() : QString{},
         cancelled = m_cancelled, paused = m_paused, result = m_result, frames = m_frames, navigation = m_navigation] {
         try { *result = playSequencePreview(info, draft, version, prepared, workers, *cancelled, *paused, frames.get(),
-            [this](const QString& phase) { emit phaseRequested(phase); }, cacheRoot, navigation.get(), consent, useVideoProxies); }
+            [this](const QString& phase) { emit phaseRequested(phase); }, cacheRoot, navigation.get(), consent, useVideoProxies, bypassAudioEffects); }
         catch (...) { result->error = QStringLiteral("序列预览异常结束，原件和剪辑仍保留。"); frames->clear(); }
     });
     connect(m_thread, &QThread::finished, this, &SequencePreviewController::finish);
@@ -191,7 +244,7 @@ QVariantList SequencePreviewController::activeSubtitles() const
 void SequencePreviewController::reset()
 {
     cancel(); m_invalidated = true; m_baseline.clear(); m_report.clear(); m_subtitles.clear(); clearFrame();
-    m_multicamGroupId.clear();
+    m_multicamGroupId.clear(); m_bypassAudioEffects = false;
     m_status = "idle"; m_message.clear(); emit changed();
 }
 void SequencePreviewController::contextChanged()
@@ -217,6 +270,29 @@ void SequencePreviewController::finish()
     else {
         m_frame = m_frames->state(); m_report = m_result->report; m_status = "completed";
         m_report.insert("subtitles", m_subtitles);
+        applyFindingReviewStatuses();
+        if (m_report.value(QStringLiteral("playbackCompleted")).toBool() && m_multicamGroupId.isEmpty()) {
+            QVariantList findings;
+            const auto appendFindings = [&findings](const QVariantMap& section) {
+                for (const auto& value : section.value(QStringLiteral("findings")).toList()) findings.append(value);
+            };
+            appendFindings(m_report.value(QStringLiteral("audioSignalAnalysis")).toMap());
+            appendFindings(m_report.value(QStringLiteral("videoFrameAnalysis")).toMap());
+            const auto audio = m_report.value(QStringLiteral("audioSignalAnalysis")).toMap();
+            const auto video = m_report.value(QStringLiteral("videoFrameAnalysis")).toMap();
+            const QVariantMap analysis{
+                {QStringLiteral("audioMethod"), audio.value(QStringLiteral("method"))},
+                {QStringLiteral("videoMethod"), video.value(QStringLiteral("method"))},
+                {QStringLiteral("contextMethod"), video.value(QStringLiteral("contextMethod"))},
+                {QStringLiteral("playbackCompleted"), true},
+                {QStringLiteral("checkedAt"), QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)}};
+            const auto workspace = m_projects->recordSequenceReviewRun(m_baseline, m_firstFrame, m_endFrame, findings, analysis);
+            if (workspace.value(QStringLiteral("ready")).toBool()) {
+                m_report.insert(QStringLiteral("versionFindings"), workspace);
+            } else {
+                m_report.insert(QStringLiteral("versionFindingsError"), workspace.value(QStringLiteral("error")));
+            }
+        }
         m_message = m_report.value("playbackCompleted").toBool()
             ? QStringLiteral("所选区间完整播放及原件复核已完成；听感与实际设备延迟仍需人工判断。")
             : QStringLiteral("定位后的播放及原件复核已完成；本次未从头连续播放整个选区。");

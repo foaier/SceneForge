@@ -12,8 +12,10 @@ public:
     bool readTrack(int trackIndex, qint64 firstSample, qint64 sampleCount, const std::atomic_bool& cancelled,
         std::vector<StereoSample>* output, QString* error);
 private:
+    bool readTrackInternal(int trackIndex, qint64 firstSample, qint64 sampleCount,
+        const std::atomic_bool& cancelled, std::vector<StereoSample>* output, QString* error,
+        bool applyDialoguePriority);
     std::shared_ptr<const SequenceRenderSnapshot> m_snapshot;
     std::map<int, std::shared_ptr<PcmResampler>> m_resamplers;
-    std::vector<std::pair<qint64, qint64>> m_dialogueRanges;
 };
 } // 命名空间 sceneforge::media

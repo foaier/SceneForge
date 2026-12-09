@@ -2,18 +2,87 @@
 #include "sequencepicturesnapshot.h"
 #include "sequencemixsnapshot.h"
 #include "sequencecompatibility.h"
+#include "sequenceframeanalysis.h"
+#include "pcmsignalanalysis.h"
 #include "../platform/pcmaudiostream.h"
 #include <QColorSpace>
+#include <QCryptographicHash>
 #include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <algorithm>
 #include <vector>
 
 namespace sceneforge::media {
+namespace {
+QString stableFindingId(const QString& projectId, const QString& versionId, const QString& revisionId,
+                        const QString& kind, const QVariantMap& finding)
+{
+    const QJsonObject identity{{QStringLiteral("projectId"), projectId},
+        {QStringLiteral("versionId"), versionId}, {QStringLiteral("revisionId"), revisionId},
+        {QStringLiteral("kind"), kind}, {QStringLiteral("finding"), QJsonObject::fromVariantMap(finding)}};
+    return QString::fromLatin1(QCryptographicHash::hash(QJsonDocument(identity).toJson(QJsonDocument::Compact),
+        QCryptographicHash::Sha256).toHex());
+}
+
+QVariantList videoEditTargets(const project::EditSequenceDraft& sequence, qint64 firstFrame, qint64 endFrame)
+{
+    QVariantList targets;
+    QVariantMap previous, next; qint64 previousDistance = std::numeric_limits<qint64>::max(), nextDistance = std::numeric_limits<qint64>::max();
+    for (const auto& track : sequence.videoTracks) for (const auto& clip : track.clips) {
+        const auto clipEnd = clip.startFrame + project::sequenceVideoFrameCount(clip, sequence.frameRate);
+        const QVariantMap target{{"trackId", track.id}, {"trackName", track.name}, {"clipId", clip.id}, {"mediaType", "video"}};
+        if (firstFrame < clipEnd && endFrame > clip.startFrame) targets.append(target);
+        else if (clipEnd <= firstFrame && firstFrame - clipEnd < previousDistance) { previous = target; previousDistance = firstFrame - clipEnd; }
+        else if (clip.startFrame >= endFrame && clip.startFrame - endFrame < nextDistance) { next = target; nextDistance = clip.startFrame - endFrame; }
+    }
+    // A black gap has no intersecting clip. Offer the nearest clip on each side as edit destinations.
+    if (targets.isEmpty()) { if (!previous.isEmpty()) targets.append(previous); if (!next.isEmpty()) targets.append(next); }
+    return targets;
+}
+QVariantList audioEditTargets(const project::EditSequenceDraft& sequence, qint64 firstSample, qint64 endSample)
+{
+    QVariantList targets;
+    for (const auto& track : sequence.audioTracks) for (const auto& clip : track.clips) {
+        const auto clipEnd = clip.startSample + project::sequenceAudioSampleCount(clip);
+        if (firstSample < clipEnd && endSample > clip.startSample)
+            targets.append(QVariantMap{{"trackId", track.id}, {"trackName", track.name}, {"clipId", clip.id}, {"mediaType", "audio"}});
+    }
+    return targets;
+}
+QVariantList contextEditTargets(const project::EditSequenceDraft& sequence, const project::ProjectDraft& draft,
+    const QVariantMap& finding)
+{
+    QVariantList targets;
+    const auto addSubtitle = [&](const QString& bindingId) {
+        if (bindingId.isEmpty()) return;
+        const auto binding = std::find_if(sequence.subtitleBindings.cbegin(), sequence.subtitleBindings.cend(),
+            [&](const auto& value) { return value.id == bindingId; });
+        if (binding == sequence.subtitleBindings.cend()) return;
+        QString language = sequence.language;
+        for (const auto& track : draft.subtitleTracks) if (track.id == binding->trackId) { language = track.language; break; }
+        targets.append(QVariantMap{{"trackId", bindingId}, {"trackName", QStringLiteral("字幕样式 · %1").arg(language)},
+            {"clipId", bindingId}, {"mediaType", "subtitle"}});
+    };
+    const auto rule = finding.value("rule").toString();
+    if (rule == "subtitle_overlap_risk") {
+        for (const auto& value : finding.value("subtitleBindings").toList()) addSubtitle(value.toString());
+    } else if (rule == "subtitle_graphic_overlap_risk") {
+        addSubtitle(finding.value("subtitleBinding").toString());
+        const auto trackId = std::find_if(sequence.graphicTracks.cbegin(), sequence.graphicTracks.cend(), [&](const auto& track) {
+            return std::any_of(track.clips.cbegin(), track.clips.cend(), [&](const auto& clip) { return clip.id == finding.value("graphicClip").toString(); });
+        });
+        if (trackId != sequence.graphicTracks.cend()) targets.append(QVariantMap{{"trackId", trackId->id},
+            {"trackName", trackId->name}, {"clipId", finding.value("graphicClip")}, {"mediaType", "graphic"}});
+    }
+    return targets;
+}
+}
 SequencePreviewResult playSequencePreview(const project::ProjectInfo& project, const project::ProjectDraft& draft,
     const QString& version, const SequencePreviewPlan& plan, const SequencePreviewWorkers& workers,
     const std::atomic_bool& cancelled, const std::atomic_bool& paused, PreviewFrameMailbox* frames,
     const std::function<void(const QString&)>& phaseChanged, const QString& cacheRoot, SequencePreviewNavigation* navigation, const QString& compatibilityConsent,
-    bool useVideoProxies)
+    bool useVideoProxies, bool bypassAudioEffects)
 {
     SequencePreviewResult result;
     bool keepCompatibility = false;
@@ -49,7 +118,7 @@ SequencePreviewResult playSequencePreview(const project::ProjectInfo& project, c
     SequenceMixSnapshot mix;
     phaseChanged("preparing");
     if (!mix.prepare(workers.mix, session, plan.firstSample, plan.endSample, cancelled, &result.error,
-        180000, maximumSequencePreviewBytes, plan.multicamGroupId)) return fail();
+        180000, maximumSequencePreviewBytes, plan.multicamGroupId, bypassAudioEffects)) return fail();
     std::vector<std::unique_ptr<SequencePictureSnapshot>> pictures;
     SequencePictureCacheOptions cache; cache.root = cacheRoot;
     if (!cacheRoot.isEmpty()) cache.rendererDigest = sequenceRendererDigest(workers.picture, cancelled);
@@ -64,12 +133,65 @@ SequencePreviewResult playSequencePreview(const project::ProjectInfo& project, c
         cacheCounts[block->cacheState()] = cacheCounts[block->cacheState()].toInt() + 1;
         pictures.push_back(std::move(block));
     }
+    auto frameAnalysis = analyzeSequencePreviewFrames(plan.firstFrame, plan.endFrame, plan.displaySize,
+        [&](qint64 position, QByteArray* rgba64, QString* error) {
+            if (position < plan.firstFrame || position >= plan.endFrame || !rgba64) {
+                if (error) *error = QStringLiteral("画面检查请求超出已准备的预览区间。");
+                return false;
+            }
+            const auto index = (position - plan.firstFrame) / blockFrames;
+            SequenceVideoFrame frame;
+            if (!pictures[size_t(index)]->readFrame(position, cancelled, &frame, error)) return false;
+            if (frame.width != plan.displaySize.width() || frame.height != plan.displaySize.height()) {
+                if (error) *error = QStringLiteral("已准备的画面尺寸与序列预览计划不一致。");
+                return false;
+            }
+            *rgba64 = std::move(frame.rgba64); return true;
+        }, cancelled);
+    if (!frameAnalysis.success) { result.error = frameAnalysis.error; return fail(); }
     if (!mix.verifySources(cancelled, &result.error) || cancelled.load()) return fail();
     QFile pcm(mix.path());
     if (!pcm.open(QIODevice::ReadOnly) || pcm.size() != mix.receipt().byteCount) {
         result.error = QStringLiteral("序列声音副本缺失或长度变化。"); return fail();
     }
-    const FrameTime clock(sequence.frameRate); qint64 lastFrame = -1, displayed = 0, skipped = 0;
+    auto signalReport = analyzeRawPcmSignal(mix.path(), mix.format(), cancelled);
+    if (!signalReport.success) { result.error = signalReport.error; return fail(); }
+    auto signalFindings = signalReport.report.value("findings").toList();
+    const auto measurements = signalReport.report.value("channels").toList();
+    const FrameTime clock(sequence.frameRate);
+    for (auto& entry : signalFindings) {
+        auto finding = entry.toMap();
+        const auto channel = finding.value("channel").toInt();
+        const auto measurement = channel >= 0 && channel < measurements.size() ? measurements[channel].toMap() : QVariantMap{};
+        qint64 offset = 0;
+        if (finding.value("rule") == "over_full_scale") offset = measurement.value("firstOverScaleFrame").toLongLong();
+        else if (finding.value("rule") == "full_scale") offset = measurement.value("firstFullScaleFrame").toLongLong();
+        else if (finding.value("rule") == "quiet_interval") offset = measurement.value("longestQuietStartFrame").toLongLong();
+        const auto sequenceSample = plan.firstSample + std::max<qint64>(0, offset);
+        finding.insert("sequenceSample", sequenceSample);
+        finding.insert("sequenceFrame", clock.frameAtSample(sequenceSample, 48000));
+        qint64 findingFirstSample = plan.firstSample, findingEndSample = plan.endSample;
+        if (finding.value("rule") == "over_full_scale" || finding.value("rule") == "full_scale") {
+            findingFirstSample = sequenceSample; findingEndSample = std::min(plan.endSample, sequenceSample + 1);
+        } else if (finding.value("rule") == "quiet_interval") {
+            findingFirstSample = sequenceSample;
+            findingEndSample = std::min(plan.endSample, sequenceSample + measurement.value("longestQuietFrames").toLongLong());
+        }
+        const auto findingFirstFrame = clock.frameAtSample(findingFirstSample, 48000);
+        const auto findingEndFrame = std::max(findingFirstFrame + 1,
+            clock.frameAtSample(std::max(findingFirstSample, findingEndSample - 1), 48000) + 1);
+        finding.insert("category", QStringLiteral("audio"));
+        finding.insert("firstFrame", findingFirstFrame);
+        finding.insert("endFrame", findingEndFrame);
+        finding.insert("editTargets", audioEditTargets(sequence, findingFirstSample, findingEndSample));
+        finding.insert("id", stableFindingId(project.id, version, sequence.revisionId, QStringLiteral("audio"), finding));
+        entry = finding;
+    }
+    signalReport.report.insert("findings", signalFindings);
+    signalReport.report.insert("sequenceFirstSample", plan.firstSample);
+    signalReport.report.insert("sequenceEndSample", plan.endSample);
+    signalReport.report.insert("coordinateBasis", QStringLiteral("所选剪辑序列的采样与帧坐标；静音、低电平和峰值线索仅供试听复核。"));
+    qint64 lastFrame = -1, displayed = 0, skipped = 0;
     QImage image; qint64 playbackStartSample = plan.firstSample;
     const auto publish = [&](qint64 played) {
         if (cancelled.load()) return false;
@@ -144,8 +266,38 @@ SequencePreviewResult playSequencePreview(const project::ProjectInfo& project, c
     result.report.insert("completedPasses", fullPasses); result.report.insert("seekCount", seeks);
     result.report.insert("publishedVideoFrames", displayed); result.report.insert("skippedVideoFrames", skipped);
     result.report.insert("peak", mix.receipt().peak); result.report.insert("clippedSamples", mix.receipt().clippedSamples);
+    result.report.insert("audioSignalAnalysis", signalReport.report);
+    auto videoReport = frameAnalysis.report;
+    auto videoFindings = videoReport.value("findings").toList();
+    const auto contextAnalysis = analyzeSequencePreviewContext(sequence, session->decoded().sources,
+        session->plan()->subtitles, plan.firstFrame, plan.endFrame);
+    bool contextTruncated = contextAnalysis.value("truncated").toBool();
+    for (const auto& entry : contextAnalysis.value("findings").toList()) {
+        if (videoFindings.size() >= 100) { contextTruncated = true; break; }
+        auto finding = entry.toMap();
+        QVariantList targets;
+        if (finding.value("rule").toString().startsWith("subtitle_")) targets = contextEditTargets(sequence, draft, finding);
+        else targets = videoEditTargets(sequence, finding.value("firstFrame").toLongLong(), finding.value("endFrame").toLongLong());
+        finding.insert("editTargets", targets);
+        videoFindings.append(finding);
+    }
+    for (auto& entry : videoFindings) {
+        auto finding = entry.toMap();
+        if (finding.value("editTargets").toList().isEmpty())
+            finding.insert("editTargets", videoEditTargets(sequence, finding.value("firstFrame").toLongLong(), finding.value("endFrame").toLongLong()));
+        finding.insert("category", QStringLiteral("video"));
+        finding.insert("id", stableFindingId(project.id, version, sequence.revisionId, QStringLiteral("video"), finding));
+        entry = finding;
+    }
+    videoReport.insert("findings", videoFindings);
+    videoReport.insert("contextFindingsTruncated", contextTruncated);
+    videoReport.insert("layoutComparisons", contextAnalysis.value("layoutComparisons"));
+    videoReport.insert("contextMethod", contextAnalysis.value("method"));
+    videoReport.insert("aspectRelativeThreshold", contextAnalysis.value("aspectRelativeThreshold"));
+    result.report.insert("videoFrameAnalysis", videoReport);
     result.report.insert("versionId", version); result.report.insert("revisionId", sequence.revisionId);
     result.report.insert("channels", sequence.channels);
+    result.report.insert("audioEffectsBypassed", bypassAudioEffects);
     result.report.insert("pictureCache", cacheCounts);
     result.report.insert("duckedClips", plan.multicamGroupId.isEmpty() ? session->plan()->duckedClipIds.size() : 0);
     result.success = true; return result;

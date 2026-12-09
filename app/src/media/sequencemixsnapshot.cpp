@@ -39,28 +39,35 @@ WaveAudioInfo SequenceMixSnapshot::format() const
 }
 bool SequenceMixSnapshot::matchesContext(const project::ProjectInfo& project, const project::ProjectDraft& draft) const
 { return m_session && m_session->matchesContext(project, draft); }
-bool SequenceMixSnapshot::verifySources(const std::atomic_bool& cancelled, QString* error) const
+bool SequenceMixSnapshot::verifySources(const std::atomic_bool& cancelled, QString* error, int timeoutMilliseconds) const
 {
     if (!m_session) { if (error) *error = QStringLiteral("序列试听副本尚未就绪。"); return false; }
+    if (timeoutMilliseconds <= 0 || timeoutMilliseconds > maximumMediaWorkerTimeoutMilliseconds) {
+        if (error) *error = QStringLiteral("序列试听校验期限无效。");
+        return false;
+    }
     QElapsedTimer clock; clock.start();
     SequenceRenderSnapshot snapshot;
-    return verifyOutput(path(), m_receipt, cancelled, clock, 180000, error)
+    return verifyOutput(path(), m_receipt, cancelled, clock, timeoutMilliseconds, error)
         && makeSequenceRenderSnapshot(*m_session, &snapshot, error) && verifySequenceRenderSources(snapshot, cancelled, error)
         && m_session->verifySources(cancelled, error);
 }
 bool SequenceMixSnapshot::prepare(const QString& workerPath, std::shared_ptr<const SequenceMediaSession> session,
     qint64 firstSample, qint64 endSample, const std::atomic_bool& cancelled, QString* error, int timeoutMilliseconds, qint64 maximumBytes,
-    const QString& multicamGroupId)
+    const QString& multicamGroupId, bool bypassAudioEffects)
 {
     if (error) error->clear();
     const auto fail = [&](const QString& message) { if (error) *error = message; return false; };
-    if (m_directory || !session || !session->isPrepared() || timeoutMilliseconds <= 0 || timeoutMilliseconds > 180000)
+    if (m_directory || !session || !session->isPrepared() || timeoutMilliseconds <= 0
+        || timeoutMilliseconds > maximumMediaWorkerTimeoutMilliseconds)
         return fail(QStringLiteral("序列试听会话状态或期限无效。"));
     QElapsedTimer clock; clock.start();
     try {
         if (!session->verifySources(cancelled, error)) return false;
         SequenceRenderRequest request; request.firstSample = firstSample; request.endSample = endSample; request.maximumBytes = maximumBytes;
         if (!makeSequenceRenderSnapshot(*session, &request.snapshot, error)) return false;
+        if (bypassAudioEffects) for (auto& track : request.snapshot.sequence.audioTracks)
+            for (auto& effect : track.effects) effect.enabled = false;
         if (!multicamGroupId.isEmpty() && !isolateSequenceMulticamAudio(&request.snapshot, multicamGroupId, firstSample, endSample, error)) return false;
         QByteArray bytes;
         if (!encodeSequenceRenderRequest(request, &bytes, error)) return false;

@@ -490,7 +490,8 @@ bool applyPackageContents(const QString& databasePath,
                 if (failure.isEmpty() && !includesAllContent
                     && (!execute(QStringLiteral("DELETE FROM ai_generation_tasks"))
                         || !execute(QStringLiteral("DELETE FROM story_impact_findings"))
-                        || !execute(QStringLiteral("DELETE FROM quality_finding_reviews")))) {
+                        || !execute(QStringLiteral("DELETE FROM quality_finding_reviews"))
+                        || !execute(QStringLiteral("DELETE FROM sequence_review_runs")))) {
                     failure = QStringLiteral("无法清除部分资料包中的过期任务和复核记录：")
                               + sqlError;
                 }
