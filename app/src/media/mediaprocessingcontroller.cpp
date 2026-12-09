@@ -289,10 +289,14 @@ bool MediaProcessingController::start()
                     args << "-f" << formatFor(extension) << staged;
                 } else if (plan->operation == "concat") {
                     const QString listPath = uniquePartPath(QDir(plan->outputDirectory).filePath("concat.txt"));
-                    QFile list(listPath); list.open(QIODevice::WriteOnly | QIODevice::NewOnly);
-                    for (const auto& item : rows) list.write("file '" + item.toMap().value("source").toString().replace("'", "'\\''").toUtf8() + "'\n");
-                    list.close(); args << "-f" << "concat" << "-safe" << "0" << "-i" << listPath << "-c" << "copy" << staged;
-                    runFfmpeg(ffmpeg, args, QFileInfo(ffmpeg).absolutePath(), *cancelled, &error); QFile::remove(listPath);
+                    QFile list(listPath);
+                    if (!list.open(QIODevice::WriteOnly | QIODevice::NewOnly)) error = QStringLiteral("无法建立拼接清单。");
+                    else {
+                        for (const auto& item : rows) list.write("file '" + item.toMap().value("source").toString().replace("'", "'\\''").toUtf8() + "'\n");
+                        list.close(); args << "-f" << "concat" << "-safe" << "0" << "-i" << listPath << "-c" << "copy" << staged;
+                        runFfmpeg(ffmpeg, args, QFileInfo(ffmpeg).absolutePath(), *cancelled, &error);
+                    }
+                    QFile::remove(listPath);
                     if (!error.isEmpty()) { row.insert("state", cancelled->load() ? "cancelled" : "failed"); row.insert("message", error); outcome->rows.append(row); continue; }
                 } else if (plan->operation == "mixAudio") {
                     for (const auto& item : rows) args << "-i" << item.toMap().value("source").toString();
@@ -305,8 +309,8 @@ bool MediaProcessingController::start()
                     args << "-i" << source << "-i" << row.value("audioPath").toString() << "-map" << "0:v:0" << "-map" << "1:a:0"
                         << "-c:v" << "copy" << "-c:a" << "aac" << "-shortest" << "-f" << formatFor(extension) << staged;
                 }
-                update(5 + int(85.0 * index / std::max(1, rows.size())), QStringLiteral("正在处理第 %1/%2 项…").arg(index + 1).arg(rows.size()));
-                if (plan->operation != "concat" || error.isEmpty()) {
+                update(5 + int(85.0 * index / std::max<qsizetype>(1, rows.size())), QStringLiteral("正在处理第 %1/%2 项…").arg(index + 1).arg(rows.size()));
+                if (plan->operation != "concat") {
                     if (error.isEmpty() && !runFfmpeg(ffmpeg, args, QFileInfo(ffmpeg).absolutePath(), *cancelled, &error)) { }
                 }
                 const QFileInfo produced(staged);
