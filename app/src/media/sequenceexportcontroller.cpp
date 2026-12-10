@@ -366,6 +366,12 @@ bool SequenceExportController::prepare(const QVariantMap& baseline, const QVaria
                     {"probeRevisionId", source.probe.revisionId}, {"sourceMode", "original"},
                     {"rightsStatus", asset == session->plan()->assets.cend() ? QStringLiteral("unknown") : asset->rightsStatus}});
             }
+            for (const auto& image : session->plan()->images) {
+                const auto imageId = image.value("id").toString();
+                sources.append(QVariantMap{{"assetId", imageId}, {"sourceName", image.value("source").toString()},
+                    {"mediaType", "image"}, {"sourceSha256", image.value("sha256").toString()},
+                    {"sourceMode", "original"}, {"rightsStatus", image.value("rightsStatus").toString()}});
+            }
             report.insert("sources", sources);
             report.insert("provenanceNotice", QStringLiteral("随成片保存的 JSON 记录包含版本修订、来源摘要、所用原素材和登记的授权状态；授权状态沿用作品登记，不由导出推断。"));
             report.insert("workerReady", true);
