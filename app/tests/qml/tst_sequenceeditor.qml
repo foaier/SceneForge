@@ -380,6 +380,72 @@ TestCase {
         var editor = findChild(appWindow, "sequenceClipDialog"); tryCompare(editor, "opened", true)
         compare(editor.mediaType, "audio"); compare(editor.clipData.id, clipId)
     }
+    function test_confirmedSyncDriftAppearsInWorkspaceAndJumpsToAudioClip() {
+        if (!sequencePlaybackAvailable || !sequenceProbeAvailable) skip("本机未配置实际序列媒体工作进程")
+        var manager = openManager(); create(manager); add(manager)
+        var audioTrack = manager.sequence.audioTracks[0]
+        var audioClipId = audioTrack.clips[0].id
+        verify(projectController.importShotMediaAsset(projectController.shots[0].id, "video", localRec709VideoFixture, "picture"), projectController.errorMessage)
+        manager.refresh()
+        var choices = sequenceSourceController.choices(manager.baseline, "video")
+        compare(choices.length, 1)
+        var videoTrack = manager.sequence.videoTracks[0]
+        verify(sequenceSourceController.add(manager.baseline, videoTrack.id, choices[0].key, 0, 0))
+        tryCompare(sequenceSourceController, "busy", false, 15000)
+        compare(sequenceSourceController.status, "completed", sequenceSourceController.message)
+        manager.refresh()
+        var videoClipId = manager.sequence.videoTracks[0].clips[0].id
+
+        var createSync = {operation:"create", groupId:"", name:"已确认视听同步", referenceId:videoClipId,
+            memberIds:[videoClipId, audioClipId]}
+        var syncPreview = projectController.previewEditSequenceSynchronization(manager.baseline, createSync)
+        verify(syncPreview.ready, syncPreview.error)
+        verify(projectController.applyEditSequenceSynchronization(manager.baseline, createSync, syncPreview.confirmation), projectController.errorMessage)
+        manager.refresh()
+        compare(manager.sequence.syncGroups.length, 1)
+        var unlinkSync = {operation:"unlink", groupId:manager.sequence.syncGroups[0].id, name:"", referenceId:"", memberIds:[]}
+        syncPreview = projectController.previewEditSequenceSynchronization(manager.baseline, unlinkSync)
+        verify(syncPreview.ready, syncPreview.error)
+        verify(projectController.applyEditSequenceSynchronization(manager.baseline, unlinkSync, syncPreview.confirmation), projectController.errorMessage)
+        manager.refresh()
+        var move = projectController.previewEditSequenceMove(manager.baseline, [audioClipId], "1")
+        verify(move.ready, move.error)
+        verify(projectController.applyEditSequenceMove(manager.baseline, [audioClipId], "1", move.confirmation), projectController.errorMessage)
+        manager.refresh()
+        compare(manager.sequence.audioTracks[0].clips[0].startSample, 1920)
+
+        var dialog = preview(manager)
+        control(dialog.footer, "startSequencePreview").clicked()
+        tryCompare(sequencePreviewController, "busy", false, 60000)
+        compare(sequencePreviewController.status, "completed", sequencePreviewController.message)
+        var audioFindings = sequencePreviewController.report.audioSignalAnalysis.findings
+        var findingIndex = audioFindings.findIndex(function(item) { return item.rule === "sync_reference_drift" })
+        verify(findingIndex >= 0)
+        var finding = audioFindings[findingIndex]
+        compare(finding.sequenceFrame, 1)
+        compare(finding.driftNumerator, 1); compare(finding.driftDenominator, 25)
+        verify(finding.editTargets.some(function(target) { return target.clipId === audioClipId
+            && target.trackId === audioTrack.id && target.mediaType === "audio" }))
+        verify(sequencePreviewController.report.versionFindings.findings.some(function(item) {
+            return item.rule === "sync_reference_drift" && item.category === "audio"
+                && item.editTargets.some(function(target) { return target.clipId === audioClipId })
+        }))
+        verify(control(dialog.contentItem, "sequenceVersionReviewWorkspace").visible)
+        dialog.close(); tryCompare(dialog, "visible", false)
+        dialog = preview(manager)
+        compare(dialog.versionWorkspace.ready, true)
+        verify(dialog.versionWorkspace.findings.some(function(item) {
+            return item.rule === "sync_reference_drift" && item.category === "audio"
+                && item.editTargets.some(function(target) { return target.clipId === audioClipId })
+        }))
+        control(dialog.footer, "startSequencePreview").clicked()
+        tryCompare(sequencePreviewController, "busy", false, 60000)
+        compare(sequencePreviewController.status, "completed", sequencePreviewController.message)
+        control(dialog.contentItem, "editSequenceAudioFinding_" + findingIndex + "_" + audioClipId).clicked()
+        tryCompare(dialog, "visible", false)
+        var editor = findChild(appWindow, "sequenceClipDialog"); tryCompare(editor, "opened", true)
+        compare(editor.mediaType, "audio"); compare(editor.clipData.id, audioClipId)
+    }
     function test_previewCloseCancelsPreparation() {
         if (!sequencePlaybackAvailable) skip("本机未配置实际序列播放工作进程")
         var manager = openManager(); create(manager); add(manager); var dialog = preview(manager)

@@ -4,6 +4,7 @@
 #include "../src/media/sequencepicturesnapshot.h"
 #include "../src/media/videoproxyworkflow.h"
 #include "../src/project/projectcontroller.h"
+#include "../src/project/sequencesyncpoint.h"
 #include "wavefixture.h"
 #include <QCoreApplication>
 #include <QColorSpace>
@@ -190,6 +191,37 @@ void frameAnalysis()
     }
     require(aspectRisk && subtitleRisk && graphicRisk,
         "Timeline context risks did not identify mismatched display aspect and overlapping subtitle/title boxes at exact frames");
+
+    auto syncSequence = sequence;
+    SequenceAudioTrack syncAudioTrack; syncAudioTrack.id = "sync-audio-track"; syncAudioTrack.name = "现场声音";
+    SequenceAudioClip syncAudioClip; syncAudioClip.id = "sync-audio-clip"; syncAudioClip.source.assetId = "sync-audio-asset";
+    syncAudioClip.sourceSampleCount = syncAudioClip.sourceOut = 48000; syncAudioClip.startSample = 19200;
+    syncAudioTrack.clips.append(syncAudioClip); syncSequence.audioTracks.append(syncAudioTrack);
+    const auto videoSync = captureSequenceSyncPoint(syncSequence, "video-clip");
+    const auto audioSync = captureSequenceSyncPoint(syncSequence, "sync-audio-clip");
+    require(videoSync && audioSync, "Could not capture source and timeline points for confirmed AV synchronization");
+    SequenceSyncGroup syncGroup; syncGroup.id = "sync-group"; syncGroup.name = "现场录制视听同步";
+    syncGroup.referenceId = "video-clip"; syncGroup.members = {*videoSync, *audioSync};
+    syncSequence.syncGroups.append(syncGroup);
+    const auto alignedContext = analyzeSequencePreviewContext(syncSequence, {}, {}, 10, 30);
+    const auto alignedFindings = alignedContext["findings"].toList();
+    require(std::none_of(alignedFindings.cbegin(), alignedFindings.cend(),
+        [](const auto& item) { return item.toMap()["rule"] == "sync_reference_drift"; }),
+        "A confirmed AV synchronization group produced a drift finding without edits");
+    syncSequence.audioTracks[0].clips[0].startSample += 1920;
+    const auto driftContext = analyzeSequencePreviewContext(syncSequence, {}, {}, 10, 30);
+    bool syncDrift = false;
+    for (const auto& item : driftContext["findings"].toList()) {
+        const auto finding = item.toMap();
+        if (finding["rule"] == "sync_reference_drift")
+            syncDrift = finding["mediaType"] == "audio" && finding["trackId"] == "sync-audio-track"
+                && finding["clipId"] == "sync-audio-clip" && finding["firstFrame"] == 11
+                && finding["endFrame"] == 12 && finding["driftNumerator"] == 1
+                && finding["driftDenominator"] == 25 && finding["requiresHumanReview"].toBool();
+    }
+    require(syncDrift && driftContext["method"].toString().contains("不检测口型或声学同步"),
+        "A moved audio clip was not reported at its exact frame with its rational drift and analysis limits");
+
     sequence.width = 1440; sequence.height = 1080; // Same 4:3 display aspect as this source's 16:15 pixel aspect.
     const auto matching = analyzeSequencePreviewContext(sequence, {source}, {}, 10, 30);
     const auto matchingFindings = matching["findings"].toList();
@@ -293,7 +325,8 @@ void actualPlayback(Fixture& f)
     require(f.preview.status() == "completed", f.preview.message());
     require(sawRed && sawBlue && sawGap && sawTail, "did not observe real shots/gap/audio tail");
     require(f.preview.report()["playedSamples"] == 134400 && f.preview.report()["playbackCompleted"].toBool()
-        && f.preview.report()["peak"].toDouble() == 0, "actual device playback report wrong");
+        && f.preview.report()["peak"].toDouble() == 0,
+        "actual device playback report wrong");
     const auto signalReport = f.preview.report()["audioSignalAnalysis"].toMap();
     bool hasSilentChannel = false;
     const auto savedSequence = saved["sequence"].toMap();
@@ -331,6 +364,57 @@ void actualPlayback(Fixture& f)
     require(f.baseline() == saved && bytes(f.red) == red && bytes(f.blue) == blue && bytes(f.wave) == wave, "preview changed saved state/originals");
     std::cout << "Device playback: " << f.preview.report()["publishedVideoFrames"].toLongLong() << " published, "
         << f.preview.report()["skippedVideoFrames"].toLongLong() << " frames skipped by device-position callbacks.\n";
+}
+void actualSyncDriftWorkspace(Fixture& f)
+{
+    const auto originalVersion = f.version;
+    const auto originalBaseline = f.projects.editSequenceSnapshot(originalVersion);
+    const auto syncVersion = f.projects.copyEditSequence(originalBaseline, "Sync drift review copy");
+    require(!syncVersion.isEmpty(), "could not create isolated AV sync review copy: " + f.projects.errorMessage());
+    f.version = syncVersion;
+    auto baseline = f.baseline();
+    const auto sequence = baseline["sequence"].toMap();
+    const auto videoClipId = sequence["videoTracks"].toList()[0].toMap()["clips"].toList()[0].toMap()["id"].toString();
+    const auto audioTrack = sequence["audioTracks"].toList()[0].toMap();
+    const auto audioClipId = audioTrack["clips"].toList()[0].toMap()["id"].toString();
+    const QVariantMap createSync{{"groupId", QString{}}, {"memberIds", QStringList{videoClipId, audioClipId}},
+        {"name", QStringLiteral("实拍视听同步")}, {"operation", QStringLiteral("create")}, {"referenceId", videoClipId}};
+    auto syncPreview = f.projects.previewEditSequenceSynchronization(baseline, createSync);
+    require(syncPreview["ready"].toBool() && f.projects.applyEditSequenceSynchronization(baseline, createSync,
+        syncPreview["confirmation"].toString()), "could not confirm test AV sync group: " + f.projects.errorMessage());
+    baseline = f.baseline();
+    const auto syncGroups = baseline["sequence"].toMap()["syncGroups"].toList();
+    require(syncGroups.size() == 1, "confirmed AV sync group was not saved");
+    const QVariantMap unlinkSync{{"groupId", syncGroups[0].toMap()["id"].toString()}, {"memberIds", QStringList{}},
+        {"name", QString{}}, {"operation", QStringLiteral("unlink")}, {"referenceId", QString{}}};
+    syncPreview = f.projects.previewEditSequenceSynchronization(baseline, unlinkSync);
+    require(syncPreview["ready"].toBool() && f.projects.applyEditSequenceSynchronization(baseline, unlinkSync,
+        syncPreview["confirmation"].toString()), "could not unlink test AV sync group: " + f.projects.errorMessage());
+    baseline = f.baseline();
+    const QStringList movedIds{audioClipId};
+    const auto movePreview = f.projects.previewEditSequenceMove(baseline, movedIds, "1");
+    require(movePreview["ready"].toBool() && f.projects.applyEditSequenceMove(baseline, movedIds, "1",
+        movePreview["confirmation"].toString()), "could not move test audio from confirmed sync: " + f.projects.errorMessage());
+    require(f.preview.start(f.baseline(), 0, 5, 320), f.preview.message());
+    waitFor([&] { return !f.preview.busy(); });
+    require(f.preview.status() == "completed" && f.preview.report()["playbackCompleted"].toBool(), f.preview.message());
+    bool playbackFinding = false;
+    for (const auto& entry : f.preview.report()["audioSignalAnalysis"].toMap()["findings"].toList()) {
+        const auto finding = entry.toMap();
+        if (finding["rule"] != "sync_reference_drift") continue;
+        const auto targets = finding["editTargets"].toList();
+        playbackFinding = finding["category"] == "audio" && finding["sequenceFrame"] == 1
+            && finding["driftNumerator"] == 1 && finding["driftDenominator"] == 25
+            && targets.size() == 1 && targets[0].toMap()["clipId"] == audioClipId
+            && targets[0].toMap()["trackId"] == audioTrack["id"];
+    }
+    require(playbackFinding, "completed playback did not route the exact confirmed-sync drift to its audio clip editor");
+    bool workspaceFinding = false;
+    for (const auto& entry : f.preview.report()["versionFindings"].toMap()["findings"].toList())
+        if (entry.toMap()["rule"] == "sync_reference_drift" && entry.toMap()["category"] == "audio") workspaceFinding = true;
+    require(workspaceFinding, "version review workspace did not retain the confirmed-sync drift finding");
+    f.version = originalVersion;
+    std::cout << "PASS actual confirmed AV sync drift appears in audio findings and version workspace with exact editor target\n";
 }
 void changedFormatPlayback(Fixture& f)
 {
@@ -557,7 +641,9 @@ int main(int argc, char** argv)
     try {
         require(argc == 5, "expected probe/mix/picture/encoder");
         SequencePreviewWorkers workers{QString::fromLocal8Bit(argv[1]), QString::fromLocal8Bit(argv[2]), QString::fromLocal8Bit(argv[3])};
-        Fixture fixture(workers, QString::fromLocal8Bit(argv[4])); plans(fixture); frameAnalysis(); actualPlayback(fixture); proxyPlayback(fixture, workers); changedFormatPlayback(fixture); persistentPictures(fixture, workers);
+        Fixture fixture(workers, QString::fromLocal8Bit(argv[4])); plans(fixture); frameAnalysis();
+        actualPlayback(fixture); actualSyncDriftWorkspace(fixture); proxyPlayback(fixture, workers);
+        changedFormatPlayback(fixture); persistentPictures(fixture, workers);
         actualSubtitles(fixture); navigation(fixture); controls(fixture, workers);
         std::cout << "Real sequence preview, scaled picture, device clock, pause/cancel/retry passed.\n"; return 0;
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
