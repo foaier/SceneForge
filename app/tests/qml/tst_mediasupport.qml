@@ -17,6 +17,7 @@ TestCase {
         return null
     }
     function snapshot() { return projectController.editSequenceSnapshot(version) }
+    function localUrl(path) { return "file:///" + path.replace(/\\/g, "/") }
     function init() {
         failOnWarning(/file:.*(MediaSupport|SequenceLimitedSource).*qml/)
         verify(projectController.setLibraryRoot(documentExportDirectory + "/media-support-" + Date.now() + "-" + Math.random()))
@@ -28,6 +29,7 @@ TestCase {
     }
     function cleanup() {
         mediaCapabilityController.cancel(); tryCompare(mediaCapabilityController, "busy", false, 15000); mediaCapabilityController.reset()
+        mediaExtractionController.cancel(); tryCompare(mediaExtractionController, "busy", false, 30000); mediaExtractionController.reset()
         sequenceSourceController.cancel(); tryCompare(sequenceSourceController, "busy", false, 15000); sequenceSourceController.clearReview()
         sequencePreviewController.cancel(); tryCompare(sequencePreviewController, "busy", false, 15000); sequencePreviewController.reset()
         if (appWindow) appWindow.destroy()
@@ -73,6 +75,66 @@ TestCase {
         verify(projectController.renameEditSequence(snapshot(), "新版")); compare(mediaCapabilityController.status, "stale")
         verify(!control(dialog.contentItem, "inspectMediaActual").enabled)
         dialog.close(); m.close(); compare(mediaCapabilityController.status, "idle")
+    }
+    function test_extractsInspectedVideoFrameAndAudioWithProvenance() {
+        if (!sequenceProbeAvailable) skip("本机未配置实际媒体探测工作进程")
+        var shotId = projectController.shots[0].id
+        verify(projectController.importShotMediaAsset(shotId, "video", localRec709VideoFixture, "video_reference"), projectController.errorMessage)
+        verify(projectController.importShotMediaAsset(shotId, "audio", localAudioExportFixture, "audio_other"), projectController.errorMessage)
+        var before = JSON.stringify(projectController.mediaAssets)
+        var dialog = openSupport()
+        var assetChoice = control(dialog.contentItem, "mediaSupportAsset")
+        var videoIndex = dialog.availableAssets.findIndex(function(asset) { return asset.registeredType === "video" })
+        verify(videoIndex >= 0); assetChoice.currentIndex = videoIndex; assetChoice.activated(videoIndex)
+        inspect(dialog)
+        var videoAssetId = dialog.selectedAsset
+        var videoStreamIndex = dialog.selectedStream
+        var videoAsset = projectController.mediaAssets.find(function(asset) { return asset.id === videoAssetId })
+        verify(videoAsset)
+        var extractFrame = control(dialog.contentItem, "extractMediaFrame")
+        verify(extractFrame.visible && extractFrame.enabled)
+        control(dialog.contentItem, "mediaExtractFrame").value = 5
+        var framePath = documentExportDirectory + "/support-extracted-frame-" + Date.now() + ".png"
+        verify(mediaExtractionController.extractFrame(dialog.baseline, videoAssetId, videoStreamIndex, 5, localUrl(framePath)))
+        tryCompare(mediaExtractionController, "busy", false, 30000)
+        compare(mediaExtractionController.status, "completed", mediaExtractionController.message)
+        compare(mediaExtractionController.kind, "frame-png")
+        verify(accessibilityTestProbe.localFileSize(framePath) > 0)
+        var frameManifest = accessibilityTestProbe.readLocalJsonObject(framePath.replace(/\.png$/, ".sceneforge.json"))
+        verify(frameManifest.ok)
+        compare(frameManifest.object.outputKind, "frame-png")
+        compare(frameManifest.object.sourceAssetId, videoAssetId)
+        compare(frameManifest.object.sourceSha256, videoAsset.sha256)
+        compare(frameManifest.object.sourceStreamIndex, videoStreamIndex)
+        compare(frameManifest.object.sourceMediaType, "video")
+        compare(JSON.stringify(projectController.mediaAssets), before)
+
+        tryCompare(mediaCapabilityController, "busy", false, 15000)
+        compare(mediaCapabilityController.status, "completed", mediaCapabilityController.message)
+        assetChoice = control(dialog.contentItem, "mediaSupportAsset")
+        var audioIndex = dialog.availableAssets.findIndex(function(asset) { return asset.registeredType === "audio" })
+        verify(audioIndex >= 0); assetChoice.currentIndex = audioIndex; assetChoice.activated(audioIndex)
+        inspect(dialog)
+        var audioAssetId = dialog.selectedAsset
+        var audioStreamIndex = dialog.selectedStream
+        var audioAsset = projectController.mediaAssets.find(function(asset) { return asset.id === audioAssetId })
+        verify(audioAsset)
+        var extractAudio = control(dialog.contentItem, "extractMediaAudio")
+        verify(extractAudio.visible && extractAudio.enabled)
+        var audioPath = documentExportDirectory + "/support-extracted-audio-" + Date.now() + ".wav"
+        verify(mediaExtractionController.extractAudio(dialog.baseline, audioAssetId, audioStreamIndex, localUrl(audioPath)))
+        tryCompare(mediaExtractionController, "busy", false, 30000)
+        compare(mediaExtractionController.status, "completed", mediaExtractionController.message)
+        compare(mediaExtractionController.kind, "audio-float-wav")
+        verify(accessibilityTestProbe.localFileSize(audioPath) > 44)
+        var audioManifest = accessibilityTestProbe.readLocalJsonObject(audioPath.replace(/\.wav$/, ".sceneforge.json"))
+        verify(audioManifest.ok)
+        compare(audioManifest.object.outputKind, "audio-float-wav")
+        compare(audioManifest.object.sourceAssetId, audioAssetId)
+        compare(audioManifest.object.sourceSha256, audioAsset.sha256)
+        compare(audioManifest.object.sourceStreamIndex, audioStreamIndex)
+        compare(audioManifest.object.sourceMediaType, "audio")
+        compare(JSON.stringify(projectController.mediaAssets), before)
     }
     function test_emptyMatrixKeyboardAndCancel() {
         var dialog = openSupport(); compare(dialog.availableAssets.length, 0)

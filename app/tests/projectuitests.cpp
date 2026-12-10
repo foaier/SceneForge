@@ -21,6 +21,7 @@
 #include "../src/media/audiosignalcheckcontroller.h"
 #include "../src/media/mediatemporarycleanupcontroller.h"
 #include "../src/media/mediaextractioncontroller.h"
+#include "../src/media/mediaprocessingcontroller.h"
 #include "../src/media/speechgenerationcontroller.h"
 #include "../src/media/speechbatchcontroller.h"
 #include "../src/media/dialoguemediacheckcontroller.h"
@@ -329,6 +330,12 @@ public:
         m_sequenceFormatInspector = std::make_unique<sceneforge::media::SequenceFormatInspector>(m_controller.get());
         m_mediaCapabilityController = std::make_unique<sceneforge::media::MediaCapabilityController>(m_controller.get());
         m_mediaExtractionController = std::make_unique<sceneforge::media::MediaExtractionController>(m_controller.get());
+#ifdef SCENEFORGE_TEST_FFMPEG_EXECUTABLE
+        m_mediaProcessingController = std::make_unique<sceneforge::media::MediaProcessingController>(nullptr,
+            QStringLiteral(SCENEFORGE_TEST_FFMPEG_EXECUTABLE));
+#else
+        m_mediaProcessingController = std::make_unique<sceneforge::media::MediaProcessingController>();
+#endif
         m_videoProxyController = std::make_unique<sceneforge::media::VideoProxyController>(m_controller.get());
         m_sequencePreviewController = std::make_unique<sceneforge::media::SequencePreviewController>(m_controller.get());
         m_sequenceExportController = std::make_unique<sceneforge::media::SequenceExportController>(m_controller.get());
@@ -407,6 +414,7 @@ public:
         engine->rootContext()->setContextProperty("sequenceFormatInspector", m_sequenceFormatInspector.get());
         engine->rootContext()->setContextProperty("mediaCapabilityController", m_mediaCapabilityController.get());
         engine->rootContext()->setContextProperty("mediaExtractionController", m_mediaExtractionController.get());
+        engine->rootContext()->setContextProperty("mediaProcessingController", m_mediaProcessingController.get());
         engine->rootContext()->setContextProperty("videoProxyController", m_videoProxyController.get());
         engine->rootContext()->setContextProperty("sequencePreviewController", m_sequencePreviewController.get());
         engine->rootContext()->setContextProperty("sequenceExportController", m_sequenceExportController.get());
@@ -463,6 +471,7 @@ private:
     std::unique_ptr<sceneforge::media::SequenceFormatInspector> m_sequenceFormatInspector;
     std::unique_ptr<sceneforge::media::MediaCapabilityController> m_mediaCapabilityController;
     std::unique_ptr<sceneforge::media::MediaExtractionController> m_mediaExtractionController;
+    std::unique_ptr<sceneforge::media::MediaProcessingController> m_mediaProcessingController;
     std::unique_ptr<sceneforge::media::VideoProxyController> m_videoProxyController;
     std::unique_ptr<sceneforge::media::SequencePreviewController> m_sequencePreviewController;
     std::unique_ptr<sceneforge::media::SequenceExportController> m_sequenceExportController;

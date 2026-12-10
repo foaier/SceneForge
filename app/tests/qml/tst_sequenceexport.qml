@@ -34,6 +34,8 @@ TestCase {
 
     function cleanup() {
         sequenceExportController.cancel(); tryCompare(sequenceExportController, "busy", false, 30000); sequenceExportController.reset()
+        mediaExtractionController.cancel(); tryCompare(mediaExtractionController, "busy", false, 30000); mediaExtractionController.reset()
+        mediaCapabilityController.cancel(); tryCompare(mediaCapabilityController, "busy", false, 15000); mediaCapabilityController.reset()
         sequenceSourceController.cancel(); tryCompare(sequenceSourceController, "busy", false, 15000); sequenceSourceController.clearReview()
         sequencePreviewController.cancel(); tryCompare(sequencePreviewController, "busy", false, 45000); sequencePreviewController.reset()
         videoProxyController.cancel(); tryCompare(videoProxyController, "busy", false, 30000); videoProxyController.reset()
@@ -155,6 +157,138 @@ TestCase {
         compare(accessibilityTestProbe.localFileSize(stem + ".mp4"), -1)
         compare(accessibilityTestProbe.localFileSize(stem + ".sceneforge.json"), -1)
         compare(snapshot().sequence.videoTracks[0].clips.length, 1)
+    }
+
+    function test_extractedAudioProvenanceFlowsIntoSequenceExport() {
+        verify(projectController.importShotMediaAsset(projectController.shots[0].id, "audio", localAudioExportFixture, "audio_other"), projectController.errorMessage)
+        var originalAudio = projectController.mediaAssets.find(function(asset) { return asset.mediaType === "audio" })
+        verify(originalAudio)
+        var manager = findChild(appWindow, "sequenceManagerDialog")
+        manager.showManager(version); tryCompare(manager, "opened", true)
+        control(manager.contentItem, "openMediaSupport").clicked()
+        var support = findChild(appWindow, "mediaSupportDialog"); tryCompare(support, "opened", true)
+        var assetChoice = control(support.contentItem, "mediaSupportAsset")
+        var assetIndex = support.availableAssets.findIndex(function(asset) { return asset.id === originalAudio.id })
+        verify(assetIndex >= 0); assetChoice.currentIndex = assetIndex; assetChoice.activated(assetIndex)
+        control(support.contentItem, "inspectMediaStreams").clicked()
+        tryCompare(mediaCapabilityController, "busy", false, 15000)
+        compare(mediaCapabilityController.status, "completed", mediaCapabilityController.message)
+        var streamChoice = control(support.contentItem, "mediaSupportStream")
+        streamChoice.currentIndex = 0; streamChoice.activated(0)
+        control(support.contentItem, "inspectMediaActual").clicked()
+        tryCompare(mediaCapabilityController, "busy", false, 15000)
+        compare(mediaCapabilityController.status, "completed", mediaCapabilityController.message)
+        verify(control(support.contentItem, "extractMediaAudio").enabled)
+        var extractedPath = documentExportDirectory + "/sequence-export-source-extract-" + Date.now() + ".wav"
+        var sourceStreamIndex = support.selectedStream
+        verify(mediaExtractionController.extractAudio(support.baseline, originalAudio.id, sourceStreamIndex, localUrl(extractedPath)))
+        tryCompare(mediaExtractionController, "busy", false, 30000)
+        compare(mediaExtractionController.status, "completed", mediaExtractionController.message)
+        compare(mediaExtractionController.kind, "audio-float-wav")
+        var extractionManifest = accessibilityTestProbe.readLocalJsonObject(extractedPath.replace(/\.wav$/, ".sceneforge.json"))
+        verify(extractionManifest.ok)
+        compare(extractionManifest.object.sourceAssetId, originalAudio.id)
+        compare(extractionManifest.object.sourceSha256, originalAudio.sha256)
+        compare(extractionManifest.object.sourceStreamIndex, sourceStreamIndex)
+        support.close(); tryCompare(support, "visible", false)
+        tryCompare(mediaCapabilityController, "busy", false, 15000)
+
+        verify(projectController.importShotMediaAsset(projectController.shots[0].id, "audio", localUrl(extractedPath), "audio_other"), projectController.errorMessage)
+        var extractedAudio = projectController.mediaAssets.find(function(asset) {
+            return asset.mediaType === "audio" && asset.sha256 === extractionManifest.object.outputSha256
+        })
+        verify(extractedAudio)
+        var extractedChoice = sequenceSourceController.choices(snapshot(), "audio").find(function(choice) { return choice.assetId === extractedAudio.id })
+        verify(extractedChoice)
+        var audioTrack = snapshot().sequence.audioTracks[0]
+        verify(sequenceSourceController.add(snapshot(), audioTrack.id, extractedChoice.key, 0, 0))
+        tryCompare(sequenceSourceController, "busy", false, 30000)
+        compare(sequenceSourceController.status, "completed", sequenceSourceController.message)
+        addKnownVideo()
+        manager.refresh(version)
+
+        var before = JSON.stringify(snapshot()), dialog = openExport()
+        prepareAndAcknowledge(dialog)
+        var stem = documentExportDirectory + "/sequence-export-extracted-audio-" + Date.now()
+        verify(sequenceExportController.exportTo(localUrl(stem)))
+        tryCompare(sequenceExportController, "busy", false, 120000)
+        compare(sequenceExportController.status, "completed", sequenceExportController.message)
+        var manifest = accessibilityTestProbe.readLocalJsonObject(stem + ".sceneforge.json")
+        verify(manifest.ok)
+        var exportedSource = manifest.object.sources.find(function(source) { return source.assetId === extractedAudio.id })
+        verify(exportedSource)
+        compare(exportedSource.sourceSha256, extractionManifest.object.outputSha256)
+        compare(exportedSource.sourceName, extractionManifest.object.outputName)
+        compare(extractionManifest.object.sourceAssetId, originalAudio.id)
+        compare(extractionManifest.object.sourceSha256, originalAudio.sha256)
+        verify(extractionManifest.object.outputSha256 !== originalAudio.sha256)
+        compare(JSON.stringify(snapshot()), before)
+    }
+
+    function test_exportProvenanceIncludesUsedVisualImage() {
+        verify(projectController.importShotMediaAsset(projectController.shots[0].id, "video", localRec709VideoFixture, "video_reference"), projectController.errorMessage)
+        var videoAsset = projectController.mediaAssets.find(function(asset) { return asset.mediaType === "video" })
+        verify(videoAsset)
+        var manager = findChild(appWindow, "sequenceManagerDialog")
+        manager.showManager(version); tryCompare(manager, "opened", true)
+        control(manager.contentItem, "openMediaSupport").clicked()
+        var support = findChild(appWindow, "mediaSupportDialog"); tryCompare(support, "opened", true)
+        var assetChoice = control(support.contentItem, "mediaSupportAsset")
+        var assetIndex = support.availableAssets.findIndex(function(asset) { return asset.id === videoAsset.id })
+        verify(assetIndex >= 0); assetChoice.currentIndex = assetIndex; assetChoice.activated(assetIndex)
+        control(support.contentItem, "inspectMediaStreams").clicked()
+        tryCompare(mediaCapabilityController, "busy", false, 15000)
+        compare(mediaCapabilityController.status, "completed", mediaCapabilityController.message)
+        var streamChoice = control(support.contentItem, "mediaSupportStream")
+        streamChoice.currentIndex = 0; streamChoice.activated(0)
+        control(support.contentItem, "inspectMediaActual").clicked()
+        tryCompare(mediaCapabilityController, "busy", false, 15000)
+        compare(mediaCapabilityController.status, "completed", mediaCapabilityController.message)
+        verify(control(support.contentItem, "extractMediaFrame").enabled)
+        var extractedFramePath = documentExportDirectory + "/sequence-export-visual-frame-" + Date.now() + ".png"
+        var sourceStreamIndex = support.selectedStream
+        verify(mediaExtractionController.extractFrame(support.baseline, videoAsset.id, sourceStreamIndex, 5, localUrl(extractedFramePath)))
+        tryCompare(mediaExtractionController, "busy", false, 30000)
+        compare(mediaExtractionController.status, "completed", mediaExtractionController.message)
+        var extractionManifest = accessibilityTestProbe.readLocalJsonObject(extractedFramePath.replace(/\.png$/, ".sceneforge.json"))
+        verify(extractionManifest.ok)
+        compare(extractionManifest.object.sourceAssetId, videoAsset.id)
+        compare(extractionManifest.object.sourceSha256, videoAsset.sha256)
+        compare(extractionManifest.object.sourceStreamIndex, sourceStreamIndex)
+        support.close(); tryCompare(support, "visible", false)
+        tryCompare(mediaCapabilityController, "busy", false, 15000)
+
+        verify(projectController.createVisualReference(projectController.scenes[0].id), projectController.errorMessage)
+        var referenceId = projectController.visualReferences[0].id
+        verify(projectController.importVisualImage(projectController.visualReferenceSnapshot(referenceId), localUrl(extractedFramePath),
+            {source:extractionManifest.object.outputName, rightsStatus:"owned", status:"accepted"}), projectController.errorMessage)
+        var image = projectController.visualReferences[0].assets[0]
+        compare(image.sha256, extractionManifest.object.outputSha256)
+        verify(projectController.addEditSequenceTrack(snapshot(), "graphic", "导出叠加图"), projectController.errorMessage)
+        var sequence = snapshot(), graphicTrack = sequence.sequence.graphicTracks[0]
+        verify(projectController.saveEditSequenceGraphic(sequence, graphicTrack.id, "", {
+            name:"已核验来源图片", kind:"image", start:"0", end:"25", mode:"frames", x:0, y:0, width:1, height:1,
+            color:"#FFFFFFFF", text:"", fontFamily:"", fontSize:.08, bold:false, alignment:"center",
+            image:{referenceId:referenceId, assetId:image.id, sha256:image.sha256, allowUntaggedSRgb:true, opacity:1}
+        }), projectController.errorMessage)
+        addKnownVideo()
+        var before = JSON.stringify(snapshot()), dialog = openExport()
+        prepareAndAcknowledge(dialog)
+        var stem = documentExportDirectory + "/sequence-export-visual-provenance-" + Date.now()
+        verify(sequenceExportController.exportTo(localUrl(stem)))
+        tryCompare(sequenceExportController, "busy", false, 120000)
+        compare(sequenceExportController.status, "completed", sequenceExportController.message)
+        var manifest = accessibilityTestProbe.readLocalJsonObject(stem + ".sceneforge.json")
+        verify(manifest.ok)
+        var source = manifest.object.sources.find(function(item) { return item.assetId === image.id && item.mediaType === "image" })
+        verify(source, "成片来源清单缺少实际叠加的视觉图片")
+        compare(source.sourceSha256, image.sha256)
+        compare(source.sourceName, extractionManifest.object.outputName)
+        compare(source.sourceMode, "original")
+        compare(source.rightsStatus, "owned")
+        compare(extractionManifest.object.sourceAssetId, videoAsset.id)
+        compare(extractionManifest.object.sourceSha256, videoAsset.sha256)
+        compare(JSON.stringify(snapshot()), before)
     }
 
     function test_audioMixExportsAsPcmWavWithProvenanceAndNoOverwrite() {
