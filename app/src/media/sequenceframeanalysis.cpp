@@ -3,7 +3,10 @@
 #include <QHash>
 #include <QJsonObject>
 #include <QRectF>
+#include <QSet>
 #include <QtGui/qrgba64.h>
+#include "../project/sequencesync.h"
+#include "../project/sequencesyncpoint.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -218,6 +221,46 @@ QVariantMap analyzeSequencePreviewContext(const project::EditSequenceDraft& sequ
         videoBySource.insert(source.assetId + QLatin1Char('\x1f') + QString::number(source.probe.streamIndex), &source.probe);
 
     const long double sequenceAspect = static_cast<long double>(sequence.width) / sequence.height;
+    QSet<QString> videoIds, audioIds;
+    for (const auto& track : sequence.videoTracks) for (const auto& clip : track.clips) videoIds.insert(clip.id);
+    for (const auto& track : sequence.audioTracks) for (const auto& clip : track.clips) audioIds.insert(clip.id);
+    for (const auto& group : sequence.syncGroups) {
+        bool hasVideo = false, hasAudio = false;
+        for (const auto& member : group.members) {
+            hasVideo = hasVideo || videoIds.contains(member.contentId);
+            hasAudio = hasAudio || audioIds.contains(member.contentId);
+        }
+        if (!hasVideo || !hasAudio) continue;
+        for (const auto& state : project::sequenceSyncStates(sequence, group)) {
+            if (state.status != QStringLiteral("drifted")) continue;
+            const auto current = project::captureSequenceSyncPoint(sequence, state.contentId);
+            if (!current) continue;
+            const auto frame = media::frameAtBoundary(current->point.timeline, sequence.frameRate);
+            if (frame < firstFrame || frame >= endFrame) continue;
+            QVariantMap finding{{"rule", "sync_reference_drift"}, {"firstFrame", frame}, {"endFrame", frame + 1},
+                {"sequenceFrame", frame}, {"clipId", state.contentId}, {"syncGroupId", group.id},
+                {"syncGroupName", group.name}, {"syncReferenceId", group.referenceId},
+                {"driftNumerator", state.drift.numerator}, {"driftDenominator", state.drift.denominator},
+                {"requiresHumanReview", true}};
+            finding.insert("message", QStringLiteral("已确认的视听同步组“%1”中，此片段相对原同步基准发生变化：%2 请核对实际画面与声音；该线索不判断口型或声学同步。")
+                .arg(group.name).arg(state.message));
+            if (videoIds.contains(state.contentId)) {
+                const auto track = std::find_if(sequence.videoTracks.cbegin(), sequence.videoTracks.cend(), [&](const auto& value) {
+                    return std::any_of(value.clips.cbegin(), value.clips.cend(), [&](const auto& clip) { return clip.id == state.contentId; });
+                });
+                if (track == sequence.videoTracks.cend()) continue;
+                finding.insert("mediaType", "video"); finding.insert("trackId", track->id); finding.insert("trackName", track->name);
+            } else {
+                const auto track = std::find_if(sequence.audioTracks.cbegin(), sequence.audioTracks.cend(), [&](const auto& value) {
+                    return std::any_of(value.clips.cbegin(), value.clips.cend(), [&](const auto& clip) { return clip.id == state.contentId; });
+                });
+                if (track == sequence.audioTracks.cend()) continue;
+                finding.insert("mediaType", "audio"); finding.insert("trackId", track->id); finding.insert("trackName", track->name);
+            }
+            if (!append(std::move(finding)))
+                return {{"findings", findings}, {"truncated", truncated}, {"layoutComparisons", layoutComparisons}};
+        }
+    }
     for (const auto& track : sequence.videoTracks) {
         if (!track.visible) continue;
         for (const auto& clip : track.clips) {
@@ -297,6 +340,6 @@ QVariantMap analyzeSequencePreviewContext(const project::EditSequenceDraft& sequ
     }
     return {{"findings", findings}, {"truncated", truncated}, {"layoutComparisons", layoutComparisons},
         {"aspectRelativeThreshold", 0.005},
-        {"method", QStringLiteral("素材显示比例按已核验的像素宽高与像素显示比例计算；相对序列画幅差异大于 0.5% 时提示。字幕碰撞只比较可见字幕／图形的静态归一化框与共同时间范围，最多比较 250000 对；不推断实际字形、动画位置或艺术意图。")}};
+        {"method", QStringLiteral("素材显示比例按已核验的像素宽高与像素显示比例计算；相对序列画幅差异大于 0.5% 时提示。视听同步线索只报告已确认同步组成员相对保存基准的结构性偏移，不检测口型或声学同步。字幕碰撞只比较可见字幕／图形的静态归一化框与共同时间范围，最多比较 250000 对；不推断实际字形、动画位置或艺术意图。")}};
 }
 }

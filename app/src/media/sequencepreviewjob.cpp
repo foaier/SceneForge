@@ -276,7 +276,19 @@ SequencePreviewResult playSequencePreview(const project::ProjectInfo& project, c
         if (videoFindings.size() >= 100) { contextTruncated = true; break; }
         auto finding = entry.toMap();
         QVariantList targets;
-        if (finding.value("rule").toString().startsWith("subtitle_")) targets = contextEditTargets(sequence, draft, finding);
+        const auto rule = finding.value("rule").toString();
+        if (rule == QStringLiteral("sync_reference_drift")) {
+            targets.append(QVariantMap{{"trackId", finding.value("trackId")}, {"trackName", finding.value("trackName")},
+                {"clipId", finding.value("clipId")}, {"mediaType", finding.value("mediaType")}});
+            if (finding.value("mediaType") == QStringLiteral("audio")) {
+                finding.insert("editTargets", targets);
+                finding.insert("category", QStringLiteral("audio"));
+                finding.insert("id", stableFindingId(project.id, version, sequence.revisionId, QStringLiteral("audio"), finding));
+                if (signalFindings.size() >= 100) { contextTruncated = true; continue; }
+                signalFindings.append(finding);
+                continue;
+            }
+        } else if (rule.startsWith("subtitle_")) targets = contextEditTargets(sequence, draft, finding);
         else targets = videoEditTargets(sequence, finding.value("firstFrame").toLongLong(), finding.value("endFrame").toLongLong());
         finding.insert("editTargets", targets);
         videoFindings.append(finding);
@@ -294,6 +306,8 @@ SequencePreviewResult playSequencePreview(const project::ProjectInfo& project, c
     videoReport.insert("layoutComparisons", contextAnalysis.value("layoutComparisons"));
     videoReport.insert("contextMethod", contextAnalysis.value("method"));
     videoReport.insert("aspectRelativeThreshold", contextAnalysis.value("aspectRelativeThreshold"));
+    signalReport.report.insert("findings", signalFindings);
+    result.report.insert("audioSignalAnalysis", signalReport.report);
     result.report.insert("videoFrameAnalysis", videoReport);
     result.report.insert("versionId", version); result.report.insert("revisionId", sequence.revisionId);
     result.report.insert("channels", sequence.channels);
