@@ -513,6 +513,7 @@ qt_add_qml_module(SceneForge
         qml/SequencePreviewDialog.qml
         qml/SequenceScopesPanel.qml
         qml/MediaSupportDialog.qml
+        qml/MediaProcessingDialog.qml
         qml/VideoProxyDialog.qml
         qml/SequenceLimitedSourceDialog.qml
         qml/SequenceSubtitleDialog.qml

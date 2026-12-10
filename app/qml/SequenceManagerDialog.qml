@@ -13,6 +13,7 @@ Dialog {
     required property var proxies
     required property var exporter
     required property var extraction
+    property var processor
     property var baseline: ({})
     property var editHistory: ({})
     property var timing: ({})
@@ -92,7 +93,7 @@ Dialog {
         onPlaybackRequested: function(baseline, frame) { previewDialog.showPreview(baseline, frame) } }
     SequenceHistoryDialog { id: historyDialog; projects: dialog.projects; onRestored: dialog.refresh() }
     SequenceFormatDialog { id: formatDialog; projects: dialog.projects; inspector: dialog.inspector; onSaved: dialog.refresh() }
-    MediaSupportDialog { id: supportDialog; projects: dialog.projects; capabilities: dialog.capabilities; extraction: dialog.extraction }
+    MediaSupportDialog { id: supportDialog; projects: dialog.projects; capabilities: dialog.capabilities; extraction: dialog.extraction; processor: dialog.processor }
     VideoProxyDialog { id: proxyDialog; projects: dialog.projects; proxies: dialog.proxies }
     SequenceExportDialog { id: exportDialog; projects: dialog.projects; exporter: dialog.exporter }
     SequenceLimitedSourceDialog { id: limitedSourceDialog; sources: dialog.sources }

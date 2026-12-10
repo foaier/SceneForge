@@ -487,11 +487,15 @@ bool applyPackageContents(const QString& databasePath,
                 const bool includesAllContent = contents.storyAndScript
                     && contents.creativeBible && contents.storyboard
                     && contents.visualReferences && includeVersions;
+                const auto clearExcludedTable = [&](const QString& table) {
+                    return !database.tables().contains(table)
+                        || execute(QStringLiteral("DELETE FROM ") + table);
+                };
                 if (failure.isEmpty() && !includesAllContent
-                    && (!execute(QStringLiteral("DELETE FROM ai_generation_tasks"))
-                        || !execute(QStringLiteral("DELETE FROM story_impact_findings"))
-                        || !execute(QStringLiteral("DELETE FROM quality_finding_reviews"))
-                        || !execute(QStringLiteral("DELETE FROM sequence_review_runs")))) {
+                    && (!clearExcludedTable(QStringLiteral("ai_generation_tasks"))
+                        || !clearExcludedTable(QStringLiteral("story_impact_findings"))
+                        || !clearExcludedTable(QStringLiteral("quality_finding_reviews"))
+                        || !clearExcludedTable(QStringLiteral("sequence_review_runs")))) {
                     failure = QStringLiteral("无法清除部分资料包中的过期任务和复核记录：")
                               + sqlError;
                 }

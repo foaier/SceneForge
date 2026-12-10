@@ -4,6 +4,8 @@
 #include <QVariantList>
 #include <QVariantMap>
 #include <QThread>
+#include <QSet>
+#include <QUrl>
 #include <atomic>
 #include <memory>
 
@@ -39,8 +41,11 @@ public:
     Q_INVOKABLE QVariantMap prepare(const QVariantList& sources, const QVariantMap& options);
     Q_INVOKABLE void setAcknowledged(bool value);
     Q_INVOKABLE bool start();
+    Q_INVOKABLE bool retryIncomplete();
+    Q_INVOKABLE void cancelItem(int index);
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void reset();
+    Q_INVOKABLE QString localPath(const QVariant& value) const;
 
 signals:
     void changed();
@@ -56,13 +61,17 @@ private:
     std::shared_ptr<Outcome> m_outcome;
     QThread* m_thread = nullptr;
     std::shared_ptr<std::atomic_bool> m_cancelled;
+    QList<std::shared_ptr<std::atomic_bool>> m_itemCancellations;
     QVariantList m_rows;
+    QVariantList m_previousRows;
+    QSet<int> m_completedItemIndexes;
     QVariantMap m_report;
     QString m_status = QStringLiteral("idle");
     QString m_message;
     int m_progress = 0;
     bool m_prepared = false;
     bool m_acknowledged = false;
+    bool m_retrying = false;
 };
 
 } // namespace sceneforge::media

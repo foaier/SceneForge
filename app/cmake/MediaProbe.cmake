@@ -104,6 +104,10 @@ add_custom_command(TARGET SceneForgeMediaProbeWorker POST_BUILD
         "${SCENEFORGE_FFMPEG_PREFIX}/bin/swscale-9.dll"
         "$<TARGET_FILE_DIR:SceneForgeMediaProbeWorker>")
 add_dependencies(SceneForge SceneForgeMediaProbeWorker)
+add_custom_command(TARGET SceneForge POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${SCENEFORGE_FFMPEG_PREFIX}/bin" "$<TARGET_FILE_DIR:SceneForge>/media-processing"
+    COMMENT "Bundling the fixed FFmpeg command line tools for independent media processing")
 if(BUILD_TESTING)
     add_executable(StoredVideoProxySnapshotTests tests/storedvideoproxysnapshottests.cpp)
     set_target_properties(StoredVideoProxySnapshotTests PROPERTIES AUTOMOC OFF)
@@ -188,5 +192,12 @@ if(BUILD_TESTING)
     add_test(NAME MediaExtractionTests COMMAND MediaExtractionTests
         "${SCENEFORGE_FFMPEG_PREFIX}/bin/ffmpeg.exe" "$<TARGET_FILE:SceneForgeMediaProbeWorker>")
     set_tests_properties(MediaExtractionTests PROPERTIES TIMEOUT 240 RUN_SERIAL TRUE
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${SCENEFORGE_FFMPEG_PREFIX}/bin;PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    add_executable(MediaProcessingTests tests/mediaprocessingtests.cpp)
+    set_target_properties(MediaProcessingTests PROPERTIES AUTOMOC OFF)
+    target_link_libraries(MediaProcessingTests PRIVATE sceneforge_sequence_ui)
+    target_compile_options(MediaProcessingTests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_test(NAME MediaProcessingTests COMMAND MediaProcessingTests "${SCENEFORGE_FFMPEG_PREFIX}/bin/ffmpeg.exe")
+    set_tests_properties(MediaProcessingTests PROPERTIES TIMEOUT 300 RUN_SERIAL TRUE
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${SCENEFORGE_FFMPEG_PREFIX}/bin;PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 endif()

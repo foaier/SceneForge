@@ -9,6 +9,7 @@ Dialog {
     required property var projects
     required property var capabilities
     required property var extraction
+    property var processor
     property var baseline: ({})
     property var availableAssets: []
     property string selectedAsset: ""
@@ -88,6 +89,8 @@ Dialog {
                         enabled: streamChoice.currentIndex >= 0 && Boolean(streamChoice.model[streamChoice.currentIndex].canInspect)
                             && !dialog.projects.audioIoBusy && !dialog.stale
                         onClicked: dialog.capabilities.inspect(dialog.baseline, dialog.selectedAsset, dialog.selectedStream) }
+                    Button { objectName: "openMediaProcessing"; visible: Boolean(dialog.processor); Layout.fillWidth: true
+                        text: qsTr("打开独立媒体处理…"); Accessible.name: text; onClicked: mediaProcessingDialog.showProcessor() }
                     Label { objectName: "mediaSupportMessage"; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
                         color: dialog.stale ? "#E6BD74" : "#ECEDEF"
                         text: dialog.stale ? qsTr("作品已变化，请关闭并重新打开检查。") : dialog.capabilities.message }
@@ -139,4 +142,5 @@ Dialog {
         onAccepted: dialog.extraction.extractFrame(dialog.baseline, dialog.selectedAsset, dialog.selectedStream, frameNumber.value, selectedFile) }
     FileDialog { id: audioSave; title: qsTr("保存独立 WAV 声音"); fileMode: FileDialog.SaveFile; nameFilters: [qsTr("WAV 声音 (*.wav)")]
         onAccepted: dialog.extraction.extractAudio(dialog.baseline, dialog.selectedAsset, dialog.selectedStream, selectedFile) }
+    MediaProcessingDialog { id: mediaProcessingDialog; processor: dialog.processor }
 }
