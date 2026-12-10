@@ -50,6 +50,7 @@ TestCase {
         tryCompare(audioSignalCheckController,"busy",false,10000)
         verify(!!audioSignalCheckController.report.checkedAt,audioSignalCheckController.message)
         verify(audioSignalCheckController.report.findings.some(item=>item.rule==="silent"))
+        verify(control(dialog.contentItem,"audioSignalIntegratedLoudness").text.indexOf("BS.1770-4")>=0)
         verify(control(dialog.contentItem,"audioSignalChannel_0").text.indexOf("4×真峰值估计") >= 0)
         verify(control(dialog.contentItem,"audioSignalLimits").text.indexOf("LUFS") >= 0)
     }

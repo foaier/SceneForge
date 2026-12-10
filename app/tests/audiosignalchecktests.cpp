@@ -13,6 +13,7 @@
 #include <QTimer>
 #include <bit>
 #include <cmath>
+#include <numbers>
 #include <iostream>
 #include <limits>
 #include <source_location>
@@ -58,16 +59,56 @@ void numeric(const QString& root)
             for (const auto& v : result.report.value("channels").toList()) {
                 const auto ch=v.toMap(); require(ch.value("peak").toDouble()==.5 && ch.value("rms").toDouble()==.5
                     && std::abs(ch.value("rmsDbfs").toDouble()+6.020599913)<1e-8
-                    && std::abs(ch.value("lufs").toDouble()+6.711599913)<1e-8
+                    && ch.contains("kWeightedLufs")
                     && std::abs(ch.value("truePeak").toDouble()-.5)<1e-8
                     && ch.value("quietFrames").toLongLong()==0,
                     "Numerical RMS/peak/channel independence mismatch");
             }
-            require(std::abs(result.report.value("integratedLufs").toDouble()+6.711599913)<1e-8
+            require(result.report.value("integratedLoudnessAvailable").toBool()
+                && result.report.value("loudnessMethod").toString().contains("BS.1770-4")
                 && std::abs(result.report.value("truePeak").toDouble()-.5)<1e-8,
-                "Integrated LUFS or true-peak summary was not stable across channels");
+                "Integrated loudness method or true-peak summary was not reported");
         }
     }
+    // BS.1770 calibration: a 1 kHz sine at -23 dBFS RMS measures approximately -23 LUFS.
+    QByteArray tone;
+    constexpr int toneFrames = 48000;
+    constexpr double tonePeak = 1.4142135623730951 * 0.0707945784384138;
+    for (int frame = 0; frame < toneFrames; ++frame) {
+        const auto value = tonePeak * std::sin(2.0 * std::numbers::pi * 1000.0 * frame / 48000.0);
+        sample(&tone, value, 32, true);
+    }
+    auto monoTone = analyze(path, highResolutionWave(tone, 32, true, false, 0, 1, 48000), 0, toneFrames, stop);
+    require(monoTone.success && monoTone.report.value("integratedLoudnessAvailable").toBool()
+        && std::abs(monoTone.report.value("integratedLufs").toDouble() + 23.05) < 0.1,
+        "BS.1770 1 kHz/-23 LUFS calibration outside tolerance: "
+            + QString::number(monoTone.report.value("integratedLufs").toDouble(), 'f', 3));
+    QByteArray stereoTone;
+    for (int frame = 0; frame < toneFrames; ++frame) {
+        const auto value = tonePeak * std::sin(2.0 * std::numbers::pi * 1000.0 * frame / 48000.0);
+        sample(&stereoTone, value, 32, true); sample(&stereoTone, value, 32, true);
+    }
+    const auto stereoMeasured = analyze(path, highResolutionWave(stereoTone, 32, true, false, 0, 2, 48000), 0, toneFrames, stop);
+    require(stereoMeasured.success
+        && std::abs(stereoMeasured.report.value("integratedLufs").toDouble()
+            - monoTone.report.value("integratedLufs").toDouble() - 10.0 * std::log10(2.0)) < 0.02,
+        "BS.1770 stereo channel energy weighting mismatch");
+    QByteArray gatedTone;
+    for (int frame = 0; frame < toneFrames * 4; ++frame) {
+        const auto amplitude = frame < toneFrames ? tonePeak : tonePeak * 1e-4;
+        const auto value = amplitude * std::sin(2.0 * std::numbers::pi * 1000.0 * frame / 48000.0);
+        sample(&gatedTone, value, 32, true);
+    }
+    const auto gated = analyze(path, highResolutionWave(gatedTone, 32, true), 0, toneFrames * 4, stop);
+    require(gated.success && gated.report.value("loudnessBlocks").toLongLong() >= 4
+        && gated.report.value("loudnessBlocks").toLongLong() <= 11
+        && std::abs(gated.report.value("integratedLufs").toDouble()
+            - monoTone.report.value("integratedLufs").toDouble()) < 1.0,
+        "Absolute/relative loudness gating included quiet tail");
+    const auto tooShort = analyze(path, highResolutionWave(QByteArray(4, '\0'), 32, true), 0, 1, stop);
+    require(tooShort.success && !tooShort.report.value("integratedLoudnessAvailable").toBool()
+        && tooShort.report.value("integratedLufs").isNull(), "Short signal claimed integrated loudness");
+
     QByteArray pcm;
     for(int frame=0;frame<24000;++frame) { sample(&pcm,frame>=4000 && frame<20000 ? 0 : .5,16); sample(&pcm,0,16); }
     auto result=analyze(path,highResolutionWave(pcm,16,false,false,0,2,8000),1600,22400,stop);
