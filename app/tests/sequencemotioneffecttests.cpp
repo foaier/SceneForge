@@ -55,7 +55,7 @@ void codecAndIdentity()
         QByteArray bytes; EditSequenceDraft restored;
         require(encodeEditSequence(original,&bytes,&error) && decodeEditSequence(bytes,&restored,&error) && restored == original,error);
         auto json = QJsonDocument::fromJson(bytes).object(); require(json["formatVersion"] == 24,"motion must use format24");
-        for (int version : {17,21,22,23,25}) { auto bad = json; bad["formatVersion"] = version;
+        for (int version : {17,21,22,23,30}) { auto bad = json; bad["formatVersion"] = version;
             require(!decodeEditSequence(QJsonDocument(bad).toJson(),&restored,&error) && restored == original,"old/future format accepted motion"); }
         auto& effect = original.videoTracks[0].clips[0].effects[0]; const auto evidence = *effect.motion;
         effect.parameters["offsetX"].keys = {{10,0,"linear"},{20,.05,"linear"},{30,0,"hold"}};

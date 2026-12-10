@@ -32,7 +32,7 @@ void run()
     QString error; QByteArray bytes; EditSequenceDraft decoded;
     require(encodeEditSequence(sequence, &bytes, &error) && decodeEditSequence(bytes, &decoded, &error) && decoded == sequence, error);
     auto document = QJsonDocument::fromJson(bytes).object(); require(document["formatVersion"] == 22, "chroma key format not 22");
-    for (int version : {17, 20, 21, 25}) {
+    for (int version : {17, 20, 21, 30}) {
         auto forged = document; forged["formatVersion"] = version; const auto unchanged = decoded;
         require(!decodeEditSequence(QJsonDocument(forged).toJson(), &decoded, &error) && decoded == unchanged, "forged version accepted or changed output");
     }

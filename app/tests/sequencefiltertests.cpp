@@ -34,7 +34,7 @@ void run()
         sequence.videoTracks[0].clips[0].effects = {effect}; QByteArray bytes; EditSequenceDraft decoded;
         require(encodeEditSequence(sequence, &bytes, &error) && decodeEditSequence(bytes, &decoded, &error) && decoded == sequence, error);
         const auto document = QJsonDocument::fromJson(bytes).object(); require(document["formatVersion"] == 23, "filter format must be 23");
-        for (int version : {17, 20, 21, 22, 25}) {
+        for (int version : {17, 20, 21, 22, 30}) {
             auto forged = document; forged["formatVersion"] = version;
             require(!decodeEditSequence(QJsonDocument(forged).toJson(), &decoded, &error) && decoded == sequence, "forged filter version accepted/changed output");
         }
