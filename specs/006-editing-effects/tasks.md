@@ -2,7 +2,7 @@
 title: RFC-006 专业剪辑、特效与媒体处理开发任务
 doc_id: TASK-R006
 rfc_id: RFC-006
-version: 0.48-draft
+version: 0.49-draft
 date_created: 2026-12-07
 last_updated: 2026-12-09
 status: in_progress
@@ -1001,7 +1001,7 @@ WAV 产品构建成功，最终构建日志 `app/build/rfc006-wav-export-build-f
 
 限幅器用户界面参数新增的实际输入、格式 29 保存、撤销／重做、关闭重开由 offscreen QML 单项 **3/3（含初始化／清理）**通过，日志 `app/build/rfc006-limiter-ui-final-20261209.txt`；声音自动化 QML 的其他四个场景也分别 **3/3（含初始化／清理）**通过，日志 `app/build/rfc006-limiter-ui-test_keysFadesSaveReopenUndo-20261209.txt`、`app/build/rfc006-limiter-ui-test_disableAndConfirmationChanges-20261209.txt`、`app/build/rfc006-limiter-ui-test_invalidStaleLocksKeyboard-20261209.txt`、`app/build/rfc006-limiter-ui-test_emptyTargetsAndCancel-20261209.txt`。产品／UI 重新构建成功见 `app/build/rfc006-limiter-ui-build-debug-20261209.txt`。已有处理链临时旁路及已保存混音不变回归再次 **3/3（含初始化／清理）**通过，日志 `app/build/rfc006-limiter-ui-regression-20261209.txt`。界面首轮运行失败日志 `app/build/rfc006-limiter-ui-20261209.txt` 留存，不计通过。UI 结果限于 offscreen 自动化。
 
-TASK-R006-011 仍开放：频谱降噪仍由明确标注的噪声门替代；完整按实际对白信号联动的优先混音、声音失真／对白掩蔽诊断和耳机／扬声器人工听感尚未通过。因此不关闭 011 或 AC-EDIT-026。
+TASK-R006-011 仍开放：本机频率选择性降噪、前瞻限制器、对白电平侧链及序列 PCM 指标已有自动化证据；授权自然对白的掩蔽／失真复核、完整标准响度测量和耳机／扬声器人工听感尚未通过。因此不关闭 011 或 AC-EDIT-026。
 
 本次更新的 4 份 RFC 台账文本已通过严格 UTF-8 与 30 个本地 Markdown 链接检查（`app/build/rfc006-doc-check-final-20261209.txt`）；工作区 `git diff --check` 通过（`app/build/rfc006-diff-check-final-20261209.txt`）。
 
@@ -1013,7 +1013,7 @@ TASK-R006-011 仍开放：频谱降噪仍由明确标注的噪声门替代；完
 
 存储回归实际覆盖跨相邻区间的重复提示与 `checkedRanges`、空结果替换、区间并存、关闭／重开恢复、修订失效拒绝、v63 迁移备份以及完整／部分资料包隔离。质量存储、序列声音自动化迁移、完整旧版项目迁移、场景引用迁移和镜头设计迁移共 **5/5 个 CTest 目标**通过（66.91 秒），结果见 `app/build/rfc006-review-workspace-migrations-final-ctest-20261209.txt`，目标构建见 `app/build/rfc006-review-workspace-final-build-20261209.txt`。真实预览 UI 工作流 **3/3（含初始化／清理）、15.670 秒**通过；验证完整播放后批次生成、窗口关闭／重开后恢复、复核状态和实际声音片段编辑回跳，日志为 `app/build/rfc006-workspace-ui-focused-final.txt`。Qt 字体目录提示不作为字体或实际设备验收证据。
 
-**TASK-R006-013 继续开放**：自动提示仍不含运动模糊分析；近黑、抖动、静态字幕／图形遮挡和画幅差异未在授权自然素材上测误报率；字幕文字可读性、音画同步、对白掩蔽／清晰度和创作意图仍需人工判断。版本级存储与工作流只覆盖已实现的本机检测项，不关闭 AC-EDIT-006／027 或 014。010–012 的未交付能力、014 完整 AC／真实设备／干净机验收以及相关外部条件仍保持开放；因此 RFC-006 仍不可整体验收通过。
+**TASK-R006-013 继续开放**：近黑、抖动、静态字幕／图形遮挡、画幅差异和运动模糊目前都是缩放预览风险线索；确认同步组成员偏移后可按保存的时间／源基准定位到音频或视频片段，但不检测实际口型或声学同步。上述画面提示未在授权自然素材上测误报率；字幕文字可读性、对白掩蔽／清晰度和创作意图仍需人工判断。版本级存储与工作流只覆盖已实现的本机检测项，不关闭 AC-EDIT-006／027 或 014。014 完整 AC／真实设备／干净机验收及相关外部条件仍保持开放；因此 RFC-006 仍不可整体验收通过。
 
 ### 2026-12-09：TASK-R006-011 频谱降噪与 TASK-R006-013 运动模糊风险（本机部分补齐）
 
@@ -1031,7 +1031,11 @@ TASK-R006-011 仍开放：频谱降噪仍由明确标注的噪声门替代；完
 
 新增 `MediaExtractionTests` **1/1、3.00 秒**通过（`app/build/rfc006-media-extract-ctest-final-20261209.txt`；构建 `app/build/rfc006-media-extract-build-eighth-20261209.txt`），使用本机 FFmpeg 生成视频／声音样例，核对独立 PNG／WAV、摘要、来源登记、不覆盖和取消路径；主程序构建同一日志成功。该证据只覆盖抽帧／声音提取的本机后端及定向入口，不证明自然素材质量、实际设备听感或外部发行环境。
 
-TASK-R006-012 仍开放：格式转换／压缩／尺寸／方向／裁切的独立批处理、视频拼接／合声／替换音轨、批次逐项恢复，以及这些操作的完整界面验收仍未完成。抽帧和声音提取的本机部分不关闭 012，也不关闭依赖它的 014。
+随后补上 `MediaSupportWorkflow` 的实际 QML 提取路径：从已核验的视频／声音流分别提取帧 PNG 与完整浮点 WAV，核对两个输出的来源旁车包含原素材身份、SHA-256、流编号和输出类型，并验证作品素材登记不变。媒体支持完整 QML 工作流 **6/6、23.934 秒、0 失败／跳过**通过（含初始化／清理，`app/build/rfc006-media-support-ui-final-20261209.txt`）；offscreen 字体目录提示保留。此专项补齐提取界面与输出登记的本机证据；导入提取结果后的成片来源链联合检查和全部 AC 仍未完成。
+
+成片导出来源清单现也包含实际引用的视觉图片，记录图片素材 ID、显示来源标签、原件 SHA-256、来源模式及登记权利状态。两个完整联合场景将抽取后的音频 WAV 导入作品并用于 MP4 输出，以及把实际视频帧 PNG 导入为视觉图片、加入图形轨再导出；分别将提取旁车的原始素材 ID／摘要，经提取输出名称／摘要，核对到成片来源记录，并验证剪辑版本未被导出修改。`SequenceExportWorkflow` 最终 QML **10/10、59.959 秒、0 失败／跳过**通过（`app/build/rfc006-sequence-export-provenance-ui-final2-20261209.txt`），最终应用与 `ProjectUiTests` 构建成功（`app/build/rfc006-export-visual-provenance-build-20261209.txt`）。
+
+**TASK-R006-012 仍开放**：外部授权素材与发行环境中的编解码／许可核验，以及 014 所需的实际设备、跨格式和完整 AC 集成验收尚未完成；已交付的本机独立处理范围见本台账末节。以上本机证据不关闭 012，也不关闭依赖它的 014。
 
 ### 2026-12-09：TASK-R006-011 电平侧链对白优先（本机部分补齐）
 
@@ -1058,3 +1062,38 @@ PCM 检查器新增每声道及综合未门限响度估计（LUFS）和 4×三�
 声音片段检查窗口的每声道结果现在显示采样峰值、4×三次插值真峰值估计、RMS 和未门限 LUFS 估计；范围说明明确未实现完整 EBU R128／ITU-R BS.1770 频率加权、门控和声道权重。序列预览提示同时显示本区间综合 LUFS 与真峰值估计，并明确不替代对白清晰度和设备听感。界面专项断言改为检查用户可见文字，未把内部 QVariant 的缺省值误当成 QML 字段。
 
 产品重建和完整 `ProjectUiTests` 最终 **1/1、558.65 秒，458/458、0 失败／0 跳过**通过；构建及 CTest 记录为 `app/build/rfc006-lufs-ui-final-build-20261209.txt`、`app/build/rfc006-lufs-ui-final-ctest-20261209.txt`，QML 结果为 `app/build/project-ui-results.txt`。该证据仍属于 offscreen 自动化，不改变真实 Windows 缩放、Narrator、自然素材、设备听感、干净机和发行审核的外部待验状态。
+### 2026-12-09：TASK-R006-012 独立媒体处理与成片规格（本机部分补齐）
+
+独立媒体处理入口现覆盖 MP4／MOV／MKV／WebM 视频和 WAV 声音转换、尺寸限制、原画面坐标裁切、方向、明确帧率／声道输出，以及流复制拼接、WAV／M4A 合声和 AAC 换轨。缩小保持比例并不放大小素材，视频输出尺寸按 YUV420 偶数边界处理；裁切奇数尺寸、边界超出、非法帧率／声道及无效输出规格拒绝。所有任务先进入独占临时目录，完整解码、FFprobe 实测尺寸／帧率／声道、原件摘要复核后才发布；旁车登记记录全部来源摘要／用户授权状态、请求参数、实际输出流属性与输出摘要。所有处理仍保留原件。
+
+批量转换的每项独立处理和失败隔离已覆盖；FFmpeg 原本会在流复制场景将不连续 AAC 时间戳作为失败，现由严格 `-xerror` 阻止静默发布。拼接前对每个输入完整解码，防止 concat demuxer 忽略损坏的末尾输入；部分成功后只重试未完成项，保留已发布输出／登记；可逐项取消与整批取消。取消或失败时显示每项状态、来源、失败原因与恢复入口。拼接仍要求输入编码／时间基准兼容，不兼容时明确失败。
+
+`MediaProcessingTests` 最终 **1/1、8.79 秒**通过，覆盖实际 MP4 转码后输出尺寸／方向／30 fps／双声道核对、MOV/MKV/WebM/WAV 分支、裁切边界拒绝、批次成功＋失败隔离、修复失败输入后只重试失败项并保持首项输出摘要、损坏拼接输入拒绝、兼容视频拼接、实际 WAV 混音及音轨替换；最新应用／测试构建 `app/build/rfc006-media-processing-item-cancel-build-20261209.txt` 成功，媒体处理／提取／兼容性最终复验 **3/3、31.89 秒**通过（`app/build/rfc006-media-processing-item-cancel-ctest-20261209.txt`）。媒体处理 QML 专项 **3/3（含初始化／清理）、1.032 秒**通过（`app/build/rfc006-media-processing-recovery-ui-final-20261209.txt`），完整 UI 回归 **461/461、572.54 秒、0 失败／跳过**通过（`app/build/rfc006-media-processing-full-ui-final-ctest-20261209.txt`、`app/build/project-ui-results.txt`）。主程序构建成功（`app/build/rfc006-media-processing-final-build-20261209.txt`）。该修订版的媒体提取和兼容性目标也需与媒体处理目标最终串行复验后再引用组合证据。
+
+**TASK-R006-012 仍保持开放**：虽然独立转换、输出参数／质量提示、拼接、合声、换轨、逐项失败恢复与界面已有本机实现和定向证据，仍未在最终本轮覆盖抽帧／声音提取与导出来源回指的联合流程及全部 AC；外部授权素材验证和 014 集成验收也未完成。因此不关闭 012 或 AC-EDIT-005／007／015。
+
+### 2026-12-09：修复后全量 CTest 与确认同步偏移的工作台线索
+
+修复上一轮全量 CTest 的 6 项失败后，定向复验 `SequenceImageTests`、`SequenceMotionEffectTests`、`ShotMediaAssetTests`、`SequenceFilterTests`、`SequenceChromaKeyTests`、`DialogueMediaLinkTests` 及项目复制／删除／资料包目标 **13/13、68.58 秒**通过，日志 `app/build/rfc006-final-repaired-focused-ctest-20261209.txt`。随后修复后全量 CTest **149/149、0 失败、1854.02 秒**通过，日志 `app/build/rfc006-final-repaired-full-ctest-20261209.txt`；其中完整 `ProjectUiTests` **461/461、0 失败／跳过、591.99 秒**，见同目录 console 与 `project-ui-results.txt`。这些全量结果先于下述同步偏移新增项；不将其误写成新增项之后的同一源快照全量结果。
+
+成片检查新增 `sync_reference_drift`：只检查用户此前明确确认的音画同步组中，当前成员相对保存的源时间／时间线基准发生的结构偏移；只报告实际偏移位置与精确有理数值，并归因至真实音轨或画面轨片段。音频项进入音频问题列表，可从版本工作台回跳；说明明确该规则不检测声学同步或口型，不以偏移结论代替人工视听。纯分析测试验证无改动同步组不误报、移动 1920 个 48 kHz 样本精确报告为 1/25 秒／第 11 帧，并在分析方法披露限制。实际预览测试在独立剪辑版本副本中建立基准、解除联动并移动录音，完整播放后核验音频发现及版本工作台保存同一片段目标；同一专项也通过原 70 帧完整设备播放、代理／原件切换、竖屏 50 fps／单声道输出、取消、定位与来源复核。
+
+应用和 `SequencePreviewTests` 最终构建成功（`app/build/rfc006-sync-drift-workspace-build-final-20261209.txt` 与 `app/build/rfc006-sync-drift-preview-build-final6-20261209.txt`）；新增前后核心 `SequencePreviewTests` **1/1、170.11 秒**通过（`app/build/rfc006-sync-drift-preview-ctest-final6-20261209.txt`），含真实隔离媒体工作进程及设备路径。新增 UI 端到端场景建立已确认音画组、解除联动并移动录音一帧，核对精确 `1/25` 秒偏移、音频类别／片段／轨道归因、关闭重开后的版本工作台保存及编辑回跳；完整 `ProjectUiTests` **1/1 CTest、607.97 秒**通过，其中 QML **462/462、0 失败／跳过**（`app/build/rfc006-sync-drift-ui-final-ctest-20261209.txt`、`app/build/rfc006-sync-drift-ui-final-qml-results-20261209.txt`）。完整 149 项 CTest 尚未在新增同步偏移实现后重跑；不沿用更早的全量结果冒充本轮结果。
+
+这补齐 013 中一种可定位的同步基准偏移提示，不实现音频波形相关性、口型同步或真实声学延迟检测，也不关闭 013、AC-EDIT-006／027 或 014。同步偏移后的当前代码快照已在下方通过完整 149 项 CTest；TASK-R006-010–014 仍开放，RFC-006 仍不能整体验收通过。
+
+本轮台账、外部验收表、规范索引、同步／媒体提取／成片导出 QML 测试和导出来源实现共 7 个变更源文件通过严格 UTF-8 检查；29 个 Markdown 本地链接均存在，`git diff --check` 通过（`app/build/rfc006-closeout-doc-check-20261209.txt`）。
+
+### 2026-12-09：TASK-R006-011 BS.1770 综合响度测量
+
+PCM 分析器已将先前的未加权 RMS 换算升级为单／双声道 ITU-R BS.1770-4／EBU R128 综合响度：按标准 K 加权高架与 RLB 高通滤波、400 ms 分析块、75% 重叠、−70 LUFS 绝对门限及相对 −10 LU 门限汇总。400 ms 以下的片段和全静音不伪造综合值；短片段在界面明确显示没有有效分析窗。每声道仍只展示 K 加权未门限诊断估计，不把它称为独立标准响度。输入格式限制为已支持的单／双声道 WAV 布局；真峰值继续标为 4×三次插值估计。
+
+`AudioSignalCheckTests` 最终 **1/1、6.84 秒**通过（`app/build/rfc006-bs1770-audio-signal-ctest-final-20261209.txt`）：包含 1 kHz、−23 dBFS RMS 校准，双声道相对单声道 +3.0103 LU 的能量关系，−70／相对门限对安静尾段的排除，短区间不可用，以及此前 PCM 精度、分块、取消和来源保护。FFmpeg 8.1.4 `loudnorm` 对匹配的 1 kHz、48 kHz、0.1001 峰值参考信号报告输入 **−23.05 LUFS**；应用测试以该参考值 ±0.1 LU 校准并通过，参考命令／输出见 `app/build/rfc006-bs1770-ffmpeg-reference-20261209.txt`。主程序及核心测试已重建成功。
+
+序列预览和声音检查窗口已更新标准范围说明。声音信号检查 QML 专项在增加综合值可见断言后最终 **6/6、3.432 秒**通过（`app/build/rfc006-bs1770-audio-signal-qml-final2-20261209.txt`）；受影响的序列编辑器 QML **20/20、131.602 秒**通过（`app/build/rfc006-bs1770-sequence-preview-qml-20261209.txt`），含同步偏移工作台和声音异常回跳；核心 `SequencePreviewTests` **1/1、171.87 秒**通过（`app/build/rfc006-bs1770-sequence-preview-ctest-20261209.txt`），确认完整设备回放、选定区间实际混音 PCM 和声音问题定位不回归。最终产品 QML 资源构建记录为 `app/build/rfc006-bs1770-product-build-final2-20261209.txt`。定向 QML 结果含 Qt offscreen 既有字体目录提示，不替代真实显示与设备听感。自然对白的门限误报／掩蔽复核、AC-EDIT-026 处理前后试听与混音版本覆盖，以及耳机／扬声器人工听感仍未完成，TASK-R006-011 不关闭。
+
+### 2026-12-09：全量 CTest 与完整界面最终快照
+
+重建全部测试目标后，对当前快照执行完整 CTest **149/149、0 失败**，总耗时 **2396.25 秒**；完整界面目标 **1/1、661.07 秒**，QML **465/465、0 失败／跳过**。证据为 `app/build/rfc006-final-all-build-20261209.txt`、`app/build/rfc006-final-full-ctest-20261209.txt` 和 `app/build/project-ui-results.txt`。该快照包括 BS.1770-4 响度校准／门限、声音指标界面、序列预览、同步偏移、媒体提取和转换、图像来源进入成片清单及其他既有测试。它证明当前本机自动化回归全通过，不替代自然素材质量、设备听感、真实 Windows／Narrator、长片性能、干净机部署或发行许可审查；010–014 仍开放。
+
+最终规范索引、任务台账和外部验收表严格 UTF-8 与 **29 个本地 Markdown 链接**检查通过，见 `app/build/rfc006-final-document-check-20261209.txt`；工作区差异空白检查通过。
