@@ -328,14 +328,15 @@ Dialog {
                         : qsTr("本次试听使用已保存的声音轨处理器链。") }
                 Label { objectName: "sequenceAudioSignalDisclaimer"; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
                     visible: Boolean(dialog.preview.report.playbackCompleted)
-                    text: qsTr("声音提示只检查本次所选区间的实际混音 PCM：显示静音、低电平、满幅和超满幅采样；另提供未做门限处理的平均 LUFS 与 4×三次插值真峰值估计。它不评估台词清晰度，也不等同完整 EBU R128／ITU-R BS.1770 测量；无提示不代表成片声音通过。") }
+                    text: qsTr("声音提示只检查本次所选区间的实际混音 PCM：显示静音、低电平、满幅和超满幅采样；综合响度按 ITU-R BS.1770-4／EBU R128 对单／双声道应用 K 加权、400 ms 分析窗、75% 重叠和双门限。它不评估台词清晰度；真峰值仍是 4×三次插值估计，无提示也不代表成片声音通过。") }
                 Label { objectName: "sequenceAudioLoudnessSummary"; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
                     visible: Boolean(dialog.preview.report.playbackCompleted && dialog.preview.report.audioSignalAnalysis)
                     text: {
                         var report = dialog.preview.report.audioSignalAnalysis || ({})
                         function db(value, unit) { return value === null || value === undefined ? qsTr("无信号") : Number(value).toFixed(2) + " " + unit }
-                        return qsTr("本次区间：综合 %1 LUFS；4×真峰值估计 %2 dBTP。真峰值方法：%3")
-                            .arg(db(report.integratedLufs, "LUFS"))
+                        var loudness = report.integratedLoudnessAvailable ? db(report.integratedLufs, "LUFS") : qsTr("无有效 400 ms 分析窗")
+                        return qsTr("本次区间：综合 %1；4×真峰值估计 %2 dBTP。真峰值方法：%3")
+                            .arg(loudness)
                             .arg(db(report.truePeakDbtp, "dBTP"))
                             .arg(report.truePeakMethod || "")
                     } }

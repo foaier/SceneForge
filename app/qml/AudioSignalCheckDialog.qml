@@ -46,6 +46,15 @@ Dialog {
                 }
                 ProgressBar { Layout.fillWidth: true; visible: dialog.checker.busy; from: 0; to: 100; value: dialog.checker.progress; Accessible.name: qsTr("声音片段测量进度") }
                 Label { objectName: "audioSignalResult"; Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#D8B575"; text: dialog.checker.report.checkedAt ? qsTr("已完成测量，共 %1 条提示；结果是检查时的快照。外部文件变化后请重新检查。").arg(dialog.checker.report.findings.length) : qsTr("尚无完整测量结果。") }
+                Label {
+                    objectName: "audioSignalIntegratedLoudness"; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
+                    visible: Boolean(dialog.checker.report.checkedAt)
+                    text: dialog.checker.report.integratedLoudnessAvailable
+                        ? qsTr("综合响度（BS.1770-4）：%1 LUFS；门限后 %2 个分析窗。")
+                            .arg(Number(dialog.checker.report.integratedLufs).toFixed(2))
+                            .arg(dialog.checker.report.loudnessBlocks)
+                        : qsTr("综合响度（BS.1770-4）：区间不足 400 ms 或没有达到绝对／相对门限的有效分析窗。")
+                }
                 Repeater {
                     model: dialog.checker.report.channels || []
                     delegate: Frame {
@@ -59,9 +68,9 @@ Dialog {
                             TextArea {
                                 objectName: "audioSignalChannel_" + index; Layout.fillWidth: true; readOnly: true; selectByMouse: true; wrapMode: TextEdit.Wrap; textFormat: TextEdit.PlainText
                                 Accessible.name: modelData.label + qsTr("信号测量值"); onActiveFocusChanged: if (activeFocus) FocusNavigation.reveal(this)
-                                text: qsTr("采样峰值：%1\n4×真峰值估计：%2\n平均电平（RMS）：%3\n未门限平均响度估计：%4 LUFS\n达到或超过满幅：%5 个采样；其中超过 ±1：%6 个\n不高于 −60 dBFS：%7% 的采样帧\n最长连续低电平区间：%8")
+                                text: qsTr("采样峰值：%1\n4×真峰值估计：%2\n平均电平（RMS）：%3\nK 加权未门限声道估计：%4 LUFS\n达到或超过满幅：%5 个采样；其中超过 ±1：%6 个\n不高于 −60 dBFS：%7% 的采样帧\n最长连续低电平区间：%8")
                                     .arg(dialog.db(modelData.peakDbfs)).arg(dialog.db(modelData.truePeakDbtp))
-                                    .arg(dialog.db(modelData.rmsDbfs)).arg(dialog.db(modelData.lufs))
+                                    .arg(dialog.db(modelData.rmsDbfs)).arg(modelData.kWeightedLufs === undefined || modelData.kWeightedLufs === null ? qsTr("无有效声道能量") : Number(modelData.kWeightedLufs).toFixed(2) + " LUFS")
                                     .arg(modelData.fullScaleSamples).arg(modelData.overScaleSamples)
                                     .arg((100 * modelData.quietFrames / dialog.checker.report.frameCount).toFixed(1))
                                     .arg(modelData.longestQuietFrames > 0 ? dialog.seconds(modelData.longestQuietStartFrame) + "–" + dialog.seconds(modelData.longestQuietStartFrame + modelData.longestQuietFrames) + qsTr(" 秒（原录音坐标）") : qsTr("无"))
@@ -79,7 +88,7 @@ Dialog {
                 }
                 TextArea {
                     objectName: "audioSignalLimits"; Layout.fillWidth: true; readOnly: true; selectByMouse: true; wrapMode: TextEdit.Wrap; textFormat: TextEdit.PlainText; color: "#A5A8AE"
-                    text: qsTr("低电平提示采用片段 RMS 低于 −50 dBFS；连续低电平采用每个采样绝对值不高于 −60 dBFS 且持续至少 1 秒。这里显示未做门限处理的 LUFS 估计和 4×三次插值真峰值估计，未实现 EBU R128／ITU-R BS.1770 的频率加权、门限与声道权重；停顿和弱环境声可能有意如此，必须试听复核。不能据此判定削波、台词、对白掩蔽或清晰度；无提示不等于声音验收通过。")
+                    text: qsTr("低电平提示采用片段 RMS 低于 −50 dBFS；连续低电平采用每个采样绝对值不高于 −60 dBFS 且持续至少 1 秒。综合响度按 ITU-R BS.1770-4／EBU R128，对单／双声道执行 K 加权、400 ms 分析窗、75% 重叠及 −70 LUFS／相对 −10 LU 门限；短于 400 ms 或全静音时不提供综合值。各声道数字仅供诊断，不是标准的独立响度结论。4×三次插值真峰值仍为估计。停顿和弱环境声可能有意如此，必须试听复核；不能据此判定对白掩蔽或清晰度，无提示也不等于声音验收通过。")
                     Accessible.name: qsTr("信号检查范围与阈值说明"); onActiveFocusChanged: if (activeFocus) FocusNavigation.reveal(this)
                 }
             }

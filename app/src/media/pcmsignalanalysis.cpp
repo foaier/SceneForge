@@ -5,11 +5,13 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <numbers>
+#include <vector>
 
 namespace sceneforge::media {
 namespace {
 struct Channel {
-    double peak = 0, squares = 0;
+    double peak = 0, squares = 0, kWeightedSquares = 0;
     double truePeak = 0;
     std::array<double, 3> history{};
     qint64 seen = 0;
@@ -18,6 +20,53 @@ struct Channel {
     qint64 quietStart = 0, quietRun = 0, longestStart = 0, longestRun = 0;
 };
 QVariant decibels(double value) { return value > 0 ? QVariant(20 * std::log10(value)) : QVariant(); }
+
+struct Biquad {
+    double b0 = 0, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
+    double z1 = 0, z2 = 0;
+    double process(double input)
+    {
+        const auto output = b0 * input + z1;
+        z1 = b1 * input - a1 * output + z2;
+        z2 = b2 * input - a2 * output;
+        return output;
+    }
+};
+
+Biquad kWeightingShelf(int sampleRate)
+{
+    constexpr double frequency = 1681.974450955533;
+    constexpr double gainDb = 3.999843853973347;
+    constexpr double q = 0.7071752369554196;
+    const auto vh = std::pow(10.0, gainDb / 20.0);
+    const auto vb = std::pow(vh, 0.4996667741545416);
+    const auto k = std::tan(std::numbers::pi * frequency / sampleRate);
+    const auto a0 = 1.0 + k / q + k * k;
+    return {
+        (vh + vb * k / q + k * k) / a0,
+        2.0 * (k * k - vh) / a0,
+        (vh - vb * k / q + k * k) / a0,
+        2.0 * (k * k - 1.0) / a0,
+        (1.0 - k / q + k * k) / a0
+    };
+}
+
+Biquad kWeightingHighPass(int sampleRate)
+{
+    constexpr double frequency = 38.13547087602444;
+    constexpr double q = 0.5003270373238773;
+    const auto w = 2.0 * std::numbers::pi * frequency / sampleRate;
+    const auto cosine = std::cos(w);
+    const auto alpha = std::sin(w) / (2.0 * q);
+    const auto a0 = 1.0 + alpha;
+    return {(1.0 + cosine) / (2.0 * a0), -(1.0 + cosine) / a0,
+        (1.0 + cosine) / (2.0 * a0), -2.0 * cosine / a0, (1.0 - alpha) / a0};
+}
+
+double lufs(double meanSquare)
+{
+    return meanSquare > 0 ? -0.691 + 10.0 * std::log10(meanSquare) : -std::numeric_limits<double>::infinity();
+}
 }
 namespace {
 SignalAnalysisResult analyzePcmLayout(const QString& path, const WaveAudioInfo& actual,
@@ -38,6 +87,19 @@ SignalAnalysisResult analyzePcmLayout(const QString& path, const WaveAudioInfo& 
     // 整数正负满幅不对称；浮点超过 ±1 的有效样本保留，不提前限幅。
     const double positiveRail = actual.floatingPoint ? 1 : 1 - std::ldexp(1.0, 1 - precision);
     std::array<Channel, 2> channels{};
+    std::array<Biquad, 2> shelves{}, highPasses{};
+    for (int channel = 0; channel < actual.channels; ++channel) {
+        shelves[channel] = kWeightingShelf(actual.sampleRate);
+        highPasses[channel] = kWeightingHighPass(actual.sampleRate);
+    }
+    // BS.1770 integrated loudness uses 400 ms blocks with 75% overlap.
+    // Keep only one block of summed K-weighted power; memory is independent of clip duration.
+    const auto loudnessBlockFrames = std::max<qint64>(1, qRound64(actual.sampleRate * 0.4));
+    const auto loudnessStepFrames = std::max<qint64>(1, qRound64(actual.sampleRate * 0.1));
+    std::vector<double> loudnessRing(size_t(loudnessBlockFrames), 0.0);
+    qint64 loudnessSeen = 0;
+    double loudnessWindowPower = 0;
+    std::vector<double> loudnessBlocks;
     int lastProgress = -1;
     for (qint64 done = 0; done < count;) {
         if (cancelled.load()) return result;
@@ -48,6 +110,7 @@ SignalAnalysisResult analyzePcmLayout(const QString& path, const WaveAudioInfo& 
         }
         for (qint64 frame = 0; frame < frames; ++frame) {
             if ((frame & 4095) == 0 && cancelled.load()) return result;
+            double frameLoudnessPower = 0;
             for (int channel = 0; channel < actual.channels; ++channel) {
                 double value = 0;
                 if (!decodePcmSample(block.constData() + frame * actual.frameBytes + channel * bytesPerSample, actual, &value)) {
@@ -55,6 +118,10 @@ SignalAnalysisResult analyzePcmLayout(const QString& path, const WaveAudioInfo& 
                 }
                 auto& stats = channels[channel];
                 stats.peak = std::max(stats.peak, std::abs(value)); stats.squares += value * value;
+                const auto weighted = highPasses[channel].process(shelves[channel].process(value));
+                const auto weightedPower = weighted * weighted;
+                stats.kWeightedSquares += weightedPower;
+                frameLoudnessPower += weightedPower;
                 // Four-times oversampled cubic interpolation catches
                 // inter-sample peaks that are absent from the stored samples.
                 // Keep the last four finite samples so block boundaries do
@@ -88,6 +155,14 @@ SignalAnalysisResult analyzePcmLayout(const QString& path, const WaveAudioInfo& 
                     if (stats.quietRun > stats.longestRun) { stats.longestRun = stats.quietRun; stats.longestStart = stats.quietStart; }
                 } else stats.quietRun = 0;
             }
+            const auto powerPosition = size_t(loudnessSeen % loudnessBlockFrames);
+            if (loudnessSeen >= loudnessBlockFrames)
+                loudnessWindowPower -= loudnessRing[powerPosition];
+            loudnessRing[powerPosition] = frameLoudnessPower;
+            loudnessWindowPower += frameLoudnessPower;
+            ++loudnessSeen;
+            if (loudnessSeen >= loudnessBlockFrames && loudnessSeen % loudnessStepFrames == 0)
+                loudnessBlocks.push_back(loudnessWindowPower / double(loudnessBlockFrames));
         }
         done += frames;
         const auto percent = int(done * 100 / count);
@@ -98,7 +173,7 @@ SignalAnalysisResult analyzePcmLayout(const QString& path, const WaveAudioInfo& 
     for (int index = 0; index < actual.channels; ++index) {
         const auto& stats = channels[index];
         const auto rms = std::sqrt(stats.squares / double(count));
-        const auto lufs = rms > 0 ? -0.691 + 10 * std::log10(rms * rms) : std::numeric_limits<double>::quiet_NaN();
+        const auto kWeightedLufs = lufs(stats.kWeightedSquares / double(count));
         const auto label = actual.channels == 1 ? QStringLiteral("单声道") : index == 0 ? QStringLiteral("左声道") : QStringLiteral("右声道");
         const auto add = [&](const QString& rule, const QString& message) {
             findings.append(QVariantMap{{"rule", rule}, {"channel", index}, {"message", label + QStringLiteral("：") + message}});
@@ -111,22 +186,37 @@ SignalAnalysisResult analyzePcmLayout(const QString& path, const WaveAudioInfo& 
             add("true_peak", QStringLiteral("4×过采样真峰值超过 0 dBTP，整数设备输出可能发生码间削波；请检查增益。"));
         if (stats.peak != 0 && stats.longestRun >= actual.sampleRate)
             add("quiet_interval", QStringLiteral("存在至少 1 秒的连续低电平区间，可能是停顿或缺音；下方时间相对于原录音。"));
-        measurements.append(QVariantMap{{"label", label}, {"peak", stats.peak}, {"rms", rms}, {"lufs", std::isfinite(lufs) ? QVariant(lufs) : QVariant()},
+        measurements.append(QVariantMap{{"label", label}, {"peak", stats.peak}, {"rms", rms},
+            {"kWeightedLufs", std::isfinite(kWeightedLufs) ? QVariant(kWeightedLufs) : QVariant()},
             {"truePeak", stats.truePeak}, {"truePeakDbtp", decibels(stats.truePeak)},
             {"peakDbfs", decibels(stats.peak)}, {"rmsDbfs", decibels(rms)}, {"fullScaleSamples", stats.fullScale},
             {"firstFullScaleFrame", stats.firstFullScale}, {"overScaleSamples", stats.overScale},
             {"firstOverScaleFrame", stats.firstOverScale}, {"quietFrames", stats.quietFrames},
             {"longestQuietStartFrame", stats.longestStart}, {"longestQuietFrames", stats.longestRun}});
     }
-    double totalSquares = 0, truePeak = 0;
+    double truePeak = 0;
     for (int index = 0; index < actual.channels; ++index) {
-        totalSquares += channels[index].squares; truePeak = std::max(truePeak, channels[index].truePeak);
+        truePeak = std::max(truePeak, channels[index].truePeak);
     }
-    const auto integratedLufs = totalSquares > 0
-        ? QVariant(-0.691 + 10 * std::log10(totalSquares / double(count * actual.channels))) : QVariant();
+    double absoluteGatedPower = 0;
+    qint64 absoluteGatedBlocks = 0;
+    for (const auto power : loudnessBlocks) {
+        if (lufs(power) >= -70.0) { absoluteGatedPower += power; ++absoluteGatedBlocks; }
+    }
+    const auto absoluteGatedMean = absoluteGatedBlocks ? absoluteGatedPower / double(absoluteGatedBlocks) : 0.0;
+    const auto relativeGate = absoluteGatedBlocks ? std::max(-70.0, lufs(absoluteGatedMean) - 10.0) : -70.0;
+    double integratedPower = 0;
+    qint64 integratedBlocks = 0;
+    for (const auto power : loudnessBlocks) {
+        if (lufs(power) >= relativeGate) { integratedPower += power; ++integratedBlocks; }
+    }
+    const auto integratedLufs = integratedBlocks ? QVariant(lufs(integratedPower / double(integratedBlocks))) : QVariant();
     result.report = {{"firstFrame", firstFrame}, {"endFrame", endFrame}, {"frameCount", count},
         {"sampleRate", actual.sampleRate}, {"channelCount", actual.channels}, {"channels", measurements}, {"findings", findings},
-        {"integratedLufs", integratedLufs}, {"truePeak", truePeak}, {"truePeakDbtp", decibels(truePeak)},
+        {"integratedLufs", integratedLufs}, {"integratedLoudnessAvailable", integratedBlocks > 0},
+        {"loudnessBlocks", integratedBlocks}, {"loudnessAbsoluteGateLufs", -70.0}, {"loudnessRelativeGateLufs", relativeGate},
+        {"loudnessMethod", QStringLiteral("ITU-R BS.1770-4 / EBU R128 K-weighted 400 ms blocks, 75% overlap, -70 LUFS absolute and -10 LU relative gate; mono/stereo only")},
+        {"truePeak", truePeak}, {"truePeakDbtp", decibels(truePeak)},
         {"truePeakMethod", QStringLiteral("4× cubic inter-sample estimate; requires human listening for final clipping judgment")},
         {"quietThresholdDbfs", -60}, {"lowLevelThresholdDbfs", -50}};
     result.success = true;
