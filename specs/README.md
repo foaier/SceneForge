@@ -19,7 +19,7 @@
 | `003-storyboard-and-visual` | [RFC-003 场次、分镜与视觉资产](003-storyboard-and-visual/spec.md) | [开发任务](003-storyboard-and-visual/tasks.md) | 场次、镜头、视觉参考与连续性 |
 | `004-ai-video-animation` | [RFC-004 AI 视频与动画](004-ai-video-animation/spec.md) | [开发任务](004-ai-video-animation/tasks.md) | 视频、动画及镜头生成 |
 | `005-voice-sound` | [RFC-005 对白、配音与声音](005-voice-sound/spec.md) | [开发任务](005-voice-sound/tasks.md) | 角色声音、配音、音乐、音效与口型同步 |
-| `006-editing-effects` | [RFC-006 剪辑、特效与媒体处理](006-editing-effects/spec.md) | [开发任务](006-editing-effects/tasks.md) | 时间线、专业剪辑、效果与媒体工具 |
+| `006-editing-effects` | [RFC-006 剪辑、特效与媒体处理](006-editing-effects/spec.md) | [开发任务](006-editing-effects/tasks.md) · [32 项 AC 本机证据索引](006-editing-effects/local-acceptance.md) | 时间线、专业剪辑、效果与媒体工具 |
 | `007-subtitles-localization-delivery` | [RFC-007 字幕、语言版本与交付](007-subtitles-localization-delivery/spec.md) | — | 字幕、本地化、多画幅和成片交付 |
 | `008-rights-privacy-compliance` | [RFC-008 来源、授权、隐私与内容标识](008-rights-privacy-compliance/spec.md) | — | 素材权利、隐私、AI 来源和发布标识 |
 
@@ -40,7 +40,7 @@ RFC-001 是产品总纲；RFC-002 至 RFC-008 是专题规范。专题规范细�
 | RFC-007 | 已有字幕及资料包相关基础，未完成专题交付 | 完整字幕制作／交换、本地化、多画幅与成片交付尚须按本 RFC 实施及验收 |
 | RFC-008 | 已有来源、发送授权和声音授权等基础，未完成专题交付 | 完整来源追溯、权利／隐私及发布标识流程尚须按本 RFC 实施及验收 |
 
-RFC-006 的 013 在 2026-12-09 增加了按版本／修订保存的多区间检查批次、跨区间提示汇总、区间替换和确认理由／忽略／关闭／重新打开状态；另可报告确认同步组相对保存基准的结构偏移并回跳实际轨道／片段，不检测口型或声学同步。完整分析覆盖、运动模糊与自然素材人工核验仍开放。011 的带起音／释放前瞻限制器、频率选择性降噪、跨轨对白电平侧链、BS.1770-4／EBU R128 单／双声道测量及格式 28→29 兼容读取有实际 PCM 证据；自然对白的掩蔽／失真判断和设备听感尚未关闭。RFC-006 其余未决范围及外部条件以 [任务台账](006-editing-effects/tasks.md) 和 [外部条件记录](006-editing-effects/external-acceptance.md) 为准。
+RFC-006 的 013 在 2026-12-09 增加了按版本／修订保存的多区间检查批次、跨区间提示汇总、区间替换和确认理由／忽略／关闭／重新打开状态；另可报告确认同步组相对保存基准的结构偏移并回跳实际轨道／片段，不检测口型或声学同步。完整分析覆盖、运动模糊与自然素材人工核验仍开放。011 的带起音／释放前瞻限制器、频率选择性降噪、跨轨对白电平侧链、BS.1770-4／EBU R128 单／双声道测量及格式 28→29 兼容读取有实际 PCM 证据；自然对白的掩蔽／失真判断和设备听感尚未关闭。RFC-006 的逐项本机自动化范围见 [32 项 AC 本机证据索引](006-editing-effects/local-acceptance.md)；其余未决范围及外部条件以 [任务台账](006-editing-effects/tasks.md) 和 [外部条件记录](006-editing-effects/external-acceptance.md) 为准。
 
 新增同步偏移、媒体提取来源回指、图形轨图片清单与 BS.1770-4 响度后，已重建全部测试目标并在当前快照完整运行 CTest **149/149、0 失败**；`ProjectUiTests` 为 **465/465 QML、0 失败／跳过**。最终日志 `app/build/rfc006-final-all-build-20261209.txt`、`app/build/rfc006-final-full-ctest-20261209.txt`、`app/build/project-ui-results.txt`。外部自然素材、真实设备、长片性能、Windows／Narrator、干净机部署和发行许可仍未验收，RFC-006 仍保持 9 项关闭、5 项开放。
 

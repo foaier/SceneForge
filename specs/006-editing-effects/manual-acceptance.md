@@ -2,15 +2,17 @@
 title: RFC-006 实机人工验收步骤与记录
 doc_id: MAN-R006
 rfc_id: RFC-006
-version: 0.2-draft
+version: 0.3-draft
 date_created: 2026-12-08
-last_updated: 2026-12-09
+last_updated: 2026-12-10
 status: template
 ---
 
 # RFC-006 实机人工验收步骤与记录
 
 此模板用于补充任务级自动化证据，不预填“通过”。每次运行应复制记录区，写入应用版本／Git 修订、Windows 版本、显示缩放、显示器／音频设备、源素材身份和结果。具体未决外部条件见 [外部条件清单](external-acceptance.md)。不得用开发者主机的截图覆盖失败记录。
+
+2026-12-10 已有 Windows QPA 实体窗口、原生对话框和独立 UI Automation 自动化证据，并新增自然电影六秒正式导入／预览／成片独立解码及本机运行库暂存审计，详细结果和失败历史见 [任务台账](tasks.md)。这些记录用于减少重复准备；没有执行的物理听感、显示器观感、Windows 系统缩放切换、Narrator 朗读及干净机安装仍填写“未执行”。Qt scale 1／1.5 不能填作 Windows 系统缩放验收，静态依赖与隔离 CLI 成功不能填作干净机安装通过。
 
 ## 运行前
 
