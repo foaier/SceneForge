@@ -8,6 +8,7 @@ TestCase {
     when: windowShown
     property var appWindow: null
     property string version: ""
+    SignalSpy { id: managerClosed; signalName: "closed" }
     Component { id: main; SceneForgeApp.Main { visible: true; width: 800; height: 620 } }
     function control(item, name) {
         var found = findChild(item, name)
@@ -28,7 +29,12 @@ TestCase {
             name:"色卡 <原件不改>", kind:"rectangle", start:"0", end:"100", mode:"frames", x:0, y:0, width:1, height:1,
             color:"#FF0000FF", text:"", fontFamily:"", fontSize:.08, bold:false, alignment:"center"}))
         appWindow = main.createObject(null); verify(appWindow !== null)
-        appWindow.requestActivate(); tryCompare(appWindow, "active", true)
+        verify(waitForRendering(appWindow.contentItem))
+        // Windows 原生窗口显露后再限时请求前置，避免仅一次激活请求丢在切窗期间。
+        tryVerify(function() {
+            if (!appWindow.active) { appWindow.raise(); appWindow.requestActivate() }
+            return appWindow.active
+        }, 5000, "拆分拼接测试窗口未能激活")
     }
     function cleanup() {
         sequencePreviewController.cancel(); tryCompare(sequencePreviewController, "busy", false, 15000); sequencePreviewController.reset()
@@ -104,8 +110,14 @@ TestCase {
         }
         compare(snapshot().sequence.videoTracks[0].clips.length, 2); compare(snapshot().sequence.audioTracks[0].clips.length, 2)
         var after = JSON.stringify(snapshot().sequence), path = projectController.currentProjectPath
-        d.close(); verify(projectController.closeProject() && projectController.openProject(path))
+        // 先等待旧管理窗口完成退出；其 onClosed 会取消并关闭子预览。
+        var manager = findChild(appWindow, "sequenceManagerDialog")
+        managerClosed.target = manager; managerClosed.clear()
+        d.close(); verify(projectController.closeProject())
+        tryCompare(managerClosed, "count", 1, 5000)
+        verify(projectController.openProject(path))
         compare(JSON.stringify(snapshot().sequence), after)
+        manager.showManager(version); tryCompare(manager, "opened", true)
         var p = findChild(appWindow, "sequencePreviewDialog"); p.showPreview(snapshot(), 0); tryCompare(p, "opened", true)
         verify(p.previewPlan.ready, p.previewPlan.error)
         control(p.footer, "startSequencePreview").clicked(); tryCompare(sequencePreviewController, "busy", false, 30000)

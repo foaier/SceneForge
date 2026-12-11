@@ -156,6 +156,9 @@ Dialog {
                     Button { objectName: "audioAutomationRemoveKey"; text: qsTr("删除所选关键点"); Accessible.name: text; enabled: keys.currentIndex >= 0; onClicked: dialog.change("removeKey") }
                 }
                 ListView { id: keys; objectName: "audioAutomationKeys"; Layout.fillWidth: true; Layout.preferredHeight: 110; clip: true
+                    // ListView may focus a row before the window focus signal.
+                    // Reveal the full key editor after that row is positioned.
+                    onActiveFocusChanged: if (activeFocus) Qt.callLater(function() { if (keys.activeFocus) FocusNavigation.reveal(keys) })
                     model: dialog.curve.keys; currentIndex: -1; activeFocusOnTab: true; keyNavigationEnabled: true; Accessible.name: qsTr("声音关键点"); ScrollBar.vertical: ScrollBar {}
                     function select(index) { currentIndex = index; var k = dialog.curve.keys[index]; if (k) { numericValue.text = String(k.value); sample.text = k.sample; interpolation.currentIndex = ["linear","hold","smooth"].indexOf(k.interpolation); dialog.invalidate() } }
                     Keys.onReturnPressed: select(currentIndex)

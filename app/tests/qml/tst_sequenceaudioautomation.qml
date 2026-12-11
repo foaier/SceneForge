@@ -91,9 +91,11 @@ TestCase {
         field(d,"audioAutomationValue").text = "25"; field(d,"audioAutomationSetBase").clicked(); verify(d.localError.length > 0)
         field(d,"fadeInFirstSample").text = "48000"; field(d,"fadeInEndSample").text = "0"; field(d,"fadeInSet").clicked(); verify(d.localError.length > 0); compare(d.envelope.fadeIn,null)
         appWindow.width = 900; appWindow.height = 620
+        waitForRendering(appWindow.contentItem)
         for (var name of ["audioAutomationTarget","audioAutomationValue","audioAutomationSample","audioAutomationKeys","fadeOutEndSample","previewAudioAutomation"]) {
             var item = field(d,name); verify(accessibilityTestProbe.accessibleState(item).name.length > 0,name)
             item.forceActiveFocus(); tryCompare(item,"activeFocus",true)
+            waitForRendering(appWindow.contentItem)
             tryVerify(function() { var point = item.mapToItem(d.contentItem,0,0); return point.y >= -1 && point.y + item.height <= d.contentItem.height + 1 },3000)
         }
         field(d,"audioAutomationTarget").forceActiveFocus(); waitForRendering(appWindow.contentItem)

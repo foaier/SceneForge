@@ -192,8 +192,14 @@ TestCase {
         compare(accessibilityTestProbe.accessibleState(controlIn(dialog, "aiServiceNameField")).name, "服务名称")
         compare(accessibilityTestProbe.accessibleState(controlIn(dialog, "aiServiceCapabilityBox")).name, "服务能力")
         compare(accessibilityTestProbe.accessibleState(controlIn(dialog, "aiServiceEndpointField")).name, "服务地址")
-        compare(accessibilityTestProbe.accessibleState(controlIn(dialog, "aiServiceApiKeyField")).name,
-                "API 密钥")
+        const password = controlIn(dialog, "aiServiceApiKeyField")
+        // Once accessibility is active Qt suppresses the password input's name;
+        // before activation it can still return the explicitly supplied label.
+        const passwordName = accessibilityTestProbe.accessibleState(password).name
+        verify(passwordName === "" || passwordName === "API 密钥")
+        compare(accessibilityTestProbe.accessibleState(password).description,
+                "密码输入；内容不会回显或由辅助技术读取")
+        compare(password.Accessible.labelledBy.text, "API 密钥（可选）")
         compare(accessibilityTestProbe.accessibleState(controlIn(dialog, "aiServiceHandlingNoteField")).name,
                 "数据处理说明，将在外部服务任务确认前展示")
         dialog.close()

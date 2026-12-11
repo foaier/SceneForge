@@ -24,6 +24,7 @@ TestCase {
         version = projectController.createEditSequence(projectController.editSequenceSnapshot(), "原版", "中文", 25, 1, 320, 180)
         verify(version.length > 0)
         appWindow = main.createObject(null); verify(appWindow !== null)
+        waitForRendering(appWindow.contentItem)
         appWindow.requestActivate(); tryCompare(appWindow, "active", true)
     }
     function cleanup() {

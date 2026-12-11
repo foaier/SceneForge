@@ -76,9 +76,11 @@ TestCase {
         field(d,"graphicAnimationValue").text = "2"; field(d,"graphicAnimationSetBase").clicked(); verify(d.localError.length > 0)
         field(d,"graphicAnimationValue").text = ".5"; field(d,"graphicAnimationSetBase").clicked(); compare(d.localError,"")
         appWindow.width = 800; appWindow.height = 620
+        waitForRendering(appWindow.contentItem)
         for (var name of ["graphicAnimationParameter","graphicAnimationValue","graphicAnimationFrame","graphicAnimationKeys","previewGraphicAnimation"]) {
             var item = field(d,name); verify(accessibilityTestProbe.accessibleState(item).name.length > 0,name)
             item.forceActiveFocus(); tryCompare(item,"activeFocus",true)
+            waitForRendering(appWindow.contentItem)
             tryVerify(function() { var point = item.mapToItem(d.contentItem,0,0); return point.y >= -1 && point.y + item.height <= d.contentItem.height + 1 },3000)
         }
         waitForRendering(appWindow.contentItem); verify(accessibilityTestProbe.captureWindow(appWindow,documentImportScreenshotPath + ".graphic-animation.png").saved)

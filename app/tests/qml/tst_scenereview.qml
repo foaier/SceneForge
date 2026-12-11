@@ -49,8 +49,12 @@ TestCase {
         save()
         impactId = projectController.storyImpacts.find(item => item.targetType === "scene").id
         appWindow = mainComponent.createObject(null)
-        appWindow.requestActivate()
-        tryCompare(appWindow, "active", true)
+        verify(waitForRendering(appWindow.contentItem))
+        // Windows 窗口显露与前一宿主关闭异步完成，限时请求前置后仍须验证真实激活。
+        tryVerify(function() {
+            if (!appWindow.active) { appWindow.raise(); appWindow.requestActivate() }
+            return appWindow.active
+        }, 5000, "场次复核测试窗口未能激活")
     }
     function cleanup() {
         if (appWindow) appWindow.destroy()

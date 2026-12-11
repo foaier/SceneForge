@@ -47,7 +47,7 @@ foreach ($requestedName in $requestedNames) {
         if ($null -ne $element) { break }
     }
     if ($null -eq $element) {
-        throw "Accessible element not found for role: $requestedRole"
+        throw "Accessible element not found for name '$queryName', role '$requestedRole'"
     }
 
     $waitForFocus = ($requestedName -isnot [string]) -and ($null -ne $requestedName.PSObject.Properties['waitForFocus']) -and [bool]$requestedName.waitForFocus

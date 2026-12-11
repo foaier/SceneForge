@@ -121,7 +121,7 @@ TestCase {
         let rows = readNames([
             { name: "服务名称", role: "ControlType.Edit" },
             { name: "服务能力", role: "ControlType.ComboBox" },
-            { name: "兼容协议，只读", role: "ControlType.Edit" },
+            { name: "服务协议状态，只读", role: "ControlType.Edit" },
             { name: "服务地址", role: "ControlType.Edit" },
             { name: "模型标识", role: "ControlType.Edit" }
         ])

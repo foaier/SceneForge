@@ -83,6 +83,8 @@ Dialog {
                     Button { objectName: "graphicAnimationRemoveKey"; text: qsTr("删除所选关键帧"); Accessible.name: text; enabled: keys.currentIndex >= 0; onClicked: dialog.change("removeKey") }
                 }
                 ListView { id: keys; objectName: "graphicAnimationKeys"; Layout.fillWidth: true; Layout.preferredHeight: 130; clip: true
+                    // Reveal the whole key editor after ListView focuses its row.
+                    onActiveFocusChanged: if (activeFocus) Qt.callLater(function() { if (keys.activeFocus) FocusNavigation.reveal(keys) })
                     model: dialog.curve.keys; currentIndex: -1; activeFocusOnTab: true; keyNavigationEnabled: true; Accessible.name: qsTr("按内容局部时间排序的关键帧"); ScrollBar.vertical: ScrollBar {}
                     function select(index) { currentIndex = index; var k = dialog.curve.keys[index]; if (k) { numericValue.text = String(k.value); interpolation.currentIndex = ["linear","hold","smooth"].indexOf(k.interpolation) } }
                     Keys.onReturnPressed: select(currentIndex)

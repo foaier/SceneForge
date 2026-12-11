@@ -71,10 +71,10 @@ Dialog {
                 required property int index
                 width: ListView.view.width
                 highlighted: ListView.isCurrentItem
+                checkable: true
+                checked: root.selectedRows.indexOf(modelData.row) >= 0
                 Accessible.role: Accessible.CheckBox
                 Accessible.name: modelData.location + "，" + modelData.reason
-                Accessible.checkable: true
-                Accessible.checked: root.selectedRows.indexOf(modelData.row) >= 0
                 Accessible.onToggleAction: root.toggle(modelData.row)
                 onClicked: { choices.currentIndex = index; root.toggle(modelData.row); choices.forceActiveFocus() }
                 contentItem: ColumnLayout {
