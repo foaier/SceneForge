@@ -14,7 +14,7 @@ add_library(sceneforge_sequence_probe STATIC src/platform/mediaworkerprocessguar
     src/media/mediastreaminventoryclient.cpp
     src/media/videoproxyworker.cpp src/media/videoproxyworkflow.cpp src/media/videoproxyreport.cpp src/media/storedvideoproxysnapshot.cpp
     src/media/mediacompatibility.cpp src/media/mediacompatibilityreport.cpp src/media/mediasupportmatrix.cpp
-    src/media/sequencemediasession.cpp src/media/sequenceaudioreader.cpp
+    src/media/sequencemediasession.cpp src/media/sequenceaudioreader.cpp src/media/sequencedialogueanalysis.cpp
     src/media/sequencerendersnapshot.cpp src/media/sequencerendercodec.cpp
     src/media/sequencerenderrequest.cpp src/media/sequencemixsnapshot.cpp
     src/media/sequencepicture.cpp src/media/sequenceexportplan.cpp src/media/sequencepicturesnapshot.cpp src/media/sequencemulticamview.cpp

@@ -2,6 +2,7 @@
 #include "../src/media/sequencemltaudiograph.h"
 #include "../src/media/sequencemixfile.h"
 #include "../src/media/sequencemixrender.h"
+#include "../src/media/sequencedialogueanalysis.h"
 #include "../src/project/shotmediaasset.h"
 #include "../src/project/sequencecut.h"
 #include "../src/project/sequenceassembly.h"
@@ -244,6 +245,52 @@ void actualTrackProcessors(Fixture& f)
     auto disabled = defaultSequenceAudioEffect("eqLow",id()); disabled.enabled = false;
     require(render(disabled) == dry,"disabled EQ changed the original mix");
 }
+void limiterAlignment(Fixture& f)
+{
+    // Below the ceiling, a lookahead limiter must preserve every sample's
+    // position, including the first/last frame and tracks with other delays.
+    for (const FrameRate rate : {FrameRate{25,1}, FrameRate{30000,1001}}) {
+        f.sequence(rate);
+        auto& sequence = f.draft.editSequences[0];
+        sequence.audioTracks.removeLast();
+        for (auto& track : sequence.audioTracks) track.clips = {track.clips[0]};
+        const auto render = [&]() {
+            auto session = f.prepare();
+            auto stop = std::make_shared<std::atomic_bool>(false); SequenceMltAudioGraph graph;
+            require(graph.prepare(session, stop, &f.error), f.error);
+            QByteArray pcm; QList<QByteArray> frames;
+            for (qint64 frame = 0; frame < graph.frameCount(); ++frame) {
+                SequenceAudioBlock block; require(graph.readFrame(frame, &block, &f.error), f.error);
+                pcm.append(block.pcm); frames.append(block.pcm);
+            }
+            for (const qint64 frame : {graph.frameCount()-1, qint64(0), qint64(1)}) {
+                SequenceAudioBlock block; require(graph.readFrame(frame, &block, &f.error), f.error);
+                require(block.pcm == frames[qsizetype(frame)], "limiter alignment changed on seek");
+            }
+            require(graph.finish(&f.error), f.error); return pcm;
+        };
+        const auto dry = render();
+        for (const double attack : {.1, 5.0, 80.0}) {
+            auto limiter = defaultSequenceAudioEffect("limiter", id());
+            limiter.parameters["limit"] = 1; limiter.parameters["attackMs"] = attack;
+            sequence.audioTracks[0].effects = {limiter};
+            limiter.id = id(); limiter.parameters["attackMs"] = 17.3;
+            sequence.audioTracks[1].effects = {limiter};
+            const auto limited = render();
+            require(limited.size() == dry.size(), "limiter changed total samples");
+            double worst = 0; qint64 firstMismatch = -1;
+            for (qsizetype i = 0; i < dry.size(); i += 4) {
+                const auto delta = std::abs(double(std::bit_cast<float>(qFromLittleEndian<quint32>(dry.constData()+i)))
+                    - std::bit_cast<float>(qFromLittleEndian<quint32>(limited.constData()+i)));
+                worst = std::max(worst, delta);
+                if (delta > 2e-7 && firstMismatch < 0) firstMismatch = i / 8;
+            }
+            require(worst < 2e-7, QString("Limiter delayed below-ceiling signal: attack %1 ms, rate %2/%3, first mismatch %4, max error %5")
+                .arg(attack).arg(rate.numerator).arg(rate.denominator).arg(firstMismatch).arg(worst));
+        }
+    }
+    std::cout << "PASS limiter first/tail samples, mixed per-track delays, 0.1/5/80 ms attacks, fractional frame rate and seeks\n";
+}
 void spectralDenoiseQuality(const QString& worker)
 {
     Fixture f(worker, false, true);
@@ -378,7 +425,75 @@ void resampledDucking(Fixture& f)
         "dialogue priority changed discontinuously at the voice clip boundary");
     require(values.at(6001) < values.at(5521) * .9,
         "level-linked side-chain did not differ materially from its lead-in level");
+    const auto centerGain = [&](double gain, bool sameTrackBackground) {
+        auto changed = snapshot;
+        changed.sequence.audioTracks[0].clips[0].gainDb = gain;
+        if (sameTrackBackground) {
+            auto unrelated = voice; unrelated.id = id(); unrelated.dialogueId.clear();
+            unrelated.soundCueId = id(); unrelated.gainDb = 12;
+            changed.sequence.audioTracks[0].clips.append(unrelated);
+        }
+        SequenceAudioReader check(std::make_shared<const SequenceRenderSnapshot>(changed));
+        std::vector<StereoSample> output;
+        require(check.readTrack(1, shift + 8000, 1, f.cancelled, &output, &f.error), f.error);
+        return output[0][0] / .125;
+    };
+    const auto weak = centerGain(-12, false), medium = centerGain(0, false), strong = centerGain(12, false);
+    constexpr double gate = 0.015848931924611134;
+    require(std::abs(medium - (1 - .75 * ((.125 - gate) / (.25 - gate)))) < .001
+        && weak > medium && medium > strong && std::abs(strong - .25) < .001,
+        QString("dialogue level cancelled in sidechain normalization: %1/%2/%3").arg(weak).arg(medium).arg(strong));
+    require(std::abs(centerGain(0, true) - medium) < 1e-10,
+        "background clip on dialogue track triggered dialogue sidechain");
     std::cout << "PASS actual 44.1k music/voice resampling, level-linked dialogue PCM ducking, 4411-source-sample trim, long non-millisecond placement, half-open envelope, and read-order invariance\n";
+}
+void dialogueBalance(Fixture& f)
+{
+    f.sequence({25, 1}); auto session = f.prepare(); SequenceRenderSnapshot snapshot;
+    require(makeSequenceRenderSnapshot(*session, &snapshot, &f.error), f.error);
+    auto voice = snapshot.sequence.audioTracks[1].clips[0];
+    voice.id = id(); voice.startSample = 9600; voice.sourceIn = 0; voice.sourceOut = 35280;
+    voice.gainDb = 0; voice.dialogueId = id(); voice.candidateId = id();
+    auto music = voice; music.id = id(); music.dialogueId.clear(); music.soundCueId = id();
+    snapshot.sequence.audioTracks[0].clips = {voice}; snapshot.sequence.audioTracks[1].clips = {music};
+    const auto analyze = [&] {
+        const auto result = analyzeSequenceDialogueBalance(snapshot, 0, 48000, f.cancelled);
+        require(result.success, result.error); return result.report;
+    };
+    auto report = analyze(); auto findings = report["findings"].toList();
+    require(findings.size() == 1 && findings[0].toMap()["firstSample"] == 9600
+        && findings[0].toMap()["endSample"] == 48000
+        && std::abs(findings[0].toMap()["marginDb"].toDouble()) < 1e-6,
+        "dialogue masking risk failed independent equal-level/time reference");
+    snapshot.sequence.audioTracks[1].clips[0].gainDb = -20;
+    require(analyze()["findings"].toList().isEmpty(), "quiet background incorrectly masked voice");
+    snapshot.sequence.audioTracks[1].clips[0].gainDb = 0;
+    snapshot.sequence.audioTracks[0].muted = true;
+    require(analyze()["findings"].toList().isEmpty(), "muted voice produced masking warning");
+    snapshot.sequence.audioTracks[0].muted = false;
+    snapshot.sequence.audioTracks[0].clips[0].gainDb = -60;
+    require(analyze()["findings"].toList().isEmpty(), "inaudible voice produced masking warning");
+    snapshot.sequence.audioTracks[0].clips[0].gainDb = 0;
+    const auto shortRange = analyzeSequenceDialogueBalance(snapshot, 9600, 23999, f.cancelled);
+    require(shortRange.success && shortRange.report["findings"].toList().isEmpty(), "short masking run accepted");
+    // Roles are per clip: background in a dialogue track must not become
+    // sidechain input or disappear from the level comparison.
+    snapshot.sequence.audioTracks[0].clips.append(music);
+    snapshot.sequence.audioTracks[1].clips.clear();
+    require(analyze()["findings"].toList().size() == 1, "mixed-role track lost background risk");
+    SequenceAudioReader reader(std::make_shared<const SequenceRenderSnapshot>(snapshot));
+    std::vector<StereoSample> speech, bed, all;
+    require(reader.readTrack(0, 14400, 4800, f.cancelled, &speech, &f.error, SequenceAudioReader::Role::Dialogue)
+        && reader.readTrack(0, 14400, 4800, f.cancelled, &bed, &f.error, SequenceAudioReader::Role::Background)
+        && reader.readTrack(0, 14400, 4800, f.cancelled, &all, &f.error), f.error);
+    for (size_t i = 0; i < speech.size(); ++i)
+        require(std::abs(speech[i][0] - .125) < 1e-6 && std::abs(bed[i][0] - .125) < 1e-6
+            && std::abs(all[i][0] - .25) < 1e-6, "role separation included wrong clips");
+    f.cancelled = true;
+    const auto stopped = analyzeSequenceDialogueBalance(snapshot, 0, 48000, f.cancelled);
+    f.cancelled = false;
+    require(!stopped.success && stopped.report.isEmpty(), "cancel published partial masking report");
+    std::cout << "PASS dialogue/background PCM risk, precise windows, mixed roles, quiet/muted voice and cancellation\n";
 }
 void finalVerification(Fixture& f)
 {
@@ -721,7 +836,7 @@ int main(int argc, char** argv)
         require(application.arguments().size() == 3, "worker and independent FFmpeg paths required");
         std::unique_ptr<Mlt::Repository> repository(Mlt::Factory::init(std::getenv("MLT_REPOSITORY")));
         require(repository != nullptr, "MLT factory unavailable");
-        Fixture fixture(application.arguments()[1]); preparation(fixture);
+        Fixture fixture(application.arguments()[1]); limiterAlignment(fixture); dialogueBalance(fixture); preparation(fixture);
         render(fixture, {24000, 1001}, 0); render(fixture, {30000, 1001}, 0); render(fixture, {60000, 1001}, 451LL * 48000 + 7);
         resampledDucking(fixture); finalVerification(fixture); compressed(fixture, application.arguments()[2]); rangeFile(fixture);
         mono(fixture); losslessCuts(application.arguments()[1]); assembledSamples(application.arguments()[1]); fineEditedSamples(application.arguments()[1]);

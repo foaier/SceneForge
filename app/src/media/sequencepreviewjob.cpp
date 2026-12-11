@@ -4,6 +4,7 @@
 #include "sequencecompatibility.h"
 #include "sequenceframeanalysis.h"
 #include "pcmsignalanalysis.h"
+#include "sequencedialogueanalysis.h"
 #include "../platform/pcmaudiostream.h"
 #include <QColorSpace>
 #include <QCryptographicHash>
@@ -191,6 +192,25 @@ SequencePreviewResult playSequencePreview(const project::ProjectInfo& project, c
     signalReport.report.insert("sequenceFirstSample", plan.firstSample);
     signalReport.report.insert("sequenceEndSample", plan.endSample);
     signalReport.report.insert("coordinateBasis", QStringLiteral("所选剪辑序列的采样与帧坐标；静音、低电平和峰值线索仅供试听复核。"));
+    if (plan.multicamGroupId.isEmpty()) {
+        SequenceRenderSnapshot snapshot;
+        if (!makeSequenceRenderSnapshot(*session, &snapshot, &result.error)) return fail();
+        const auto balance = analyzeSequenceDialogueBalance(snapshot, plan.firstSample, plan.endSample, cancelled);
+        if (!balance.success) { result.error = balance.error; return fail(); }
+        for (const auto& entry : balance.report.value("findings").toList()) {
+            auto finding = entry.toMap();
+            const auto first = finding.value("firstSample").toLongLong(), end = finding.value("endSample").toLongLong();
+            finding.insert("category", QStringLiteral("audio"));
+            finding.insert("sequenceSample", first); finding.insert("sequenceFrame", clock.frameAtSample(first, 48000));
+            finding.insert("firstFrame", clock.frameAtSample(first, 48000));
+            finding.insert("endFrame", clock.frameAtSample(end - 1, 48000) + 1);
+            finding.insert("editTargets", audioEditTargets(sequence, first, end));
+            finding.insert("id", stableFindingId(project.id, version, sequence.revisionId, QStringLiteral("audio"), finding));
+            signalFindings.append(finding);
+        }
+        signalReport.report.insert("dialogueBalanceMethod", balance.report.value("method"));
+        signalReport.report.insert("dialogueBalanceTruncated", balance.report.value("truncated"));
+    }
     qint64 lastFrame = -1, displayed = 0, skipped = 0;
     QImage image; qint64 playbackStartSample = plan.firstSample;
     const auto publish = [&](qint64 played) {

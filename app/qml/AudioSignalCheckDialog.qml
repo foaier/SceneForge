@@ -21,7 +21,7 @@ Dialog {
         if (checker.busy || !checker.prepare(kind, owner, candidate)) return
         ownerId = owner; candidateId = candidate; open()
     }
-    function db(value) { return value === null || value === undefined ? qsTr("无信号（−∞）") : Number(value).toFixed(2) + " dBFS" }
+    function db(value, unit) { return value === null || value === undefined ? qsTr("无信号（−∞）") : Number(value).toFixed(2) + " " + (unit || "dBFS") }
     function seconds(frame) { return (Number(frame) / (checker.report.sampleRate || 1)).toFixed(3) }
     onClosed: { checker.reset(); audio.cancel() }
     contentItem: ColumnLayout {
@@ -68,8 +68,8 @@ Dialog {
                             TextArea {
                                 objectName: "audioSignalChannel_" + index; Layout.fillWidth: true; readOnly: true; selectByMouse: true; wrapMode: TextEdit.Wrap; textFormat: TextEdit.PlainText
                                 Accessible.name: modelData.label + qsTr("信号测量值"); onActiveFocusChanged: if (activeFocus) FocusNavigation.reveal(this)
-                                text: qsTr("采样峰值：%1\n4×真峰值估计：%2\n平均电平（RMS）：%3\nK 加权未门限声道估计：%4 LUFS\n达到或超过满幅：%5 个采样；其中超过 ±1：%6 个\n不高于 −60 dBFS：%7% 的采样帧\n最长连续低电平区间：%8")
-                                    .arg(dialog.db(modelData.peakDbfs)).arg(dialog.db(modelData.truePeakDbtp))
+                                text: qsTr("采样峰值：%1\n4×真峰值估计：%2\n平均电平（RMS）：%3\nK 加权未门限声道估计：%4\n达到或超过满幅：%5 个采样；其中超过 ±1：%6 个\n不高于 −60 dBFS：%7% 的采样帧\n最长连续低电平区间：%8")
+                                    .arg(dialog.db(modelData.peakDbfs)).arg(dialog.db(modelData.truePeakDbtp, "dBTP"))
                                     .arg(dialog.db(modelData.rmsDbfs)).arg(modelData.kWeightedLufs === undefined || modelData.kWeightedLufs === null ? qsTr("无有效声道能量") : Number(modelData.kWeightedLufs).toFixed(2) + " LUFS")
                                     .arg(modelData.fullScaleSamples).arg(modelData.overScaleSamples)
                                     .arg((100 * modelData.quietFrames / dialog.checker.report.frameCount).toFixed(1))

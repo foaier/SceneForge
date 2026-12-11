@@ -313,9 +313,9 @@ Dialog {
                 Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: dialog.preview.message; Accessible.name: text }
                 Label { objectName: "sequenceFindingReviewError"; Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#FFCE85"
                     visible: dialog.localError.length > 0; text: dialog.localError; Accessible.name: text }
-                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
+                Label { objectName: "sequenceDialogueDuckingExplanation"; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
                     visible: (dialog.previewPlan.duckedClips || 0) > 0
-                    text: qsTr("%1 个声音片段沿用对白避让：对白期间降至 25%，前后各过渡 20 毫秒。只按未静音对白的放置范围处理，实际清晰度请试听。增强或静音可在片段中调整，避让开关在音乐与音效中调整。").arg(dialog.previewPlan.duckedClips || 0) }
+                    text: qsTr("%1 个声音片段启用对白避让：根据实际对白电平自动降低背景声音，静音对白不触发避让，最强时降至 25%，采用 20 毫秒平滑过渡。实际清晰度请试听。增强或静音可在片段中调整，避让开关在音乐与音效中调整。").arg(dialog.previewPlan.duckedClips || 0) }
                 Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#FFCE85"
                     visible: text.length > 0; text: (dialog.previewPlan.sourceIssues || []).map(function(i) { return i.message }).join("\n") }
                 Label { Layout.fillWidth: true; wrapMode: Text.Wrap; visible: Boolean(dialog.preview.report.playbackCompleted); textFormat: Text.PlainText
@@ -335,11 +335,15 @@ Dialog {
                         var report = dialog.preview.report.audioSignalAnalysis || ({})
                         function db(value, unit) { return value === null || value === undefined ? qsTr("无信号") : Number(value).toFixed(2) + " " + unit }
                         var loudness = report.integratedLoudnessAvailable ? db(report.integratedLufs, "LUFS") : qsTr("无有效 400 ms 分析窗")
-                        return qsTr("本次区间：综合 %1；4×真峰值估计 %2 dBTP。真峰值方法：%3")
+                        return qsTr("本次区间：综合 %1；4×真峰值估计 %2。真峰值方法：%3")
                             .arg(loudness)
                             .arg(db(report.truePeakDbtp, "dBTP"))
                             .arg(report.truePeakMethod || "")
                     } }
+                Label { objectName: "sequenceDialogueBalanceMethod"; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
+                    visible: Boolean(dialog.preview.report.playbackCompleted)
+                    text: ((dialog.preview.report.audioSignalAnalysis || {}).dialogueBalanceMethod || "")
+                        + (((dialog.preview.report.audioSignalAnalysis || {}).dialogueBalanceTruncated) ? qsTr(" 已达 100 条提示上限，请缩小区间复核。") : "") }
                 Repeater { model: (((dialog.preview.report || {}).audioSignalAnalysis || {}).findings || [])
                     delegate: ColumnLayout { id: audioFindingRow; required property var modelData; required property int index; Layout.fillWidth: true
                         Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
@@ -400,7 +404,9 @@ Dialog {
                     Repeater { model: dialog.versionWorkspace.runs || []
                         delegate: Label { required property var modelData; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
                             text: qsTr("已检查区间 %1–%2：%3 条提示；%4").arg(modelData.firstFrame).arg(modelData.endFrame - 1)
-                                .arg(modelData.findingCount).arg((modelData.analysis || {}).contextMethod || (modelData.analysis || {}).videoMethod || "") } }
+                                .arg(modelData.findingCount).arg([(modelData.analysis || {}).audioMethod || "",
+                                    (modelData.analysis || {}).videoMethod || "", (modelData.analysis || {}).contextMethod || ""]
+                                    .filter(function(method) { return method.length > 0 }).join("\n")) } }
                     Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
                         visible: (dialog.versionWorkspace.findings || []).length > 0
                         text: qsTr("跨区间提示已合并显示；每条提示附带 checkedRanges，可按对应首帧定位回编辑。") }

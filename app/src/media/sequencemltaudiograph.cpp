@@ -15,12 +15,51 @@ void checked(bool condition, const QString& message)
 struct TrackSource {
     std::shared_ptr<SequenceAudioReader> reader;
     std::shared_ptr<std::atomic_bool> cancelled;
-    FrameTime clock;
+    FrameTime clock{FrameRate{}};
     int trackIndex = -1;
     QList<project::SequenceAudioEffect> effects;
     QString error;
+    std::unique_ptr<Mlt::Producer> delayedProducer;
+    std::shared_ptr<TrackSource> delayedSource;
+    QByteArray pending;
+    qint64 delaySamples = 0, inputFrame = 0;
 };
 using TrackOwner = std::shared_ptr<TrackSource>;
+
+qint64 sampleBoundary(const FrameTime& clock, qint64 frame)
+{
+    // The private filter flush may extend beyond the 24-hour public timeline.
+    const auto rate = clock.rate();
+    return (frame * rate.denominator * 48000 + rate.numerator / 2) / rate.numerator;
+}
+
+std::vector<StereoSample> alignedSamples(TrackSource& source, qint64 count)
+{
+    const auto bytes = count * 2 * qint64(sizeof(float));
+    while (source.pending.size() < bytes) {
+        checked(!source.cancelled->load(), QStringLiteral("序列声音延迟补偿已取消。"));
+        checked(source.delayedProducer->seek(static_cast<int>(source.inputFrame)) == 0,
+            QStringLiteral("序列声音延迟补偿定位失败。"));
+        std::unique_ptr<Mlt::Frame> frame(source.delayedProducer->get_frame());
+        checked(frame && frame->is_valid(), QStringLiteral("序列声音延迟补偿帧无效。"));
+        auto format = mlt_audio_f32le; int frequency = 48000, channels = 2;
+        const auto requested = sampleBoundary(source.clock, source.inputFrame + 1) - sampleBoundary(source.clock, source.inputFrame);
+        int samples = static_cast<int>(requested);
+        const auto* pcm = static_cast<const float*>(frame->get_audio(format, frequency, channels, samples));
+        checked(source.delayedSource->error.isEmpty(), source.delayedSource->error);
+        checked(pcm && format == mlt_audio_f32le && frequency == 48000 && channels == 2 && samples == requested,
+            QStringLiteral("序列声音延迟补偿格式无效。"));
+        const auto discard = std::min<qint64>(source.delaySamples, samples);
+        source.delaySamples -= discard;
+        source.pending.append(reinterpret_cast<const char*>(pcm + discard * 2), (samples - discard) * 2 * sizeof(float));
+        ++source.inputFrame;
+    }
+    std::vector<StereoSample> output(static_cast<size_t>(count));
+    for (qint64 i = 0; i < count; ++i) for (int channel = 0; channel < 2; ++channel)
+        output[size_t(i)][channel] = std::bit_cast<float>(qFromLittleEndian<quint32>(source.pending.constData() + i * 8 + channel * 4));
+    source.pending.remove(0, bytes);
+    return output;
+}
 
 // A bounded frequency-selective denoiser used for the denoise processor.  The
 // short symmetric FIR is a low-pass spectral estimate: it attenuates broadband
@@ -51,10 +90,14 @@ int getTrackFrame(mlt_producer producer, mlt_frame_ptr result, int) noexcept
     try {
         checked(!source.cancelled->load(), QStringLiteral("序列声音渲染已取消。"));
         const auto position = mlt_producer_position(producer);
-        const qint64 first = source.clock.sampleAt(position, 48000), end = source.clock.sampleAt(position + 1, 48000);
+        const qint64 first = sampleBoundary(source.clock, position), end = sampleBoundary(source.clock, position + 1);
         std::vector<StereoSample> samples(static_cast<size_t>(end - first), {0, 0});
-        if (source.trackIndex >= 0)
-            checked(source.reader->readTrack(source.trackIndex, first, end - first, *source.cancelled, &samples, &source.error), source.error);
+        if (source.delayedProducer) samples = alignedSamples(source, end - first);
+        else if (source.trackIndex >= 0 && first < 86400LL * 48000) {
+            const auto available = std::min(end, 86400LL * 48000) - first;
+            checked(source.reader->readTrack(source.trackIndex, first, available, *source.cancelled, &samples, &source.error), source.error);
+            samples.resize(static_cast<size_t>(end - first), {0, 0});
+        }
         for (const auto& effect : source.effects) if (effect.enabled && effect.kind == QStringLiteral("denoise"))
             applySpectralDenoise(&samples, effect.parameters.value(QStringLiteral("noiseFloorDb")));
         const int bytes = static_cast<int>(samples.size() * 2 * sizeof(float));
@@ -116,6 +159,10 @@ std::unique_ptr<Mlt::Producer> trackProducer(Mlt::Profile& profile, const TrackO
         else if (effect.kind == "limiter") {
             processing.set("av.limit", number("limit")); processing.set("av.attack", number("attackMs"));
             processing.set("av.release", number("releaseMs")); processing.set("av.level", 0);
+            // Fixed-size MLT frames cannot accept alimiter's latency=1 output
+            // sizes. The owning track wrapper discards latency and reads the
+            // tail before mixing, preserving relative track/sample positions.
+            processing.set("av.latency", 0);
         } else if (effect.kind == "reverb") {
             processing.set("av.in_gain", number("inGain")); processing.set("av.out_gain", number("outGain"));
             processing.set("av.delays", number("delayMs")); processing.set("av.decays", number("decay"));
@@ -197,11 +244,25 @@ bool SequenceMltAudioGraph::buildGraph(QString* error)
         for (qsizetype index = -1; index < sequence.audioTracks.size(); ++index) {
             const QList<project::SequenceAudioEffect> effects = index >= 0
                 ? sequence.audioTracks[static_cast<qsizetype>(index)].effects : QList<project::SequenceAudioEffect>{};
-            auto source = std::make_shared<TrackSource>(TrackSource{state.reader, state.cancelled, clock,
-                static_cast<int>(index), effects, {}});
+            auto source = std::make_shared<TrackSource>();
+            source->reader = state.reader; source->cancelled = state.cancelled; source->clock = clock;
+            source->trackIndex = static_cast<int>(index); source->effects = effects;
             const QList<project::SequenceAudioEffect> noEffects;
             const auto& graphEffects = index >= 0 ? sequence.audioTracks[static_cast<qsizetype>(index)].effects : noEffects;
-            auto producer = trackProducer(state.profile, source, static_cast<int>(state.frames), graphEffects);
+            qint64 delay = 0;
+            for (const auto& effect : effects) if (effect.enabled && effect.kind == "limiter")
+                delay += static_cast<qint64>(48000.0 * (effect.parameters.value("attackMs") / 1000.0)) - 1;
+            std::unique_ptr<Mlt::Producer> producer;
+            if (delay > 0) {
+                const auto paddedFrames = state.frames + (delay * sequence.frameRate.numerator
+                    + 48000LL * sequence.frameRate.denominator - 1) / (48000LL * sequence.frameRate.denominator) + 1;
+                auto inner = trackProducer(state.profile, source, static_cast<int>(paddedFrames), graphEffects);
+                auto wrapper = std::make_shared<TrackSource>();
+                wrapper->cancelled = state.cancelled; wrapper->clock = clock;
+                wrapper->delaySamples = delay; wrapper->delayedSource = source; wrapper->delayedProducer = std::move(inner);
+                source = wrapper;
+                producer = trackProducer(state.profile, source, static_cast<int>(state.frames), noEffects);
+            } else producer = trackProducer(state.profile, source, static_cast<int>(state.frames), graphEffects);
             checked(state.graph->set_track(*producer, static_cast<int>(index + 1)) == 0, QStringLiteral("无法建立实际声音轨。"));
             state.sources.push_back(source);
             if (index >= 0) {

@@ -225,17 +225,16 @@ void ducking(Fixture& f, const QString& probeWorker, const QString& worker)
     const auto duckGainAt = [&](qint64 sample) {
         const auto leftBegin = sample - ramp, leftEnd = sample + 1;
         const auto rightBegin = sample + 1, rightEnd = sample + ramp + 1;
-        double activeWeight = 0.0, weighted = 0.0;
+        double weighted = 0.0;
         for (qint64 position = leftBegin; position < leftEnd; ++position) {
             const auto target = dialogueTarget(position);
-            activeWeight += target; weighted += target * double(position - (leftBegin - 1));
+            weighted += target * double(position - (leftBegin - 1));
         }
         for (qint64 position = rightBegin; position < rightEnd; ++position) {
             const auto target = dialogueTarget(position);
-            activeWeight += target; weighted += target * double(rightEnd - position);
+            weighted += target * double(rightEnd - position);
         }
-        const auto amount = activeWeight > 1e-12
-            ? std::clamp(weighted / (double(ramp + 1) * activeWeight), 0.0, 1.0) : 0.0;
+        const auto amount = std::clamp(weighted / double((ramp + 1) * (ramp + 1)), 0.0, 1.0);
         return 1.0 - .75 * amount;
     };
     SequenceAudioReader reader(std::make_shared<const SequenceRenderSnapshot>(snapshot));

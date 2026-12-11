@@ -25,13 +25,13 @@ qint64 SequenceAudioReader::lengthSamples() const
     return end;
 }
 bool SequenceAudioReader::readTrack(int trackIndex, qint64 firstSample, qint64 sampleCount,
-    const std::atomic_bool& cancelled, std::vector<StereoSample>* output, QString* error)
+    const std::atomic_bool& cancelled, std::vector<StereoSample>* output, QString* error, Role role)
 {
-    return readTrackInternal(trackIndex, firstSample, sampleCount, cancelled, output, error, true);
+    return readTrackInternal(trackIndex, firstSample, sampleCount, cancelled, output, error, true, role);
 }
 bool SequenceAudioReader::readTrackInternal(int trackIndex, qint64 firstSample, qint64 sampleCount,
     const std::atomic_bool& cancelled, std::vector<StereoSample>* output, QString* error,
-    bool applyDialoguePriority)
+    bool applyDialoguePriority, Role role)
 {
     if (error) error->clear();
     const auto fail = [&](const QString& message) { if (error) *error = message; return false; };
@@ -47,7 +47,7 @@ bool SequenceAudioReader::readTrackInternal(int trackIndex, qint64 firstSample, 
     // 任意顺序读取与连续读取完全一致，20 ms 起落过渡用当前块的目标电平前缀和
     // 计算，不依赖上一次 readTrack 调用留下的状态。
     std::vector<double> duckGain;
-    if (applyDialoguePriority && !track.muted && std::any_of(track.clips.cbegin(), track.clips.cend(), [&](const auto& clip) {
+    if (applyDialoguePriority && role != Role::Dialogue && !track.muted && std::any_of(track.clips.cbegin(), track.clips.cend(), [&](const auto& clip) {
         return !clip.muted && m_snapshot->duckedClipIds.contains(clip.id);
     })) {
         constexpr qint64 ramp = 960; // 20 ms at 48 kHz
@@ -62,7 +62,7 @@ bool SequenceAudioReader::readTrackInternal(int trackIndex, qint64 firstSample, 
                 if (!clip.muted && !clip.dialogueId.isEmpty()) { hasDialogue = true; break; }
             if (!hasDialogue) continue;
             std::vector<StereoSample> block;
-            if (!readTrackInternal(dialogueTrack, expandedFirst, expandedCount, cancelled, &block, error, false)) return false;
+            if (!readTrackInternal(dialogueTrack, expandedFirst, expandedCount, cancelled, &block, error, false, Role::Dialogue)) return false;
             for (size_t i = 0; i < dialogue.size(); ++i) {
                 dialogue[i][0] += block[i][0]; dialogue[i][1] += block[i][1];
                 if (!std::isfinite(dialogue[i][0]) || !std::isfinite(dialogue[i][1]))
@@ -100,20 +100,17 @@ bool SequenceAudioReader::readTrackInternal(int trackIndex, qint64 firstSample, 
             const qint64 rightBegin = k + 1, rightEnd = k + ramp + 1;
             const auto leftSum = (weightedRange(leftBegin, leftEnd) - double(leftBegin - 1) * sumRange(leftBegin, leftEnd));
             const auto rightSum = (double(rightEnd) * sumRange(rightBegin, rightEnd) - weightedRange(rightBegin, rightEnd));
-            // Use the actual active side-chain samples as a bounded window.
-            // Normalize by active weight so a constant dialogue level reaches
-            // the configured attenuation even when the 20 ms window straddles
-            // silence at a clip boundary.
-            const auto activeWeight = sumRange(leftBegin, leftEnd) + sumRange(rightBegin, rightEnd);
-            const auto amount = activeWeight > 1e-12
-                ? std::clamp((leftSum + rightSum) / (double(ramp + 1) * activeWeight), 0.0, 1.0)
-                : 0.0;
+            // Normalize by the triangle's fixed weight. Dividing by signal
+            // energy would cancel the dialogue level and make weak/strong
+            // dialogue trigger the same attenuation.
+            const auto amount = std::clamp((leftSum + rightSum) / double((ramp + 1) * (ramp + 1)), 0.0, 1.0);
             duckGain[static_cast<size_t>(i)] = 1.0 - .75 * amount;
         }
     }
     if (!track.muted) for (const auto& clip : track.clips) {
         if (cancelled.load()) return fail(QStringLiteral("序列声音读取已取消。"));
-        if (clip.muted) continue;
+        if (clip.muted || (role == Role::Dialogue && clip.dialogueId.isEmpty())
+            || (role == Role::Background && !clip.dialogueId.isEmpty())) continue;
         const auto length = project::sequenceAudioSampleCount(clip);
         const qint64 begin = std::max(firstSample, clip.startSample), end = std::min(firstSample + sampleCount, clip.startSample + length);
         if (begin >= end) continue;

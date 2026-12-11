@@ -7,6 +7,7 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
+#include <QStringList>
 #include <cmath>
 #include <algorithm>
 
@@ -280,8 +281,13 @@ void SequencePreviewController::finish()
             appendFindings(m_report.value(QStringLiteral("videoFrameAnalysis")).toMap());
             const auto audio = m_report.value(QStringLiteral("audioSignalAnalysis")).toMap();
             const auto video = m_report.value(QStringLiteral("videoFrameAnalysis")).toMap();
+            QStringList audioMethods;
+            for (const auto* key : {"loudnessMethod", "truePeakMethod", "dialogueBalanceMethod", "coordinateBasis"}) {
+                const auto method = audio.value(QLatin1String(key)).toString();
+                if (!method.isEmpty()) audioMethods.append(method);
+            }
             const QVariantMap analysis{
-                {QStringLiteral("audioMethod"), audio.value(QStringLiteral("method"))},
+                {QStringLiteral("audioMethod"), audioMethods.join(QLatin1Char('\n'))},
                 {QStringLiteral("videoMethod"), video.value(QStringLiteral("method"))},
                 {QStringLiteral("contextMethod"), video.value(QStringLiteral("contextMethod"))},
                 {QStringLiteral("playbackCompleted"), true},
