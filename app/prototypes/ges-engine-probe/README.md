@@ -24,7 +24,7 @@ $env:PATH = 'E:/Qt/Tools/mingw1310_64/bin;E:/Qt/Tools/Ninja;' + $env:PATH
 & $gesPython app/prototypes/ges-engine-probe/prepare.py --extract-portable
 # 已展开的目录仅复核，不重复运行 --extract-portable。
 & $gesPython app/prototypes/ges-engine-probe/prepare.py --verify-portable
-& $gesPython app/prototypes/ges-engine-probe/make-fixtures.py --ffmpeg app/build/media-deps/ffmpeg-841124846/ffmpeg-n8.1-latest-win64-lgpl-shared-8.1/bin/ffmpeg.exe
+& $gesPython app/prototypes/ges-engine-probe/make-fixtures.py --ffmpeg app/build/media-deps/ffmpeg-855629929/ffmpeg-n8.1-latest-win64-lgpl-shared-8.1/bin/ffmpeg.exe
 & 'E:/Program Files/CMake/bin/cmake.exe' -S app/prototypes/ges-engine-probe -B app/build/ges-engine-probe -G Ninja -DCMAKE_CXX_COMPILER=E:/Qt/Tools/mingw1310_64/bin/g++.exe -DCMAKE_MAKE_PROGRAM=E:/Qt/Tools/Ninja/ninja.exe
 & 'E:/Program Files/CMake/bin/cmake.exe' --build app/build/ges-engine-probe --parallel 4
 & 'E:/Program Files/CMake/bin/ctest.exe' --test-dir app/build/ges-engine-probe -V --output-on-failure

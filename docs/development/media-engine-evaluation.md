@@ -376,3 +376,9 @@ SDR 按显示端 BT.1886 解释；PQ/HLG 经浮点线性 RGB 和原色转换、R
 - [OpenCV 4.12.0 固定源](https://github.com/opencv/opencv/tree/49486f61fb25722cbcf586b7f4320921d46fb38e)、[KCF 与文件许可](https://github.com/opencv/opencv_contrib/blob/d943e1d61c8bc556a13783e1546ee7c1a9e0b1cf/modules/tracking/src/trackerKCF.cpp)、[相位相关](https://github.com/opencv/opencv/blob/49486f61fb25722cbcf586b7f4320921d46fb38e/modules/imgproc/src/phasecorr.cpp)。
 - [dlfcn-win32 1.4.2](https://github.com/dlfcn-win32/dlfcn-win32/tree/3b52e651f385df00045dd8966407fd9de57fc94b)、[固定 FFmpeg 构建资产元数据](https://api.github.com/repos/FFmpeg-Builds/FFmpeg-Builds/releases/assets/841124846)。
 - [GES 1.28.0 README](https://github.com/GStreamer/gstreamer/blob/9058212f43074ef7df229e73cea135c4ea96e0d6/subprojects/gst-editing-services/README)、[构建依赖](https://github.com/GStreamer/gstreamer/blob/9058212f43074ef7df229e73cea135c4ea96e0d6/subprojects/gst-editing-services/meson.build)、[预览/渲染 pipeline](https://github.com/GStreamer/gstreamer/blob/9058212f43074ef7df229e73cea135c4ea96e0d6/subprojects/gst-editing-services/ges/ges-pipeline.c)、[COPYING](https://github.com/GStreamer/gstreamer/blob/9058212f43074ef7df229e73cea135c4ea96e0d6/subprojects/gst-editing-services/COPYING)。
+
+## 2026-12-10 FFmpeg 固定资产恢复
+
+原记录使用的 FFmpeg-Builds asset `841124846` 已从上游删除，API 返回 404，原 SHA-256 为 `bc29d8d20ebd9b4639a7004a9278d3d8c64f6e59bc581c5cea15c6cf119e6d52` 的归档无法从该来源重新取得。为恢复可复现构建，改为固定同一上游 `n8.1` LGPL shared 发布中的 asset `855629929`，不再读取滚动版本名。上游资产元数据给出的 SHA-256 为 `ebf819563de91b59fc81dacaaf5720c9db1f877ae22f18cd37e180c47d152a5f`、大小为 81,588,803 字节；本机下载脚本再次校验归档及所有展开文件。
+
+新包的实际 `ffmpeg -version` 为 `n8.1.4-6-gb017be31ff-20261209`，启用 shared、LGPLv3、版本 3 条款，未启用 libx264/libx265。新固定资产身份和摘要已写入 `app/prototypes/media-engine-probe/fetch-ffmpeg.py`。旧资产上的既有结果不自动转移到新二进制；产品重建、代理/QML 回归及运行库清单必须使用新资产重新执行并单独记录。此处不构成编码器发行许可批准。

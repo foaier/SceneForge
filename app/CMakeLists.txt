@@ -566,6 +566,7 @@ target_link_libraries(SceneForge
 include(CTest)
 include(cmake/MediaProbe.cmake)
 include(cmake/SequenceEngine.cmake)
+include(cmake/MediaNotices.cmake)
 include(cmake/MotionAnalysis.cmake)
 include(cmake/DocumentWorker.cmake)
 include(cmake/DocumentExport.cmake)

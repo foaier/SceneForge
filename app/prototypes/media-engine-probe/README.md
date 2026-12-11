@@ -43,7 +43,7 @@
 
 - MLT 7.42.0，commit `11e84ecf42e1a7bc885953afa58ba35d228a76ad`；归档 SHA-256 `3dd028c1da092685a405e74113d4f8b1ef26e80ae9582153f23621c80a1c8cf3`。
 - dlfcn-win32 1.4.2，commit `3b52e651f385df00045dd8966407fd9de57fc94b`；归档 SHA-256 `9e5087310074740f040238453b9cbdd6b43763c71c76492936095d23839a4bf3`；上游测试 2/2。
-- 可选实际文件后端：FFmpeg-Builds asset `841124846`；SHA-256 `bc29d8d20ebd9b4639a7004a9278d3d8c64f6e59bc581c5cea15c6cf119e6d52`。这是 LGPLv3 shared 构建，完整 `-version` 随样例记录，未批准产品分发。
+- 可选实际文件后端：FFmpeg-Builds asset `855629929`；SHA-256 `ebf819563de91b59fc81dacaaf5720c9db1f877ae22f18cd37e180c47d152a5f`。这是 LGPLv3 shared 构建，完整 `-version` 随样例记录，未批准产品分发。旧 asset `841124846` 已从上游删除，替换原因与精确来源见 [依赖恢复记录](../../../docs/development/media-engine-evaluation.md#2026-12-10-ffmpeg-固定资产恢复)。
 - 使用现有 MinGW 工具链内 iconv/pthread；真实长 PCM 适配复用产品 WAV 读取及现有 Qt Core，不安装新系统组件。下载、解压、构建和依赖暂存均在被 Git 忽略的 `app/build/`。不提交第三方归档、二进制或生成样例。
 
 `prepare.py` 将 MLT 顶层的强制 pkg-config 检测替换为有约束的原型检查。除 Windows avformat/plus 外的所有可选模块必须关闭；第二处适配明确使用上游内置的 MIT libebur128，关闭可选 FFTW3，不探测系统 libebur128。FFmpeg 仍须通过真实头文件/库查找，不假造工具成功。除这两处 CMake 适配外，逐文件核对源归档，没有媒体算法补丁。上游弃用告警保留。
@@ -283,7 +283,7 @@ $probePython = 'C:/Users/Admin/.cache/codex-runtimes/codex-primary-runtime/depen
 ```powershell
 & 'E:/Program Files/CMake/bin/cmake.exe' --build app/build/media-engine-avformat-probe --target SceneForgeRuntimeProbe --parallel 4
 # evidence 参数必须指向已通过相应检查的目录；脚本验证其收据与输出摘要。
-& $probePython app/prototypes/media-engine-probe/check-runtime-bundle.py --build app/build/media-engine-avformat-probe --mlt-build app/build/media-mlt-plus --ffmpeg-prefix app/build/media-deps/ffmpeg-841124846/ffmpeg-n8.1-latest-win64-lgpl-shared-8.1 --qt-bin E:/Qt/6.11.2/mingw_64/bin --toolchain-bin E:/Qt/Tools/mingw1310_64/bin --color-evidence app/build/media-engine-avformat-probe/color-display-mixed-8c_s4bxl --audio-evidence app/build/media-engine-avformat-probe/compressed-audio-mp3-l_l8ceyz --bounded-workers
+& $probePython app/prototypes/media-engine-probe/check-runtime-bundle.py --build app/build/media-engine-avformat-probe --mlt-build app/build/media-mlt-plus --ffmpeg-prefix app/build/media-deps/ffmpeg-855629929/ffmpeg-n8.1-latest-win64-lgpl-shared-8.1 --qt-bin E:/Qt/6.11.2/mingw_64/bin --toolchain-bin E:/Qt/Tools/mingw1310_64/bin --color-evidence app/build/media-engine-avformat-probe/color-display-mixed-8c_s4bxl --audio-evidence app/build/media-engine-avformat-probe/compressed-audio-mp3-l_l8ceyz --bounded-workers
 ```
 
 不传 `--bounded-workers` 可复现上游默认线程配置对照，已有一次资源增量失败。限定子进程解码 2/切片 4 后通过原上限；缺模块失败/恢复、像素/声音一致及实际模块位置通过，最终证据在 `runtime-bundle-yfmpm5dm`。本项不纳入 CTest 40/44 计数，不替代产品打包/许可证、干净机、长期泄漏或高分辨率容量验收，详见 [DEV-009 第 3.14 节](../../../docs/development/media-engine-evaluation.md)。
