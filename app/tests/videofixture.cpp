@@ -16,8 +16,15 @@ bool writeVideo(const QString& path, QString* error, bool rec709, int pattern)
     const auto release = [](auto* p) { if (p) p->Release(); };
     const auto check = [&](HRESULT hr) { if (SUCCEEDED(hr)) return true; *error = QStringLiteral("视频样例失败 0x%1").arg(quint32(hr), 8, 16, QLatin1Char('0')); return false; };
     const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    if (!check(com)) return false;
-    struct Runtime { ~Runtime() { MFShutdown(); CoUninitialize(); } } runtime;
+    // Qt's Windows QPA initializes the UI thread as STA.  In that case COM
+    // is already usable, but a second MTA request returns RPC_E_CHANGED_MODE.
+    // Only undo COM initialization when this fixture owns it.
+    if (FAILED(com) && com != RPC_E_CHANGED_MODE) { check(com); return false; }
+    const bool ownsCom = SUCCEEDED(com);
+    struct Runtime {
+        bool ownsCom = false;
+        ~Runtime() { MFShutdown(); if (ownsCom) CoUninitialize(); }
+    } runtime{ownsCom};
     if (!check(MFStartup(MF_VERSION))) return false;
     IMFSinkWriter* rawWriter = nullptr;
     auto hr = MFCreateSinkWriterFromURL(reinterpret_cast<LPCWSTR>(path.utf16()), nullptr, nullptr, &rawWriter);

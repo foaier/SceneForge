@@ -90,7 +90,13 @@ bool generateReviewedVideoProxy(const QString& projectRoot, const project::Media
     VerifiedMediaSnapshot original;
     if (!verifyReviewedSource(original, projectRoot, asset, worker, review, cancelled, error)) return false;
     GeneratedVideoProxy generated;
-    const DecodedProbeRequest request{original.path(), asset.sha256, asset.fileSize, review.source.streamIndex, 180000};
+    // 编码及完整解码核验的预算随素材时长增长，避免固定三分钟误拒长素材。
+    // 仍保留有限上界和工作进程的即时取消路径。
+    const auto durationSamples = FrameTime(review.source.frameRate).sampleAt(review.source.frameCount, 48000);
+    const auto durationMilliseconds = (durationSamples + 47) / 48;
+    const auto timeout = int(std::clamp<qint64>(180000 + durationMilliseconds * 4,
+        180000, maximumMediaWorkerTimeoutMilliseconds));
+    const DecodedProbeRequest request{original.path(), asset.sha256, asset.fileSize, review.source.streamIndex, timeout};
     if (!generated.prepare(worker, request, review.source, review.plan.maximumDimension, review.generatorDigest, cancelled, error)) return false;
     const VideoProxyRecord record{QUuid::createUuid().toString(QUuid::WithoutBraces), asset.id,
         QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs), review.generatorDigest, review.source, generated.probe(), review.plan};

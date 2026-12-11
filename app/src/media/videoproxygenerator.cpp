@@ -18,7 +18,8 @@ bool writeVideoProxy(const DecodedProbeRequest& request, const DecodedStreamProb
         requireProbe(output, QStringLiteral("缺少视频代理结果输出。"));
         if (!makeVideoProxyPlan(expected, maximumDimension, &plan, error)) return false;
         requireProbe(request.sha256 == expected.sha256 && request.fileSize == expected.fileSize
-            && request.streamIndex == expected.streamIndex && request.timeoutMilliseconds > 0 && request.timeoutMilliseconds <= 180000,
+            && request.streamIndex == expected.streamIndex && request.timeoutMilliseconds > 0
+            && request.timeoutMilliseconds <= maximumMediaWorkerTimeoutMilliseconds,
             QStringLiteral("代理请求与原件探测基线不一致。"));
         requireProbe(maximumBytes >= 4096 && maximumBytes <= 2LL * 1024 * 1024 * 1024, QStringLiteral("代理输出空间限额无效。"));
         const QFileInfo destination(outputPath); const auto directory = destination.dir();

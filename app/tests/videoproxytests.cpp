@@ -55,7 +55,10 @@ void realProxies(Fixture& f)
         const auto name = kind + ".mkv", resultName = kind + "-proxy.mkv";
         f.video(name, kind == "bt709" ? "30000/1001" : "25", kind);
         const auto bytes = read(f.path(name)); const auto source = f.probe(name); VideoProxyResult result; QString error;
-        require(writeVideoProxy(f.request(name), source, 320, f.path(resultName), 32 * 1024 * 1024, f.cancelled, &result, &error), error);
+        auto request = f.request(name);
+        // 长素材预算须贯穿编码和对应核验，工作进程内部不得残留三分钟上限。
+        request.timeoutMilliseconds = 600000;
+        require(writeVideoProxy(request, source, 320, f.path(resultName), 32 * 1024 * 1024, f.cancelled, &result, &error), error);
         require(result.proxy.width == 320 && result.proxy.height == 180 && result.proxy.frameCount == 9
             && result.proxy.frameRate == source.frameRate && result.proxy.attributes["video"].toObject()["colorTransfer"] == kind,
             "proxy dimensions, frames, native rate or transfer changed");
@@ -138,7 +141,7 @@ void worker(Fixture& f)
 {
     const auto request = f.request("bt709.mkv"); const auto source = f.probe("bt709.mkv");
     const QJsonObject json{{"formatVersion", 1}, {"path", request.path}, {"sha256", request.sha256}, {"fileSize", request.fileSize},
-        {"streamIndex", 0}, {"timeoutMilliseconds", 120000}, {"trimAudioPadding", false}, {"expectedProbe", decodedProbeJson(source)},
+        {"streamIndex", 0}, {"timeoutMilliseconds", 600000}, {"trimAudioPadding", false}, {"expectedProbe", decodedProbeJson(source)},
         {"maximumDimension", 320}, {"maximumBytes", 32 * 1024 * 1024}};
     const auto path = f.path("request.json"); write(path, QJsonDocument(json).toJson(QJsonDocument::Compact));
     QProcess process; process.start(f.worker, {"--make-video-proxy", path});
