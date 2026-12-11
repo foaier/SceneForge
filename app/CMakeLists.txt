@@ -1135,6 +1135,13 @@ if(BUILD_TESTING)
     qt_add_executable(VoiceSelectionTests tests/voiceselectiontests.cpp)
     qt_add_executable(SpeechPlanTests tests/speechplantests.cpp)
     qt_add_executable(AudioSignalCheckTests tests/audiosignalchecktests.cpp)
+    qt_add_executable(PcmLoudnessTests tests/pcmloudnesstests.cpp
+        src/media/pcmsignalanalysis.cpp src/media/waveaudio.cpp)
+    target_link_libraries(PcmLoudnessTests PRIVATE Qt6::Core)
+    target_compile_options(PcmLoudnessTests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_test(NAME PcmLoudnessTests COMMAND PcmLoudnessTests)
+    set_tests_properties(PcmLoudnessTests PROPERTIES TIMEOUT 60
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     qt_add_executable(MediaTemporaryTests tests/mediatemporarytests.cpp)
     qt_add_executable(DialogueMixTests tests/dialoguemixtests.cpp)
     target_link_libraries(DialogueMixTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)

@@ -59,8 +59,9 @@ Biquad kWeightingHighPass(int sampleRate)
     const auto cosine = std::cos(w);
     const auto alpha = std::sin(w) / (2.0 * q);
     const auto a0 = 1.0 + alpha;
-    return {(1.0 + cosine) / (2.0 * a0), -(1.0 + cosine) / a0,
-        (1.0 + cosine) / (2.0 * a0), -2.0 * cosine / a0, (1.0 - alpha) / a0};
+    // BS.1770's RLB stage has a unit numerator, rather than a unity-gain
+    // high-pass numerator. Normalizing it changes the measured loudness.
+    return {1.0, -2.0, 1.0, -2.0 * cosine / a0, (1.0 - alpha) / a0};
 }
 
 double lufs(double meanSquare)
@@ -93,12 +94,16 @@ SignalAnalysisResult analyzePcmLayout(const QString& path, const WaveAudioInfo& 
         highPasses[channel] = kWeightingHighPass(actual.sampleRate);
     }
     // BS.1770 integrated loudness uses 400 ms blocks with 75% overlap.
-    // Keep only one block of summed K-weighted power; memory is independent of clip duration.
-    const auto loudnessBlockFrames = std::max<qint64>(1, qRound64(actual.sampleRate * 0.4));
-    const auto loudnessStepFrames = std::max<qint64>(1, qRound64(actual.sampleRate * 0.1));
+    // Round absolute 100 ms endpoints up to samples; repeatedly rounding the
+    // step would drift for rates such as 11025 Hz and lose the first block.
+    const auto endpoint = [&](qint64 tenth) { return (qint64(actual.sampleRate) * tenth + 9) / 10; };
+    const auto loudnessBlockFrames = endpoint(4);
     std::vector<double> loudnessRing(size_t(loudnessBlockFrames), 0.0);
     qint64 loudnessSeen = 0;
-    double loudnessWindowPower = 0;
+    qint64 loudnessTenth = 4;
+    qint64 loudnessEnd = endpoint(loudnessTenth);
+    // One ring of sample power plus one mean per complete 400 ms block.
+    // Retain block means for the second (relative) gating pass.
     std::vector<double> loudnessBlocks;
     int lastProgress = -1;
     for (qint64 done = 0; done < count;) {
@@ -156,13 +161,16 @@ SignalAnalysisResult analyzePcmLayout(const QString& path, const WaveAudioInfo& 
                 } else stats.quietRun = 0;
             }
             const auto powerPosition = size_t(loudnessSeen % loudnessBlockFrames);
-            if (loudnessSeen >= loudnessBlockFrames)
-                loudnessWindowPower -= loudnessRing[powerPosition];
             loudnessRing[powerPosition] = frameLoudnessPower;
-            loudnessWindowPower += frameLoudnessPower;
             ++loudnessSeen;
-            if (loudnessSeen >= loudnessBlockFrames && loudnessSeen % loudnessStepFrames == 0)
-                loudnessBlocks.push_back(loudnessWindowPower / double(loudnessBlockFrames));
+            if (loudnessSeen == loudnessEnd) {
+                const auto start = endpoint(loudnessTenth - 4);
+                double power = 0;
+                for (auto sample = start; sample < loudnessEnd; ++sample)
+                    power += loudnessRing[size_t(sample % loudnessBlockFrames)];
+                loudnessBlocks.push_back(power / double(loudnessEnd - start));
+                loudnessEnd = endpoint(++loudnessTenth);
+            }
         }
         done += frames;
         const auto percent = int(done * 100 / count);
