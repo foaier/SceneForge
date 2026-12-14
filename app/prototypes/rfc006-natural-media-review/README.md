@@ -43,6 +43,31 @@ The tool samples the median decoded RGB in source rectangle `(1120,260)-(1340,52
 
 These metrics describe agreement with the supplied cleaned plate for these frames. They do not certify artistic quality, fine hair across different lighting, another camera, or a production-wide error rate.
 
+## Offline matte-score experiments
+
+The checked 2026-12-12 score comparison fits seven single-feature matte scores
+on frame 00020, then reuses each threshold and transition width on neighboring
+frames 00000 and 00040. The second experiment fits a 21-point blend of the
+RGB-distance and green-dominance mattes on frame 00020, freezes the selected
+weight and component settings, and evaluates the three stills plus the
+contiguous 11-frame motion sample 60–70. Both tools use the same local RGBA64
+sidecars and verify their dimensions; reports include SHA-256 input identities.
+
+```powershell
+$python = 'C:/Users/Admin/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe'
+$shot = 'app/build/external-media/mango-shot-04_1a'
+& $python -B app/prototypes/rfc006-natural-media-review/compare-chromakey-models.py `
+  $shot "$shot/chromakey-model-comparison-new.json"
+& $python -B app/prototypes/rfc006-natural-media-review/compare-chromakey-matte-ensemble.py `
+  $shot "$shot/chromakey-model-comparison-new.json" `
+  "$shot/chromakey-matte-ensemble-new.json"
+```
+
+These experiments found only small, mixed changes on one shot. The motion
+sample's paired cleaned-plate alpha is a useful technical reference, not an
+artistic acceptance threshold or independent camera sample. Neither experiment
+changes the product keyer; see the task log for exact results and limitations.
+
 ## Natural audio scan
 
 Run `AudioNaturalMediaReview.exe input.wav` on a 48 kHz PCM decode. The tool probes the wave layout, scans the full file with the product analyzer and writes the normal JSON report to stdout. The 2026-12-10 reference scan and its limitations are recorded in `specs/006-editing-effects/tasks.md` and `specs/006-editing-effects/external-acceptance.md`.
@@ -58,16 +83,141 @@ short original/proxy preview windows and unchanged edit snapshots. A rejected
 continuous ten-minute preview is a supported-range limit, not proof that a whole
 ten-minute film played successfully.
 
+`tst_naturalgreenscreen.qml` imports opt-in, ignored review clips built from the
+authorized 04_1a plates: an 8-bit H.264 YUV420 three-frame clip, a 10-bit FFV1
+YUV420 three-frame clip, and a contiguous 11-frame 10-bit FFV1 YUV420 clip for
+source frames 60–70. The data-driven product workflow checks each clip's decoded
+pixel format and bit depth, then drives the effect reference, sampled key color,
+saved edit and sequence preview before sampling the visible background and
+foreground. The original 16-bit RGB FFV1 test file remains beside them to
+document the current rejection boundary. All review clips use explicit BT.709
+conversion metadata; neither the clips nor their previews are unmodified masters
+or quality sign-off. Build the clips and frame files using the provenance
+recorded in `app/build/external-media/mango-shot-04_1a/` before running this test.
+
+The contiguous review clip must retain an explicit 1:1 sample aspect ratio and
+left chroma location. Rebuild it from the media directory with the fixed FFmpeg
+binary; keep `setsar=1` in the filter chain and do not add an output `-aspect`
+override, which changes the sample aspect ratio for this non-square frame size:
+
+```powershell
+$ffmpeg = '..\..\media-deps\ffmpeg-855357352\ffmpeg-n8.1.4-6-gb017be31ff-win64-lgpl-shared-8.1\bin\ffmpeg.exe'
+& $ffmpeg -y -v error -framerate 25 -start_number 60 -i 'motion_source_%05d_srgb16.png' -frames:v 11 -an -vf 'setsar=1,setfield=prog,zscale=primariesin=bt709:transferin=iec61966-2-1:matrixin=gbr:primaries=bt709:transfer=bt709:matrix=bt709:range=limited,format=yuv420p10le,setsar=1' -c:v ffv1 -level 3 -pix_fmt yuv420p10le -color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv -chroma_sample_location left -fps_mode cfr -r 25 'natural-greenscreen-60-70-10bit.mkv'
+& (Join-Path (Split-Path $ffmpeg) 'ffprobe.exe') -v error -count_frames -select_streams v:0 -show_entries stream=width,height,pix_fmt,chroma_location,sample_aspect_ratio,r_frame_rate,nb_read_frames -of json 'natural-greenscreen-60-70-10bit.mkv'
+```
+
+Then run FFprobe with `-count_frames` and verify `nb_read_frames=11`,
+`sample_aspect_ratio=1:1`, and `chroma_location=left` before product testing. The
+2026-12-11 corrected probe, media hash, test output and preview are recorded in
+`natural-greenscreen-contiguous-10bit-rerun-20261211.txt` under that ignored
+media directory. This workflow proves product playback integration only. The
+current natural composite still has visible residual green and requires an
+authorized human compositor to assess edges and acceptable quality.
+
 Run only one Windows GUI suite at a time; several visible suites compete for
-focus. Quote the Qt Test output argument in PowerShell so the comma remains part
-of one argument:
+focus. Point `$testExe` at the `ProjectUiTests.exe` in the complete configured
+build (the recorded run used `app/build/rfc006-recovery-serial-20261211/`).
+Quote the Qt Test output argument in PowerShell so the comma remains part of
+one argument:
 
 ```powershell
 $env:QT_QPA_PLATFORM = 'windows'
 $env:QT_SCALE_FACTOR = '1'
-& app/build/ProjectUiTests.exe -input app/prototypes/rfc006-natural-media-review/tst_naturalworkflow.qml -o 'app/build/natural-workflow.txt,txt'
-& app/build/ProjectUiTests.exe -input app/prototypes/rfc006-natural-media-review/tst_longworkflow.qml -o 'app/build/long-workflow.txt,txt'
+$env:QML_IMPORT_PATH = 'E:\Qt\6.11.2\mingw_64\qml'
+$testExe = 'app/build/rfc006-recovery-serial-20261211/ProjectUiTests.exe'
+& $testExe -input app/prototypes/rfc006-natural-media-review/tst_naturalworkflow.qml -o 'app/build/natural-workflow.txt,txt'
+& $testExe -input app/prototypes/rfc006-natural-media-review/tst_longworkflow.qml -o 'app/build/long-workflow.txt,txt'
+& $testExe -input app/prototypes/rfc006-natural-media-review/tst_naturalgreenscreen.qml -o 'app/build/natural-greenscreen-workflow.txt,txt'
+& $testExe -input app/prototypes/rfc006-natural-media-review/tst_naturalfindings.qml -o 'app/build/external-media/natural-audio-findings-distributed-20261211.txt,txt'
 ```
+
+`tst_naturalfindings.qml` runs the product's full sequence-preview analysis on
+twelve two-second excerpts distributed from the beginning to the end of the
+12-minute normalized movie (576 frames total) and imports the associated 48 kHz
+stereo PCM WAV on the sequence audio track. For every window it verifies the
+48 kHz start/end sample coordinates, channel measurements, and that audio cues
+can return to the imported clip. It reports each excerpt, rule count, exact
+finding frame range, per-rule frame coverage, and video-analysis truncation
+state. The 2026-12-11 picture-only baseline reported repeated-preview cues at
+`[0,37)`, `[38,40)`, `[41,44)`, `[45,48)`, and `[17572,17620)`, plus motion-blur
+risk cues at `[11201,11205)` and `[11205,11207)`. Its full log is
+`app/build/external-media/rfc006-natural-finding-density-distributed-final-20261211.txt`,
+with a parsed machine-readable summary at
+`app/build/external-media/rfc006-natural-finding-density-distributed-final-20261211.json`.
+The follow-up combined picture/audio run completed **3/3, 0 failed/skipped,
+1,316.090 s** under Windows QPA. Its log and parsed summary are
+`app/build/external-media/natural-audio-findings-distributed-20261211.txt` and
+`app/build/external-media/natural-audio-findings-distributed-20261211.json`.
+The video cues matched the prior run. Across these windows the product reported
+three channel-level `full_scale` cues (two around frame 11200 and one around
+14400), two `true_peak` cues (both around 11200), plus two `low_level` and two
+`quiet_interval` cues in the final window. These are measurement-based listening
+prompts, not confirmed clipping, missing audio, mix defects, or an audio-quality
+pass.
+
+The imported WAV contains 35,236,467 samples; the 17,620-frame video spans
+35,240,000 timeline samples at 24 fps. Thus the WAV ends 3,533 samples
+(73.6 ms) before the video. The final sample window includes this uncovered
+tail, so these runs do not establish source A/V synchronization. Human listening
+and known-offset review remain required.
+
+The fixed FFprobe build `n8.1.4-6-gb017be31ff-20261209` reports both original
+MOV streams starting at `start_pts=0`, but the MP3 audio duration is
+734.093061 s versus 734.166667 s for video. The review H.264 retains a 0 start
+and 734.166667 s duration; the extracted PCM duration is 734.093062 s. Full
+stream probes, input hashes, and the FFprobe hash are recorded in
+`app/build/external-media/natural-audio-sync-probe-20261212.json`. Matching
+container start timestamps do not prove that dialogue or effects are acoustically
+in sync; the metadata and audio tail still require human review.
+
+To compare the sequence-mix measurements with the authorized source WAV without
+using the product analyzer, run this PowerShell reference check from the repo
+root:
+
+```powershell
+& app/prototypes/rfc006-natural-media-review/verify-natural-audio-preview.ps1
+```
+
+It checks the source SHA-256 and WAVE_FORMAT_EXTENSIBLE layout, independently
+decodes each sampled PCM window, models the known 24-bit-to-16-bit preview
+conversion, and compares per-channel peak/RMS plus full-scale, low-level, and
+quiet-interval cue counts. All 24 channel/window peak and RMS comparisons matched
+exactly; the raw-source-derived cue counts were 3 `full_scale`, 2 `low_level`,
+and 2 `quiet_interval`, matching the product report. The result is
+`app/build/external-media/natural-audio-source-crosscheck-20261212.json`. The
+script does not reproduce the product's 4× true-peak interpolation, judge
+intentional silence, or establish listening quality or A/V synchronization.
+
+The five repeated-preview ranges were independently confirmed as identical raw
+frames in the full-resolution FFmpeg decode; see
+`app/build/external-media/rfc006-natural-finding-density-source-hash-20261211.json`
+and `tears_of_steel_review_cfr709.framemd5`. The frame-level sampled comparison
+is `app/build/external-media/rfc006-natural-finding-density-repeat-comparison-20261211.json`.
+This confirms repeated frames, not whether the editorial holds are intended.
+These are review cues, not confirmed defects. Counts and empty ranges on other
+windows are detector-density evidence only; they do not estimate false-positive
+or missed-event rates or artistic quality. A human reviewer must label the
+sampled frames and compare every cue with the source before using it to assess
+precision or recall.
+
+`natural-finding-label-template.csv` has one row per sampled frame, the 24 fps
+NDF timecode, product cue flags, and an objective `machineRawFrameRepeat` flag
+from the complete source-resolution frame-hash comparison. Its
+`productAudioCueRules` column maps the product audio report's frame ranges onto
+the same rows; channel metrics and the full audio ranges remain in the JSON
+summary. These are mapped report ranges, not an independently established sample
+event time. In the 576 sampled
+frames, the product repeated-frame cue matched this exact-hash condition with
+93 true positives, zero false positives or negatives, and 483 true negatives;
+the precision and recall are 1.0 for this narrowly defined condition only. The
+machine result does not tell whether any hold is intended. All `truth*`,
+`editorialIntent`, `requiresCorrection`, `reviewedBy`, and `notes` fields are
+intentionally blank; blank means unreviewed, not “no issue.” In `truth*`, record
+`1` when that visual condition exists and `0` when it does not, regardless of
+whether it was intentional. Use `editorialIntent` (`intended`, `unintended`, or
+`unclear`) and `requiresCorrection` (`yes`, `no`, or `unclear`) to distinguish
+a real hold or motion blur from an editorial defect. Leave fields blank until
+a qualified reviewer checks the source.
 
 The film MOV's coarse time base and incomplete color tags were rejected by the
 product. The successful run uses an explicitly normalized review copy,
@@ -76,6 +226,70 @@ Rec.709 tags, plus `tears_of_steel_48k_pcm24.wav`. This is an explicit review
 interpretation of untagged color, not a verified statement about the original
 movie's mastering. Keep the original rejection and the normalization provenance.
 Do not weaken the product's unknown-color or verified-CFR checks to admit it.
+
+## Human review pack
+
+`build-natural-review-pack.py` verifies both input SHA-256 values and the existing
+full-frame hash audit before producing a local review page. The generated pack
+contains the exact 576 sampled-frame thumbnails, twelve H.264/AAC preview clips
+with both streams starting at timeline zero, and twelve matching 48 kHz stereo
+16-bit PCM playback WAVs. The reviewer page keeps the picture and sound labels separate,
+records editorial intent and correction decisions, supports `unclear`, saves
+progress in browser storage, and exports separate visual and audio CSV files.
+The single-file A/V preview lets the browser maintain audio/video synchronization;
+only a human reviewer can label sync, and the adjacent audio-only control retains
+the PCM review copy. The last audio
+window is short by 3,533 samples because the source PCM ends before picture.
+
+The latest verified local pack from 2026-12-12 is under ignored
+`app/build/external-media/natural-review-pack-20261212-final-r6/`. It contains
+576 thumbnails, twelve 48-frame A/V previews and twelve PCM windows. The
+companion browser run verified every image and media URL, local persistence,
+all three exports, source hashes and cross-origin rejection. The audit helper
+also passed synthetic complete, incomplete, malformed-order and wrong-hash
+cases. These checks validate the review tool only; they do not provide human
+labels. To generate a fresh pack from the repository root, use a new output
+directory (the builder refuses to overwrite an existing one):
+
+```powershell
+& 'C:/Users/Admin/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe' `
+  app/prototypes/rfc006-natural-media-review/build-natural-review-pack.py `
+  --output app/build/external-media/natural-review-pack-review-02
+```
+
+Serve that directory on loopback so browser storage and relative media files work;
+the review server also saves each CSV or progress export under `reviews/` without
+overwriting earlier submissions:
+
+```powershell
+& 'C:/Users/Admin/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe' `
+  app/prototypes/rfc006-natural-media-review/serve-natural-review-pack.py `
+  --root app/build/external-media/natural-review-pack-review-02 --port 8765
+```
+
+Open `http://127.0.0.1:8765/`, then attach the saved files under `reviews/` to
+the manual acceptance record. A generated pack or blank template is
+not review evidence; unchecked frames and windows stay unknown.
+
+After a reviewer has exported both CSV files, audit their source hashes, row
+order, allowed labels, completion and sample-only cue comparisons. Choose a new
+output path each time; the script refuses to overwrite an existing report:
+
+```powershell
+& 'C:/Users/Admin/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe' `
+  app/prototypes/rfc006-natural-media-review/audit-natural-review-results.py `
+  --pack app/build/external-media/natural-review-pack-20261212-final-r6 `
+  --visual app/build/external-media/natural-review-pack-20261212-final-r6/reviews/natural-finding-labels-reviewed.csv `
+  --audio app/build/external-media/natural-review-pack-20261212-final-r6/reviews/natural-audio-window-labels-reviewed.csv `
+  --output app/build/external-media/natural-review-pack-20261212-final-r6/reviews/natural-review-audit-reviewed.json
+```
+
+The browser server saves timestamped filenames; replace the two CSV paths with
+the actual saved names. `tst_audit_natural_review_results.py` covers blank and
+complete labels, confusion counts, malformed ordering, invalid labels and
+source-hash mismatch. Audit completion requires labels and a reviewer on every
+row. Even complete labels cover only the authorized 576-frame sample and 12
+audio windows; the JSON report does not make an RFC-006 acceptance decision.
 
 For the six-second output, independently decode all video/audio and compare the
 container presentation duration with decoded samples. AAC may expose trailing
