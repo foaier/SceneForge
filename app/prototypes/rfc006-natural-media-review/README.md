@@ -301,7 +301,9 @@ padding in raw decoding: record that raw count separately, then apply
 `audit-runtime.py` stages the current product and workers, runs Qt's deployment
 scanner, copies upstream license/SBOM review materials, recursively checks PE
 imports and runs the bundled FFmpeg/FFprobe with a system-only PATH. Its output
-directory must be new so an older package cannot count as fresh evidence.
+directory must be new so an older package cannot count as fresh evidence. It
+also copies the generated `SceneForge` QML module; deploying Qt's QML imports
+alone is insufficient for `loadFromModule("SceneForge", "Main")`.
 
 ```powershell
 python audit-runtime.py --build ../../build --qt E:/Qt/6.11.2/mingw_64 --toolchain E:/Qt/Tools/mingw1310_64/bin --output ../../build/runtime-review-new

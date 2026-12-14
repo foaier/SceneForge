@@ -82,6 +82,20 @@ def main():
         report["deploymentCommand"] = command
         with (output / "windeployqt.log").open("wb") as log:
             subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, env=environment, timeout=300, check=True)
+        # windeployqt collects Qt's runtime QML imports but does not deploy the
+        # application's generated QML module. The executable loads Main via
+        # loadFromModule("SceneForge", "Main"), so ship its generated qmldir
+        # and QML files alongside Qt imports under the configured import root.
+        product_qml_module = build / "SceneForge"
+        if not (product_qml_module / "qmldir").is_file() or not (product_qml_module / "qml/Main.qml").is_file():
+            raise ValueError("Generated SceneForge QML module is incomplete")
+        tree(product_qml_module, bundle / "qml/SceneForge")
+        report["productQmlModule"] = {
+            "source": str(product_qml_module),
+            "target": "qml/SceneForge",
+            "qmldirSha256": sha256(bundle / "qml/SceneForge/qmldir"),
+            "mainQmlSha256": sha256(bundle / "qml/SceneForge/qml/Main.qml"),
+        }
         (bundle / "qt.conf").write_text("[Paths]\nPrefix=.\nPlugins=.\nQmlImports=qml\n", encoding="utf-8")
 
         # Preserve upstream notices and SBOM evidence as review inputs. They do
