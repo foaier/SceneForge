@@ -1348,3 +1348,21 @@ Windows QPA **3/3、0 失败／跳过、1,316.090 秒，退出码 0**；完整�
 ### 2026-12-14：外部条件与复核包状态复查
 
 当前再次读取 R6 `reviews/`，仍为 **0 个审核人导出**；仅在 `127.0.0.1:8768` 以 HTTP 200 提供复核页，不视为自然素材审核完成。Windows DPI API 复查两台连接屏幕均为 96 DPI／100%；Narrator 未运行；声音设备只枚举到 Realtek 与 AMD 输出，未试听。主机报告 hypervisor 存在，但没有找到 Windows Sandbox、VMware、VirtualBox 或 QEMU 管理器／Sandbox 配置；未启动干净系统，也不推断 Sandbox 功能已安装或禁用。采集记录 `app/build/external-media/rfc006-windows-and-review-observation-20261214.json`。原生 150%、人工视听、干净机安装和发行许可条件没有新证据，任务 010–014 保持开放。
+
+### 2026-12-14：当前快照回归与发行包启动复核
+
+撤回临时 QML 根属性试验后，重新构建检查成功；当前 `ProjectUiTests` CTest **1/1、627.39 秒**通过，QML **467/467、0 失败／跳过**。CTest 日志为 `app/build/rfc006-recovery-serial-20261211/rfc006-project-ui-after-revert-ctest-20261214.txt`，逐用例日志为同目录 `project-ui-results.txt`。R6 导出审计器当前回归 **6/6、0.145 秒**通过。此次只重跑了完整 QML 目标，没有把 2026-12-12 的完整 CTest **151/151**冒充为本轮完整 CTest。
+
+修正 `audit-runtime.py` 后重新建立从当前恢复构建复制的暂存包，包含此前缺少的生成式 `SceneForge` QML 模块。静态审计 **2250 个文件、190 个 PE、0 个未解析依赖，1,337,683,777 字节**通过；隔离 PATH 下 FFmpeg／FFprobe 命令检查通过。清单为 `app/build/rfc006-runtime-review-shipped-qml-20261214/manifest.json`。随后以包内 Windows QPA 插件和新用户目录启动 **12 秒**，应用创建顶层窗口并以退出码 0 关闭；报告为同目录 `app-startup-smoke/manifest.json`，日志为 `startup.log`。启动日志仍含 **1214 条 QML TypeError**，分布在 Main、音视频、检查和其他尚未打开的面板初始化路径。故该烟测只证明暂存包的依赖闭包、CLI 和窗口生命周期，不证明无警告启动、功能集成、干净机、真实设备或许可通过；此 TypeError 集成风险仍待进一步定位。
+
+将冒烟环境改为仅使用包内 `qt.conf` 的 QML 导入配置（不额外设置 `QML_IMPORT_PATH`）再复跑，窗口生命周期仍通过，日志仍为 **1214 条 QML TypeError**；报告在 `app/build/rfc006-runtime-review-shipped-qml-20261214/app-startup-qt-conf-import/manifest.json`。显式导入路径覆盖不是该错误的成因。
+
+用户已明确将亲自完成人工自然画面／声音审核并提供 R6 导出；当前 `reviews/` 仍为空，所以尚无可审计的人工作品、声音判断、剪辑意图或同步结论。TASK-R006-010–014 继续开放，现有数值与空白真值不作签核。
+
+另对启动日志中的 null 访问做了临时入口探针：C++ `QQmlContext` 的 **28 个服务**与 QML 根对象上的对应 **28 个引用**在加载前／后均非空。将 Main 内服务访问桥接到根属性并更名根 ID 后，暂存启动仍记录 **1214 条 TypeError**；诊断没有定位成因，相关源码试验和诊断构建均已撤回，当前产品源与可执行文件恢复至原快照。日志在 `app/build/rfc006-runtime-review-shipped-qml-20261214/app-startup-controller-values/startup.log` 与 `app-startup-rootid-fix/startup.log`。因此只确认 C++ 入口已注入服务，QML 启动错误仍是未解决集成风险，不能据此宣称所有主界面子组件接线正确。
+
+### 2026-12-14：产品入口 QML 空值告警复查（未修复）
+
+对 `Main.qml` 单独加入 Qt 6.11 的 `pragma ComponentBehavior: Bound` 做一次因果验证，重新构建并完整暂存后运行 Windows QPA 烟测。窗口仍运行 12 秒并以退出码 0 关闭，启动日志仍是 **1214 条 TypeError 行、521 个不同文件／行／消息告警**，没有改善；这项无效源码试验已撤回。最终源码重建的生成 `Main.qml` SHA-256 与源文件一致（`31fbf07452c943301efbf0f62617a4d96124fff24a874b62fa1a18f968b2860c`）。
+
+当前源码暂存清单为 `app/build/rfc006-runtime-review-final-source-20261214/manifest.json`：**2250 个文件、190 个 PE、0 个缺失依赖，1,337,683,777 字节**；隔离 FFmpeg／FFprobe 命令检查通过。窗口烟测报告 `app/build/rfc006-runtime-review-final-source-20261214/app-startup-smoke/manifest.json` 将原始告警行数和去重数分开记录。此前 28 个 C++ 服务指针和根引用非空的探针未证明各 QML 子组件实际取得这些服务；现有证据也没有定位 QML 空值的具体创建链。启动集成风险继续开放，不能把窗口生命周期通过写成主界面已验收或无错启动。

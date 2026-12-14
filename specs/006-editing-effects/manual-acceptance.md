@@ -16,6 +16,10 @@ status: in_progress
 
 两台连接显示器为 1920×1080、有效 DPI 96（100%）；Narrator 未运行；声音设备枚举为 Realtek High Definition Audio 与 AMD High Definition Audio Device，未播放或试听。自然素材 R6 页面在本机 loopback 返回 HTTP 200，但审核包 `reviews/` 目录没有审核人导出。主机报告 hypervisor 存在，但没有可用 Sandbox／虚拟机管理器被找到，未启动干净系统。原始采集记录：`app/build/external-media/rfc006-windows-and-review-observation-20261214.json`。Windows 150%、Narrator 朗读、实际显示观感、物理听感与自然素材标签仍为“未执行”。
 
+用户已确认由其本人完成自然画面与声音审核并提供审核导出；本机尚未收到文件。收到后将用 [R6 审计器说明](../../app/prototypes/rfc006-natural-media-review/README.md) 校验画面 CSV、声音 CSV 和进度 JSON，再将审核人、素材来源、标签和样本范围写入本记录。2026-12-14 当前暂存包 Windows QPA 启动烟测运行 12 秒、创建顶层窗口且正常退出；启动日志仍有 1214 条 QML `TypeError`，故这仅是自动化运行检查，不是人工验收或界面无错结论。报告：`app/build/rfc006-runtime-review-shipped-qml-20261214/app-startup-smoke/manifest.json`。
+
+2026-12-14 继续复查后的最终源码包烟测仍为 12 秒、6 个顶层窗口、退出码 0；日志有 1214 条原始 TypeError 行、521 个不同告警。Qt `ComponentBehavior: Bound` 单点试验无变化并已撤回。当前报告为 `app/build/rfc006-runtime-review-final-source-20261214/app-startup-smoke/manifest.json`；集成告警未通过，且该自动化不代替人工检查。
+
 2026-12-10 已有 Windows QPA 实体窗口、原生对话框和独立 UI Automation 自动化证据，并新增自然电影六秒正式导入／预览／成片独立解码及本机运行库暂存审计，详细结果和失败历史见 [任务台账](tasks.md)。这些记录用于减少重复准备；没有执行的物理听感、显示器观感、Windows 系统缩放切换、Narrator 朗读及干净机安装仍填写“未执行”。Qt scale 1／1.5 不能填作 Windows 系统缩放验收，静态依赖与隔离 CLI 成功不能填作干净机安装通过。
 
 ## 2026-12-11 原生系统缩放自动化补充记录（非人工签核）

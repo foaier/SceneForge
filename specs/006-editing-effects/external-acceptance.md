@@ -126,3 +126,11 @@ AC 分组用于索引，不消除各 AC 单独检查。任务 010–014 尚未�
 ## 2026-12-14 当前外部设备与人工资料状态
 
 今日复查两台连接显示器仍为 96 DPI／100%，Narrator 未运行；音频设备枚举为 Realtek 与 AMD 输出设备，但没有实施耳机或扬声器试听。R6 复核页在 loopback HTTP `127.0.0.1:8768` 返回 200，`reviews/` 目录仍没有任何审核导出。主机报告 hypervisor 存在，但未发现 Windows Sandbox、VMware、VirtualBox 或 QEMU 管理器，也没有 Sandbox 配置；没有执行干净机安装。详细原始机器观察为 `app/build/external-media/rfc006-windows-and-review-observation-20261214.json`。它只证明复核材料可访问和当前主机状态，不能作为任何人工签核或系统 150% 证据；待办状态不变。
+
+## 2026-12-14 当前暂存包与人工审核负责人
+
+针对当前恢复构建重新暂存后，PE 静态依赖闭包为 **2250 个文件、190 个 PE、0 个缺失依赖**；隔离 PATH 下 FFmpeg／FFprobe 启动检查通过。生成式 `SceneForge` QML 模块已进入包。以包内 Windows QPA 插件启动 12 秒期间创建顶层窗口，关闭码 0；但启动日志记录 **1214 条 QML TypeError**。清单 `app/build/rfc006-runtime-review-shipped-qml-20261214/manifest.json` 和烟测 `app/build/rfc006-runtime-review-shipped-qml-20261214/app-startup-smoke/manifest.json` 均将 `cleanMachinePassed` 与 `releaseLicenseApproved` 保持为 false。此证据证明本机暂存包依赖闭包、CLI 与窗口生命周期，不证明干净机安装、界面无错或发行条件通过。此前记录的 2156 文件旧包数据仍作为历史审计，不与本次 2250 文件当前包混算。
+
+自然素材人工审核由用户本人负责并将提供 R6 导出；截至本记录，`reviews/` 目录尚无导出。收到后按 R6 审计画面 576 行、声音 12 个窗口和进度 JSON。审核导出只覆盖标注样本，576 帧占全片 3.269%，样本外仍未知；导出本身也不能替代实际显示设备、耳机／扬声器、Windows 150%／Narrator、复杂独立机位性能、干净机安装或具资格负责人的发行许可审核。
+
+随后为排除构建目录残留，按当前源码重建并另存最终暂存包：`app/build/rfc006-runtime-review-final-source-20261214/manifest.json` 的 PE 依赖闭包为 **2250 文件、190 PE、0 缺失**，隔离 FFmpeg／FFprobe 检查通过。Windows QPA 12 秒窗口生命周期通过（6 个窗口、退出码 0），但日志仍有 **1214 条原始 TypeError 行、521 个不同告警**；其报告为同目录 `app-startup-smoke/manifest.json`。Qt `ComponentBehavior: Bound` 单点试验没有改变计数且已撤回；清洁安装和许可负责人签核仍明确为 false。
