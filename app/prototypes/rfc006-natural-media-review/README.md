@@ -314,6 +314,20 @@ This is a local dependency and CLI check on the development host. It does not
 claim a clean Windows installation, complete GUI/device acceptance, or final
 license clearance. The manifest explicitly leaves those conclusions false.
 
+```powershell
+python smoke-product-startup.py --bundle ../../build/runtime-review-new/bundle --output ../../build/runtime-review-new/app-startup-smoke
+```
+
+The product startup smoke uses the packaged Windows QPA plugin, a fresh user
+profile, and a PATH limited to the staged bundle and Windows system folders.
+It relies on the bundle's `qt.conf` for QML imports without overriding
+`QML_IMPORT_PATH`. It hides the app window after verifying that one was created,
+waits 12 seconds, then closes it. The report retains the startup log and any QML
+runtime errors. `qmlRuntimeErrorCount` counts log lines and
+`qmlRuntimeErrorUniqueCount` counts distinct file/line/message entries; a live
+window is not a warning-free UI result. It is a
+development-host startup check, not clean-machine or manual device acceptance.
+
 `smoke-runtime.py --bundle <bundle> --input <review.mp4> --output <new-folder>`
 additionally runs the staged media worker's stream inventory, complete video
 probe and first-frame extraction, validates the PNG receipt, and fully decodes
