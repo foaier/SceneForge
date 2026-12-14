@@ -7,15 +7,15 @@ import urllib.request
 import zipfile
 
 
-URL = "https://api.github.com/repos/FFmpeg-Builds/FFmpeg-Builds/releases/assets/855629929"
-SHA256 = "ebf819563de91b59fc81dacaaf5720c9db1f877ae22f18cd37e180c47d152a5f"
-SIZE = 81588803
+URL = "https://api.github.com/repos/FFmpeg-Builds/FFmpeg-Builds/releases/assets/855357352"
+SHA256 = "e049b54216721009e113c226bbe8f9f851fc3110d999cfe35f9dcb8099bcf15b"
+SIZE = 81596861
 
 
 def main():
     cache = Path(__file__).resolve().parents[2] / "build/media-deps"
     cache.mkdir(parents=True, exist_ok=True)
-    archive = cache / "ffmpeg-n8.1-asset-855629929.zip"
+    archive = cache / "ffmpeg-n8.1-asset-855357352.zip"
     if not archive.exists():
         request = urllib.request.Request(URL, headers={"User-Agent": "SceneForge-Media-Probe",
                                                      "Accept": "application/octet-stream"})
@@ -27,7 +27,7 @@ def main():
         archive.write_bytes(data)
     if archive.stat().st_size != SIZE or hashlib.sha256(archive.read_bytes()).hexdigest() != SHA256:
         raise ValueError("FFmpeg cached asset size/hash mismatch")
-    destination = cache / "ffmpeg-855629929"
+    destination = cache / "ffmpeg-855357352"
     with zipfile.ZipFile(archive) as bundle:
         for info in bundle.infolist():
             path = PurePosixPath(info.filename)
@@ -47,7 +47,7 @@ def main():
     roots = [item for item in destination.iterdir() if (item / "include/libavformat/avformat.h").is_file()]
     if len(roots) != 1:
         raise ValueError("FFmpeg archive does not contain one development prefix")
-    receipt = {"url": URL, "assetId": 855629929, "sha256": SHA256, "size": SIZE,
+    receipt = {"url": URL, "assetId": 855357352, "sha256": SHA256, "size": SIZE,
                "prefix": str(roots[0]), "scope": "isolated prototype, not product redistribution approval"}
     (cache / "ffmpeg-probe-receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(receipt, indent=2))

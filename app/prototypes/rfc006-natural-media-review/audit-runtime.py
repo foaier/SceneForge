@@ -67,13 +67,18 @@ def main():
         copy(build / "pdfium.dll", bundle / "pdfium.dll")
         environment = dict(os.environ)
         environment["PATH"] = os.pathsep.join((str(qt / "bin"), str(compiler), environment.get("PATH", "")))
+        qml_candidates = (build.parent / "qml", build.parent.parent / "qml")
+        qmldir = next((path for path in qml_candidates if path.is_dir()), None)
+        if qmldir is None:
+            raise ValueError("Could not locate the product QML source directory beside the build")
         # The product uses QSQLITE only. Qt's optional server database plugins
         # require separate vendor clients and must not enter this local bundle.
         excluded_sql = "qsqlibase,qsqlmimer,qsqloci,qsqlodbc,qsqlpsql"
         report["excludedOptionalPlugins"] = excluded_sql.split(",")
         command = [str(qt / "bin/windeployqt.exe"), "--release", "--no-patchqt", "--no-translations",
                    "--exclude-plugins", excluded_sql,
-                   "--compiler-runtime", "--qmldir", str(build.parent / "qml"), str(bundle / "SceneForge.exe")]
+                   "--compiler-runtime", "--qmldir", str(qmldir), str(bundle / "SceneForge.exe")]
+        report["qmlSourceDirectory"] = str(qmldir)
         report["deploymentCommand"] = command
         with (output / "windeployqt.log").open("wb") as log:
             subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, env=environment, timeout=300, check=True)
@@ -84,7 +89,14 @@ def main():
         tree(qt.parents[1] / "Licenses", bundle / "licenses/qt-installer")
         for path in (qt / "sbom").glob("*.spdx.json"):
             copy(path, bundle / "licenses/qt-sbom" / path.name)
-        dl_sources = list((build / "media-deps").glob("dlfcn-win32-*/COPYING"))
+        dependency_roots = (build, *build.parents)
+        dependency_root = next((path for path in dependency_roots
+                                if (path / "media-deps").is_dir()
+                                and (path / "media-mlt-plus/CMakeCache.txt").is_file()), None)
+        if dependency_root is None:
+            raise ValueError("Could not locate the configured media dependency build")
+        report["mediaDependencyBuildRoot"] = str(dependency_root)
+        dl_sources = list((dependency_root / "media-deps").glob("dlfcn-win32-*/COPYING"))
         if len(dl_sources) != 1:
             raise ValueError("Exactly one reviewed dlfcn license is required")
         copy(dl_sources[0], bundle / "licenses/media/dlfcn-COPYING.txt")
@@ -139,7 +151,7 @@ def main():
                                stdout=log, stderr=subprocess.STDOUT, timeout=30, check=True)
         config = (output / "ffmpeg-buildconf.txt").read_text(encoding="utf-8", errors="replace")
         report["ffmpegOptions"] = re.findall(r"--(?:enable|disable)-[\w-]+", config)
-        cache = (build / "media-mlt-plus/CMakeCache.txt").read_text(encoding="utf-8")
+        cache = (dependency_root / "media-mlt-plus/CMakeCache.txt").read_text(encoding="utf-8")
         report["mltOptions"] = dict(re.findall(r"^((?:GPL3?|MOD_\w+)):\w+=(.*)$", cache, re.MULTILINE))
         report["isolatedCliPassed"] = True
         report["pendingReleaseChecks"] = ["clean Windows installation and real device workflow",

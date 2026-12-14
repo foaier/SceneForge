@@ -26,15 +26,26 @@ def source(cache, item):
     if not archive.exists():
         temporary = archive.with_suffix(".part")
         request = urllib.request.Request(url, headers={"User-Agent": "SceneForge-Effect-Probe"})
-        with urllib.request.urlopen(request, timeout=40) as response, temporary.open("xb") as output:
-            size = 0
-            while data := response.read(1024 * 1024):
-                size += len(data)
-                if size > 160 * 1024 * 1024:
-                    raise ValueError("Unexpected source size")
-                output.write(data)
-        if hashlib.sha256(temporary.read_bytes()).hexdigest() != digest:
-            raise ValueError("Downloaded source digest mismatch; incomplete archive retained")
+        for attempt in range(3):
+            temporary.unlink(missing_ok=True)
+            try:
+                with urllib.request.urlopen(request, timeout=180) as response, temporary.open("xb") as output:
+                    size = 0
+                    while data := response.read(1024 * 1024):
+                        size += len(data)
+                        if size > 160 * 1024 * 1024:
+                            raise ValueError("Unexpected source size")
+                        output.write(data)
+            except Exception:
+                temporary.unlink(missing_ok=True)
+                if attempt == 2:
+                    raise
+                continue
+            if hashlib.sha256(temporary.read_bytes()).hexdigest() == digest:
+                break
+            temporary.unlink(missing_ok=True)
+            if attempt == 2:
+                raise ValueError("Downloaded source digest mismatch")
         temporary.rename(archive)
     if hashlib.sha256(archive.read_bytes()).hexdigest() != digest:
         raise ValueError("Cached source digest mismatch")
