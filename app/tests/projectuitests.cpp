@@ -142,14 +142,22 @@ public:
             || decoder.exitCode() != 0) return {{"ok", false}};
         const auto decoded = decoder.readAllStandardOutput();
         if (decoded.size() != int(bytes)) return {{"ok", false}};
-        quint64 nonZeroSamples = 0;
+        quint64 nonZeroSamples = 0; quint16 peakSample = 0; long double squareSum = 0;
         for (qsizetype offset = 0; offset + 1 < decoded.size(); offset += 2)
-            if (qFromLittleEndian<qint16>(decoded.constData() + offset) != 0) ++nonZeroSamples;
+        {
+            const auto sample = qFromLittleEndian<qint16>(decoded.constData() + offset);
+            const auto magnitude = static_cast<quint16>(sample < 0 ? -qint32(sample) : sample);
+            peakSample = std::max(peakSample, magnitude);
+            squareSum += static_cast<long double>(sample) * sample;
+            if (sample != 0) ++nonZeroSamples;
+        }
 #else
         return {{"ok", false}};
 #endif
+        const auto sampleCount = bytes / quint32(channels * 2);
         return {{"ok", true}, {"channels", channels}, {"sampleRate", rate}, {"bitsPerSample", 16},
-            {"dataBytes", bytes}, {"sampleCount", bytes / quint32(channels * 2)}, {"nonZeroSamples", qulonglong(nonZeroSamples)}};
+            {"dataBytes", bytes}, {"sampleCount", sampleCount}, {"nonZeroSamples", qulonglong(nonZeroSamples)},
+            {"peak", double(peakSample) / 32768.0}, {"rms", std::sqrt(double(squareSum / (sampleCount * channels))) / 32768.0}};
     }
 
     Q_INVOKABLE QVariantMap readLocalJsonObject(const QString& path) const

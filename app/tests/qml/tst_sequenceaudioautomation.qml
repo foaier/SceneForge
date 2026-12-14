@@ -25,12 +25,14 @@ TestCase {
         appWindow = main.createObject(null); verify(appWindow !== null); appWindow.requestActivate(); tryCompare(appWindow,"active",true)
     }
     function cleanup() {
+        sequenceExportController.cancel(); tryCompare(sequenceExportController,"busy",false,30000); sequenceExportController.reset()
+        sequenceSourceController.cancel(); tryCompare(sequenceSourceController,"busy",false,15000); sequenceSourceController.clearReview()
         if (appWindow) appWindow.destroy(); appWindow = null
         projectController.retrySave(); tryCompare(projectController,"saveStatus","saved",5000); verify(projectController.closeProject())
     }
     function field(d,name) { var c = control(d.contentItem,name); verify(c !== null,name); return c }
-    function editor() {
-        var m = findChild(appWindow,"sequenceManagerDialog"); m.showManager(version); tryCompare(m,"opened",true)
+    function editor(targetVersion) {
+        var m = findChild(appWindow,"sequenceManagerDialog"); m.showManager(targetVersion || version); tryCompare(m,"opened",true)
         control(m.contentItem,"openAudioAutomation").clicked()
         var d = findChild(appWindow,"sequenceAudioAutomationDialog"); tryCompare(d,"opened",true); verify(d.report.ready,d.localError); return d
     }
@@ -42,6 +44,42 @@ TestCase {
         field(d,"previewAudioAutomation").clicked(); verify(d.impact.ready,d.localError); verify(d.impact.canApply)
         var confirm = field(d,"confirmAudioAutomation"); confirm.forceActiveFocus(); tryCompare(confirm,"activeFocus",true); keyClick(Qt.Key_Space)
         verify(confirm.checked); field(d,"applyAudioAutomation").clicked(); compare(d.localError,""); verify(!d.stale)
+    }
+    function addKnownAudioToVersion() {
+        verify(sequenceProbeAvailable && sequencePlaybackAvailable)
+        verify(projectController.createScene())
+        verify(projectController.createShot(projectController.scenes[0].id))
+        verify(projectController.importShotMediaAsset(projectController.shots[0].id,"audio",localAudioExportFixture,"audio_other"))
+        var before = snapshot(), track = before.sequence.audioTracks[0].id
+        var choices = sequenceSourceController.choices(before,"audio"); verify(choices.length > 0)
+        verify(sequenceSourceController.add(before,track,choices[0].key,0,0))
+        tryCompare(sequenceSourceController,"busy",false,30000)
+        compare(sequenceSourceController.status,"completed",sequenceSourceController.message)
+    }
+    function exportMix(targetVersion, label) {
+        var manager = findChild(appWindow,"sequenceManagerDialog"); manager.showManager(targetVersion); tryCompare(manager,"opened",true)
+        control(manager.contentItem,"openSequenceExport").clicked()
+        var dialog = findChild(appWindow,"sequenceExportDialog"); tryCompare(dialog,"opened",true); verify(dialog.planReady,JSON.stringify(dialog.planView))
+        control(dialog.contentItem,"prepareSequenceExport").clicked(); tryCompare(sequenceExportController,"busy",false,90000)
+        compare(sequenceExportController.status,"preview",sequenceExportController.message)
+        var acknowledgement = control(dialog.contentItem,"sequenceExportAcknowledgement")
+        verify(acknowledgement.visible); acknowledgement.forceActiveFocus(); tryCompare(acknowledgement,"activeFocus",true)
+        keyClick(Qt.Key_Space); verify(acknowledgement.checked); verify(sequenceExportController.canExport)
+        var stem = documentExportDirectory + "/audio-mix-ab-" + label + "-" + Date.now()
+        verify(sequenceExportController.exportAudioTo("file:///" + stem.replace(/\\/g,"/")))
+        tryCompare(sequenceExportController,"busy",false,120000)
+        compare(sequenceExportController.status,"completed",sequenceExportController.message)
+        var report = sequenceExportController.report
+        compare(report.versionId,targetVersion)
+        compare(report.container,"wav"); compare(report.audioSampleRate,48000); compare(report.audioChannels,2); compare(report.audioSampleCount,48000)
+        var wav = accessibilityTestProbe.inspectPcmWav(stem + ".wav")
+        verify(wav.ok,"PCM WAV 独立检查失败"); compare(wav.sampleCount,48000); verify(wav.nonZeroSamples > 0)
+        var manifest = accessibilityTestProbe.readLocalJsonObject(stem + ".sceneforge.json")
+        verify(manifest.ok); verify(manifest.object.outputSha256 && manifest.object.outputSha256.length === 64)
+        compare(manifest.object.versionId,targetVersion)
+        verify(manifest.object.sources.some(function(source) { return source.sourceSha256 && source.sourceSha256.length === 64 }))
+        dialog.close(); tryCompare(dialog,"opened",false)
+        return {digest:manifest.object.outputSha256,peak:wav.peak,rms:wav.rms,manifest:manifest.object}
     }
     function test_keysFadesSaveReopenUndo() {
         var d = editor(); addKey(d,0,-12); addKey(d,48000,0)
@@ -84,6 +122,39 @@ TestCase {
         effects = snapshot().sequence.audioTracks[0].effects
         verify(!effects[0].enabled); verify(effects.slice(1).every(function(effect) { return effect.enabled }))
         compare(d.effectLabel("denoise"),qsTr("频谱降噪"))
+    }
+    function test_independentMixVersionsProduceDifferentPcmExports() {
+        addKnownAudioToVersion()
+        var originalVersion = version
+        var manager = findChild(appWindow,"sequenceManagerDialog"); manager.showManager(originalVersion); tryCompare(manager,"opened",true)
+        field(manager,"sequenceVersionName").text = "混音版本 B"
+        field(manager,"copySequence").clicked()
+        var alternateVersion = manager.selectedVersion
+        verify(alternateVersion.length > 0 && alternateVersion !== originalVersion)
+        verify(manager.sequence.name.indexOf("混音版本 B") === 0)
+
+        var d = editor(alternateVersion)
+        var trackIndex = d.report.targets.findIndex(function(target) { return target.kind === "track" })
+        verify(trackIndex >= 0)
+        var targets = field(d,"audioAutomationTarget"); targets.currentIndex = trackIndex; targets.activated(trackIndex)
+        field(d,"audioAutomationParameter").currentIndex = 0; field(d,"audioAutomationParameter").activated(0)
+        field(d,"audioAutomationValue").text = "-12"; field(d,"audioAutomationSetBase").clicked(); compare(d.localError,"")
+        save(d); compare(d.baseline.sequence.versionId,alternateVersion)
+        compare(snapshot().sequence.audioTracks[0].automation,undefined)
+        var originalAfterEdit = projectController.editSequenceSnapshot(originalVersion)
+        verify(originalAfterEdit.sequence); compare(originalAfterEdit.sequence.audioTracks[0].automation,undefined)
+        compare(JSON.stringify(originalAfterEdit.sequence.audioTracks[0].effects || []),"[]")
+        compare(JSON.stringify(projectController.editSequenceSnapshot(alternateVersion).sequence.audioTracks[0].automation.gainDb.value),"-12")
+        d.close(); tryCompare(d,"opened",false)
+
+        var beforeExports = JSON.stringify(projectController.editSequenceSnapshot(originalVersion).sequence)
+        var mixA1 = exportMix(originalVersion,"A-before")
+        var mixB = exportMix(alternateVersion,"B-attenuated")
+        var mixA2 = exportMix(originalVersion,"A-after")
+        verify(mixA1.digest !== mixB.digest,"不同版本摘要／峰值：A=" + mixA1.digest + "/" + mixA1.peak + ", B=" + mixB.digest + "/" + mixB.peak)
+        compare(mixA1.digest,mixA2.digest,"原版本 A 在编辑／导出版本 B 前后必须保持相同的 PCM 输出")
+        compare(mixA1.manifest.sources[0].sourceSha256,mixB.manifest.sources[0].sourceSha256)
+        compare(JSON.stringify(projectController.editSequenceSnapshot(originalVersion).sequence),beforeExports)
     }
     function test_invalidStaleLocksKeyboard() {
         var d = editor(); addKey(d,0,-12)
