@@ -149,7 +149,7 @@ Dialog {
     }
     Dialog {
         id: removeConfirmation; objectName: "removeSequenceSubtitleConfirmation"
-        parent: Overlay.overlay; anchors.centerIn: parent; modal: true; title: qsTr("移除字幕关联")
+        parent: Overlay.overlay; anchors.centerIn: parent; modal: true; closePolicy: Popup.CloseOnEscape; title: qsTr("移除字幕关联")
         width: Math.min(440, parent.width - 32); height: Math.min(220, parent.height - 32); palette: dialog.palette
         background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
         contentItem: Label { text: qsTr("只移除当前剪辑中的这条字幕关联，独立字幕、录音和其他剪辑版本仍保留。"); wrapMode: Text.Wrap }

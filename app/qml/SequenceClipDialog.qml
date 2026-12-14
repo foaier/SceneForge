@@ -13,6 +13,8 @@ Dialog {
     property string positionMode: "frames"
     property var positionModes: []
     property string groupImpact: ""
+    property string reviewTrackName: ""
+    property double reviewFrame: -1
     readonly property var sequenceRate: baseline.sequence ? baseline.sequence.frameRate : ({numerator: 25, denominator: 1})
     readonly property var sourceRate: clipData.sourceRate || sequenceRate
     signal saved()
@@ -22,8 +24,10 @@ Dialog {
     palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
     palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
     background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
-    function showClip(state, value, type) {
+    function showClip(state, value, type, frame, trackName) {
         baseline = state; clipData = value; mediaType = type; localError = ""
+        reviewFrame = Number.isFinite(frame) && Math.floor(frame) === frame ? frame : -1
+        reviewTrackName = reviewFrame >= 0 ? String(trackName || "") : ""
         var organization = projects.editSequenceGroups(state)
         groupImpact = (organization.groups || []).filter(function(g) { return g.memberIds.indexOf(value.id) >= 0 }).map(function(g) {
             return g.name + " · " + (g.uses || []).map(function(u) { return (u.episodeTitle || "") + " · " + (u.language || "") + " · " + u.versionName + " / " + u.groupName }).join("；")
@@ -85,6 +89,9 @@ Dialog {
         contentWidth: availableWidth; clip: true
         ColumnLayout {
             width: scroll.availableWidth; spacing: 10
+            Label { objectName: "sequenceClipReviewLocation"; Layout.fillWidth: true; visible: dialog.reviewFrame >= 0; wrapMode: Text.Wrap; textFormat: Text.PlainText
+                text: qsTr("检查位置：轨道 %1 · 序列帧 %2。下方仍编辑片段的源入出点和序列起点。")
+                    .arg(dialog.reviewTrackName).arg(dialog.reviewFrame) }
             Label { Layout.fillWidth: true; visible: dialog.groupImpact.length > 0; wrapMode: Text.Wrap; textFormat: Text.PlainText
                 text: qsTr("此片段所属单元及关联版本：\n%1\n修改只作用于当前版本的此片段，其他复用实例保留独立内容。").arg(dialog.groupImpact) }
             Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText

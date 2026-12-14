@@ -136,6 +136,55 @@ void plans(Fixture& f)
     for (auto& track : sequence.videoTracks) for (auto& clip : track.clips) clip.sourceRate = sequence.frameRate;
     require(makeSequencePreviewPlan(sequence, 7, 17, 320, &result, &error), error);
     require(result.firstSample == 11211 && result.endSample == 27227, "fractional boundaries drifted");
+
+    const auto checkUnavailableAsset = [&](const QVariantMap& sourceBaseline, const QString& sourceName, const QString& mediaType,
+                                           const QString& expectedClipId, const QString& expectedTrackId,
+                                           const QString& expectedStatus, qint64 expectedFrame) {
+        QVariantMap asset;
+        for (const auto& value : f.projects.mediaAssets()) {
+            const auto item = value.toMap();
+            if (item.value("sourceName").toString() == sourceName) { asset = item; break; }
+        }
+        require(!asset.isEmpty(), "preview fixture asset not found: " + sourceName);
+        const auto path = QDir(f.projects.currentProjectPath()).filePath(asset.value("relativePath").toString());
+        const auto original = bytes(path);
+        if (expectedStatus == "missing") require(QFile::remove(path), "could not remove project-owned fixture asset");
+        else {
+            require(original.size() > 1, "fixture asset is too small for the size-change check");
+            QFile changed(path); require(changed.open(QIODevice::WriteOnly | QIODevice::Truncate)
+                && changed.write(original.left(original.size() - 1)) == original.size() - 1, "change project-owned fixture asset size");
+            changed.close();
+        }
+        const auto planWithMissingMedia = f.preview.plan(sourceBaseline, 0, -1, 320);
+        if (QFile::exists(path)) require(QFile::remove(path), "remove project-owned fixture mutation before restore");
+        QFile restore(path);
+        require(restore.open(QIODevice::WriteOnly | QIODevice::NewOnly) && restore.write(original) == original.size(), "restore project-owned fixture asset");
+        restore.close();
+        require(planWithMissingMedia.value("ready").toBool(), "missing physical media should remain inspectable: " + planWithMissingMedia.value("error").toString());
+        const auto missing = planWithMissingMedia.value("missingMediaIssues").toList();
+        const auto issue = std::find_if(missing.cbegin(), missing.cend(), [&](const auto& value) {
+            const auto item = value.toMap();
+            return item.value("clipId").toString() == expectedClipId;
+        });
+        require(issue != missing.cend(), "missing media issue omitted its referencing clip");
+        const auto item = issue->toMap();
+        require(item.value("trackId").toString() == expectedTrackId && item.value("mediaType").toString() == mediaType
+            && item.value("status").toString() == expectedStatus && item.value("sequenceFrame").toLongLong() == expectedFrame,
+            "missing media issue lost exact track, type, status or sequence frame");
+    };
+    const auto baseline = f.baseline();
+    const auto sequenceValue = baseline.value("sequence").toMap();
+    const auto videoTrack = sequenceValue.value("videoTracks").toList().first().toMap();
+    const auto videoClip = videoTrack.value("clips").toList().first().toMap();
+    checkUnavailableAsset(baseline, "red.mp4", "video", videoClip.value("id").toString(), videoTrack.value("id").toString(), "missing", 0);
+    checkUnavailableAsset(baseline, "red.mp4", "video", videoClip.value("id").toString(), videoTrack.value("id").toString(), "size_changed", 0);
+    const auto audioTrack = sequenceValue.value("audioTracks").toList().first().toMap();
+    const auto audioClip = audioTrack.value("clips").toList().first().toMap();
+    const auto movedAudioClip = audioClip.value("id").toString();
+    require(f.projects.changeEditSequenceClip(baseline, movedAudioClip, {{"start", qint64(9600)}}), f.projects.errorMessage());
+    const auto shiftedBaseline = f.baseline();
+    checkUnavailableAsset(shiftedBaseline, "silence.wav", "audio", movedAudioClip, audioTrack.value("id").toString(), "missing", 5);
+    require(f.projects.changeEditSequenceClip(f.baseline(), movedAudioClip, {{"start", qint64(0)}}), f.projects.errorMessage());
 }
 void frameAnalysis()
 {
@@ -191,6 +240,39 @@ void frameAnalysis()
     }
     require(aspectRisk && subtitleRisk && graphicRisk,
         "Timeline context risks did not identify mismatched display aspect and overlapping subtitle/title boxes at exact frames");
+
+    auto gapSequence = sequence;
+    gapSequence.videoTracks[0].clips[0].timelineFrames = 5;
+    auto laterClip = gapSequence.videoTracks[0].clips[0];
+    laterClip.id = "later-video-clip"; laterClip.startFrame = 18; laterClip.timelineFrames = 12;
+    gapSequence.videoTracks[0].clips.append(laterClip);
+    const auto gapContext = analyzeSequencePreviewContext(gapSequence, {source}, {}, 10, 30);
+    bool exactPictureGap = false;
+    for (const auto& item : gapContext["findings"].toList()) {
+        const auto finding = item.toMap();
+        if (finding["rule"] == "picture_gap")
+            exactPictureGap = finding["firstFrame"] == 15 && finding["endFrame"] == 18
+                && finding["sequenceFrame"] == 15 && finding["requiresHumanReview"].toBool()
+                && finding["message"].toString().contains("时间线空隙");
+    }
+    require(exactPictureGap, "An uncovered timeline interval was not reported separately from near-black source frames");
+    auto coveringTrack = gapSequence.videoTracks[0];
+    coveringTrack.id = "covering-track"; coveringTrack.name = "覆盖画面";
+    coveringTrack.clips[0].id = "covering-clip"; coveringTrack.clips[0].startFrame = 15;
+    coveringTrack.clips[0].timelineFrames = 3;
+    gapSequence.videoTracks.append(coveringTrack);
+    const auto coveredGapContext = analyzeSequencePreviewContext(gapSequence, {source}, {}, 10, 30);
+    const auto coveredGapFindings = coveredGapContext["findings"].toList();
+    require(std::none_of(coveredGapFindings.cbegin(), coveredGapFindings.cend(),
+        [](const auto& item) { return item.toMap()["rule"] == "picture_gap"; }),
+        "A clip on another visible video track did not cover the apparent picture gap");
+    gapSequence.videoTracks[1].visible = false;
+    const auto hiddenCoverageContext = analyzeSequencePreviewContext(gapSequence, {source}, {}, 10, 30);
+    const auto hiddenCoverageFindings = hiddenCoverageContext["findings"].toList();
+    require(std::any_of(hiddenCoverageFindings.cbegin(), hiddenCoverageFindings.cend(), [](const auto& item) {
+        const auto finding = item.toMap();
+        return finding["rule"] == "picture_gap" && finding["firstFrame"] == 15 && finding["endFrame"] == 18;
+    }), "A hidden track incorrectly counted as visible picture coverage");
 
     auto syncSequence = sequence;
     SequenceAudioTrack syncAudioTrack; syncAudioTrack.id = "sync-audio-track"; syncAudioTrack.name = "现场声音";
@@ -345,7 +427,7 @@ void actualPlayback(Fixture& f)
     require(signalReport["sampleRate"] == 48000 && hasSilentChannel,
         "Verified sequence mix did not expose channel-localized signal findings");
     const auto videoReport=f.preview.report()["videoFrameAnalysis"].toMap();
-    bool blackGap=false;
+    bool blackGap=false, explicitPictureGap=false;
     const auto videoTracks = savedSequence["videoTracks"].toList();
     const auto firstVideoClip = videoTracks[0].toMap()["clips"].toList()[0].toMap();
     const auto secondVideoClip = videoTracks[0].toMap()["clips"].toList()[1].toMap();
@@ -359,8 +441,19 @@ void actualPlayback(Fixture& f)
             blackGap=hasTarget(firstVideoClip)&&hasTarget(secondVideoClip);
         }
     }
-    require(videoReport["state"]=="complete"&&videoReport["analyzedFrames"]==70&&blackGap,
-        "Actual prepared sequence frames did not report the black edit gap");
+    for (const auto& entry : videoReport["findings"].toList()) if (entry.toMap()["rule"] == "picture_gap") {
+        const auto finding = entry.toMap();
+        if (finding["firstFrame"].toLongLong() == 25 && finding["endFrame"].toLongLong() == 30) {
+            const auto targets = finding["editTargets"].toList();
+            const auto hasTarget = [&](const QVariantMap& clip) {
+                return std::any_of(targets.cbegin(), targets.cend(), [&](const auto& target) { return target.toMap()["clipId"] == clip["id"]; });
+            };
+            explicitPictureGap = finding["sequenceFrame"].toLongLong() == 25
+                && hasTarget(firstVideoClip) && hasTarget(secondVideoClip);
+        }
+    }
+    require(videoReport["state"]=="complete"&&videoReport["analyzedFrames"]==70&&blackGap&&explicitPictureGap,
+        "Actual prepared sequence did not report and locate its explicit black picture gap");
     require(f.baseline() == saved && bytes(f.red) == red && bytes(f.blue) == blue && bytes(f.wave) == wave, "preview changed saved state/originals");
     std::cout << "Device playback: " << f.preview.report()["publishedVideoFrames"].toLongLong() << " published, "
         << f.preview.report()["skippedVideoFrames"].toLongLong() << " frames skipped by device-position callbacks.\n";

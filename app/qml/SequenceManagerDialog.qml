@@ -20,6 +20,9 @@ Dialog {
     property string selectedVersion: ""
     property bool stale: false
     property string localError: ""
+    property string reviewTargetTrackId: ""
+    property string reviewTargetClipId: ""
+    property double reviewTargetFrame: -1
     signal originRequested(var target, var returnTarget)
     readonly property var sequence: baseline.sequence || ({})
     readonly property bool editable: Boolean(sequence.versionId) && !stale && !projects.audioIoBusy
@@ -32,6 +35,7 @@ Dialog {
     palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
     background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     function refresh(version) {
+        reviewTargetTrackId = ""; reviewTargetClipId = ""; reviewTargetFrame = -1
         if (version !== undefined) selectedVersion = version
         var list = projects.editSequences
         if (!list.some(function(s) { return s.versionId === selectedVersion })) selectedVersion = list.length ? list[0].versionId : ""
@@ -45,6 +49,11 @@ Dialog {
     function showManager(version) { refresh(version); open() }
     function showOrigins(version, contentId) { refresh(version); open(); originsDialog.showOrigins(baseline, contentId) }
     function applyEditResult(ok) { if (ok) refresh(); else localError = projects.errorMessage }
+    function locateReviewTarget(trackId, clipId, mediaType, frame) {
+        if (!Number.isFinite(frame) || Math.floor(frame) !== frame) return
+        reviewTargetTrackId = trackId; reviewTargetClipId = clipId; reviewTargetFrame = frame
+        localError = ""
+    }
     function label(assetId) {
         var found = projects.mediaAssets.find(function(a) { return a.id === assetId })
         return found ? found.sourceName : qsTr("原素材登记缺失")
@@ -84,7 +93,14 @@ Dialog {
             var track = tracks.find(function(item) { return item.id === trackId })
             var clip = track ? track.clips.find(function(item) { return item.id === clipId }) : null
             if (!clip) { dialog.localError = qsTr("问题对应的轨道片段已变化；请重新读取剪辑版本。"); return }
-            previewDialog.close(); clipEditor.showClip(dialog.baseline, clip, mediaType)
+            previewDialog.close(); clipEditor.showClip(dialog.baseline, clip, mediaType, frame, track.name)
+        }
+        onLocateMissingMediaRequested: function(trackId, clipId, mediaType, frame) {
+            var tracks = mediaType === "video" ? dialog.sequence.videoTracks : dialog.sequence.audioTracks
+            var track = tracks.find(function(item) { return item.id === trackId })
+            var clip = track ? track.clips.find(function(item) { return item.id === clipId }) : null
+            if (!clip) { dialog.localError = qsTr("缺失素材对应的轨道片段已变化；请重新读取剪辑版本。"); return }
+            dialog.locateReviewTarget(trackId, clipId, mediaType, frame)
         } }
     SequenceSubtitleDialog { id: subtitleDialog; projects: dialog.projects; onSaved: dialog.refresh()
         onEditStyle: function(baseline, bindingId) { subtitleStyleDialog.showEditor(baseline, bindingId) }
@@ -208,6 +224,14 @@ Dialog {
                     Button { objectName: "openSequenceGraphics"; text: qsTr("图片、标题与图形…"); enabled: dialog.editable; onClicked: graphicsDialog.showGraphics(dialog.baseline) }
                     Button { objectName: "openAudioAutomation"; text: qsTr("声音自动化…"); Accessible.name: text; enabled: dialog.editable; onClicked: audioAutomationDialog.showEditor(dialog.baseline, "") }
                 }
+                Label { objectName: "sequenceReviewTargetLocation"; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
+                    visible: dialog.reviewTargetFrame >= 0
+                    text: {
+                        var track = dialog.tracks.find(function(item) { return item.id === dialog.reviewTargetTrackId }) || ({})
+                        var clip = (track.clips || []).find(function(item) { return item.id === dialog.reviewTargetClipId }) || ({})
+                        return qsTr("已定位：%1 · 轨道 %2 · 片段 %3").arg(qsTr("序列帧 %1").arg(dialog.reviewTargetFrame))
+                            .arg(track.name || qsTr("未知轨道")).arg(clip.source ? dialog.label(clip.source.assetId) : qsTr("未知片段"))
+                    } }
                 Repeater {
                     model: dialog.projects.editSequences.filter(function(s) { return s.versionId === dialog.selectedVersion })
                     delegate: ColumnLayout {
@@ -237,17 +261,25 @@ Dialog {
                                 Button { text: qsTr("移除轨道"); enabled: dialog.editable; onClicked: removeDialog.ask("track", trackCard.modelData.id, trackCard.modelData.name) }
                             }
                             Rectangle {
-                                Layout.fillWidth: true; height: 34; color: "#151619"; clip: true
+                                id: trackTimeline; Layout.fillWidth: true; height: 34; color: "#151619"; clip: true
                                 Repeater {
                                     model: trackCard.modelData.clips
                                     delegate: Rectangle {
                                         required property var modelData
+                                        objectName: modelData.id === dialog.reviewTargetClipId ? "sequenceReviewTargetClip_" + modelData.id : ""
                                         x: dialog.clipStart(modelData, trackCard.modelData.type) / Math.max(.001, dialog.durationSeconds()) * parent.width
                                         width: Math.max(2, dialog.clipLength(modelData, trackCard.modelData.type) / Math.max(.001, dialog.durationSeconds()) * parent.width)
                                         height: 26; y: 4; radius: 2; color: trackCard.modelData.type === "video" ? "#527590" : "#6C805F"
                                         opacity: trackCard.modelData.enabled && !modelData.muted ? 1 : .35
+                                        border.width: modelData.id === dialog.reviewTargetClipId ? 2 : 0
+                                        border.color: "#FFCE85"
                                     }
                                 }
+                                Rectangle { objectName: dialog.reviewTargetTrackId === trackCard.modelData.id ? "sequenceReviewTargetPlayhead_" + trackCard.modelData.id : ""
+                                    visible: dialog.reviewTargetTrackId === trackCard.modelData.id && dialog.reviewTargetFrame >= 0
+                                    x: dialog.reviewTargetFrame * dialog.sequence.frameRate.denominator / dialog.sequence.frameRate.numerator
+                                        / Math.max(.001, dialog.durationSeconds()) * parent.width
+                                    y: 0; width: 2; height: parent.height; color: "#FFCE85" }
                             }
                             Label { visible: trackCard.modelData.clips.length === 0; text: qsTr("空轨道 · 添加真实媒体片段后可调整位置和裁剪范围") }
                             Repeater {

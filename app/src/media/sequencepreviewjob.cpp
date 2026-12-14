@@ -30,7 +30,7 @@ QVariantList videoEditTargets(const project::EditSequenceDraft& sequence, qint64
 {
     QVariantList targets;
     QVariantMap previous, next; qint64 previousDistance = std::numeric_limits<qint64>::max(), nextDistance = std::numeric_limits<qint64>::max();
-    for (const auto& track : sequence.videoTracks) for (const auto& clip : track.clips) {
+    for (const auto& track : sequence.videoTracks) if (track.visible) for (const auto& clip : track.clips) {
         const auto clipEnd = clip.startFrame + project::sequenceVideoFrameCount(clip, sequence.frameRate);
         const QVariantMap target{{"trackId", track.id}, {"trackName", track.name}, {"clipId", clip.id}, {"mediaType", "video"}};
         if (firstFrame < clipEnd && endFrame > clip.startFrame) targets.append(target);

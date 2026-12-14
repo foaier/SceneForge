@@ -40,6 +40,8 @@ public:
         bool reuseCache = false, bool useVideoProxies = false, const QString& multicamGroupId = {}, bool bypassAudioEffects = false);
     Q_INVOKABLE bool confirmLimited(const QString& digest, bool accepted);
     Q_INVOKABLE bool setFindingReview(const QString& findingId, const QString& status, const QString& reason = {});
+    Q_INVOKABLE bool setFindingReviewForVersion(const QVariantMap& baseline, const QString& findingId,
+        const QString& status, const QString& reason = {});
     Q_INVOKABLE bool clearCache();
     Q_INVOKABLE void pause(bool paused);
     Q_INVOKABLE bool seekFrame(double frame);

@@ -166,9 +166,11 @@ TestCase {
         tryCompare(sequenceSourceController, "busy", false, 15000); compare(sequenceSourceController.status, "cancelled")
         compare(projectController.editSequences[0].audioTracks[0].clips.length, 0)
     }
-    function test_keyboardAndNarrowWindow() {
+    function test_keyboardAtMinimumWindowSize() {
         var manager = openManager(); create(manager); add(manager)
-        appWindow.width = 800; appWindow.height = 600
+        appWindow.width = appWindow.minimumWidth; appWindow.height = appWindow.minimumHeight
+        tryCompare(appWindow, "width", appWindow.minimumWidth)
+        tryCompare(appWindow, "height", appWindow.minimumHeight)
         var dialog = openClip(manager)
         for (var name of ["sequenceClipIn", "sequenceClipOut", "sequenceClipStart", "sequenceClipGain", "sequenceClipMuted"]) {
             var item = control(dialog.contentItem, name)
@@ -203,10 +205,21 @@ TestCase {
         var videoFindings = sequencePreviewController.report.videoFrameAnalysis.findings
         var blackFrame = videoFindings.find(function(item) { return item.rule === "near_black" })
         verify(!!blackFrame)
-        control(dialog.contentItem, "locateSequenceVideoFinding_0").clicked()
+        var blackFindingIndex = videoFindings.findIndex(function(item) { return item.rule === "near_black" })
+        var pictureGap = videoFindings.find(function(item) { return item.rule === "picture_gap" })
+        verify(!!pictureGap)
+        compare(pictureGap.firstFrame, 0); compare(pictureGap.endFrame, 20)
+        var pictureGapFrame = pictureGap.sequenceFrame
+        var pictureGapIndex = videoFindings.findIndex(function(item) { return item.rule === "picture_gap" })
+        control(dialog.contentItem, "locateSequenceVideoFinding_" + blackFindingIndex).clicked()
         tryCompare(sequencePreviewController, "busy", false, 30000)
         compare(sequencePreviewController.report.firstFrame, blackFrame.sequenceFrame)
         compare(sequencePreviewController.report.endFrame, blackFrame.sequenceFrame + 1)
+        verify(control(dialog.contentItem, "locateSequenceVideoFinding_" + pictureGapIndex) !== null)
+        control(dialog.contentItem, "locateSequenceVideoFinding_" + pictureGapIndex).clicked()
+        tryCompare(sequencePreviewController, "busy", false, 30000)
+        compare(sequencePreviewController.report.firstFrame, pictureGapFrame)
+        compare(sequencePreviewController.report.endFrame, pictureGapFrame + 1)
         var issue = audioFindings[0]
         control(dialog.contentItem, "locateSequenceAudioFinding_0").clicked()
         tryCompare(sequencePreviewController, "busy", false, 30000)
@@ -223,6 +236,31 @@ TestCase {
         compare(sequencePreviewController.report.playedSamples, 19200)
         verify(projectController.renameEditSequence(manager.baseline, "预览后修改"))
         verify(dialog.stale); verify(!sequencePreviewController.frameAvailable); verify(!sequencePreviewController.report.playbackCompleted)
+    }
+    function test_missingMediaCanLocateTrackFrameAndOpenClipEditor() {
+        if (!sequenceProbeAvailable) skip("本机未配置实际媒体探测工作进程")
+        var manager = openManager(); create(manager); add(manager)
+        var track = manager.sequence.audioTracks[0], clip = track.clips[0]
+        var issue = {clipId:clip.id, trackId:track.id, trackName:track.name, assetId:clip.source.assetId,
+            assetName:"缺失素材.wav", mediaType:"audio", sequenceFrame:5, status:"missing", message:"素材文件缺失：缺失素材.wav。"}
+        var dialog = preview(manager), plan = JSON.parse(JSON.stringify(dialog.previewPlan))
+        plan.missingMediaIssues = [issue]; dialog.previewPlan = plan
+        verify(control(dialog.contentItem, "sequencePreviewMissingMediaSummary").visible)
+        control(dialog.contentItem, "locateMissingSequenceMedia_0").clicked()
+        tryCompare(dialog, "visible", false)
+        compare(manager.reviewTargetTrackId, track.id); compare(manager.reviewTargetClipId, clip.id); compare(manager.reviewTargetFrame, 5)
+        verify(control(manager.contentItem, "sequenceReviewTargetLocation").visible)
+        verify(control(manager.contentItem, "sequenceReviewTargetClip_" + clip.id) !== null)
+        verify(control(manager.contentItem, "sequenceReviewTargetPlayhead_" + track.id).visible)
+
+        dialog = preview(manager); plan = JSON.parse(JSON.stringify(dialog.previewPlan))
+        plan.missingMediaIssues = [issue]; dialog.previewPlan = plan
+        control(dialog.contentItem, "editMissingSequenceMedia_0").clicked()
+        tryCompare(dialog, "visible", false)
+        var editor = findChild(appWindow, "sequenceClipDialog"); tryCompare(editor, "opened", true)
+        compare(editor.mediaType, "audio"); compare(editor.clipData.id, clip.id)
+        compare(editor.reviewTrackName, track.name); compare(editor.reviewFrame, 5)
+        verify(control(editor.contentItem, "sequenceClipReviewLocation").visible)
     }
     function test_aspectRatioFindingJumpsToVideoClip() {
         if (!sequencePlaybackAvailable || !sequenceProbeAvailable) skip("本机未配置实际序列媒体工作进程")
@@ -364,7 +402,8 @@ TestCase {
         compare(sequencePreviewController.report.audioSignalAnalysis.findings[0].id, finding.id)
         compare(sequencePreviewController.report.audioSignalAnalysis.findings[0].reviewStatus, "")
         compare(sequencePreviewController.report.versionFindings.runs.length, 1)
-        compare(sequencePreviewController.report.versionFindings.findings.length, 3)
+        compare(sequencePreviewController.report.versionFindings.findings.length, 4)
+        verify(sequencePreviewController.report.versionFindings.findings.some(function(item) { return item.rule === "picture_gap" }))
         verify(control(dialog.contentItem, "sequenceVersionReviewWorkspace").visible)
         verify(control(dialog.contentItem, "sequenceVersionReviewWorkspace").children.length > 0)
         var audioAnalysis = sequencePreviewController.report.audioSignalAnalysis
@@ -374,13 +413,22 @@ TestCase {
         dialog = preview(manager)
         compare(dialog.versionWorkspace.ready, true)
         compare(dialog.versionWorkspace.runs.length, 1)
-        compare(dialog.versionWorkspace.findings.length, 3)
+        compare(dialog.versionWorkspace.findings.length, 4)
+        verify(dialog.versionWorkspace.findings.some(function(item) { return item.rule === "picture_gap" }))
         var savedAudioMethod = dialog.versionWorkspace.runs[0].analysis.audioMethod
         verify(savedAudioMethod.indexOf("ITU-R BS.1770-4") >= 0)
         verify(savedAudioMethod.indexOf("4× cubic inter-sample estimate") >= 0)
         verify(savedAudioMethod.indexOf(audioAnalysis.dialogueBalanceMethod) >= 0)
         verify(savedAudioMethod.indexOf(audioAnalysis.coordinateBasis) >= 0)
         verify(control(dialog.contentItem, "sequenceVersionReviewWorkspace").visible)
+        var pictureGapIndex = dialog.versionWorkspace.findings.findIndex(function(item) { return item.rule === "picture_gap" })
+        verify(pictureGapIndex >= 0)
+        control(dialog.contentItem, "ignoreVersionFinding_" + pictureGapIndex).clicked()
+        compare(dialog.versionWorkspace.findings[pictureGapIndex].reviewStatus, "ignored")
+        control(dialog.contentItem, "closeVersionFinding_" + pictureGapIndex).clicked()
+        compare(dialog.versionWorkspace.findings[pictureGapIndex].reviewStatus, "addressed")
+        control(dialog.contentItem, "reopenVersionFinding_" + pictureGapIndex).clicked()
+        compare(dialog.versionWorkspace.findings[pictureGapIndex].reviewStatus, "")
         control(dialog.footer, "startSequencePreview").clicked(); tryCompare(sequencePreviewController, "busy", false, 30000)
         compare(sequencePreviewController.status, "completed", sequencePreviewController.message)
         control(dialog.contentItem, "editSequenceAudioFinding_0_" + clipId).clicked()

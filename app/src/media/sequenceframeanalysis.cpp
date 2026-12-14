@@ -220,6 +220,40 @@ QVariantMap analyzeSequencePreviewContext(const project::EditSequenceDraft& sequ
     for (const auto& source : sources) if (source.probe.mediaType == "video")
         videoBySource.insert(source.assetId + QLatin1Char('\x1f') + QString::number(source.probe.streamIndex), &source.probe);
 
+    // Report timeline intervals with no visible video clip separately from pixel-based
+    // near-black findings. A black frame inside a clip may be intentional; a coverage gap
+    // is an exact structural fact and can be reviewed at the sequence-frame level.
+    QList<QPair<qint64, qint64>> pictureCoverage;
+    QVariantList visibleVideoTrackIds;
+    for (const auto& track : sequence.videoTracks) {
+        if (!track.visible) continue;
+        visibleVideoTrackIds.append(track.id);
+        for (const auto& clip : track.clips) {
+            const auto clipEnd = clip.startFrame + project::sequenceVideoFrameCount(clip, sequence.frameRate);
+            const auto overlapFirst = std::max(firstFrame, clip.startFrame);
+            const auto overlapEnd = std::min(endFrame, clipEnd);
+            if (overlapFirst < overlapEnd) pictureCoverage.append({overlapFirst, overlapEnd});
+        }
+    }
+    std::sort(pictureCoverage.begin(), pictureCoverage.end(), [](const auto& left, const auto& right) {
+        return left.first == right.first ? left.second < right.second : left.first < right.first;
+    });
+    const auto addPictureGap = [&](qint64 gapFirst, qint64 gapEnd) {
+        return append({{"rule", "picture_gap"}, {"firstFrame", gapFirst}, {"endFrame", gapEnd},
+            {"sequenceFrame", gapFirst}, {"mediaType", "video"}, {"visibleVideoTrackIds", visibleVideoTrackIds},
+            {"message", QStringLiteral("此区间没有可见画面片段覆盖；这是时间线空隙，不等同于素材内黑帧。若非有意留白，请检查相邻画面轨道和剪辑位置。")},
+            {"requiresHumanReview", true}});
+    };
+    qint64 pictureCursor = firstFrame;
+    for (const auto& coverage : pictureCoverage) {
+        if (coverage.first > pictureCursor && !addPictureGap(pictureCursor, coverage.first))
+            return {{"findings", findings}, {"truncated", truncated}, {"layoutComparisons", layoutComparisons}};
+        pictureCursor = std::max(pictureCursor, coverage.second);
+        if (pictureCursor >= endFrame) break;
+    }
+    if (pictureCursor < endFrame && !addPictureGap(pictureCursor, endFrame))
+        return {{"findings", findings}, {"truncated", truncated}, {"layoutComparisons", layoutComparisons}};
+
     const long double sequenceAspect = static_cast<long double>(sequence.width) / sequence.height;
     QSet<QString> videoIds, audioIds;
     for (const auto& track : sequence.videoTracks) for (const auto& clip : track.clips) videoIds.insert(clip.id);
@@ -340,6 +374,6 @@ QVariantMap analyzeSequencePreviewContext(const project::EditSequenceDraft& sequ
     }
     return {{"findings", findings}, {"truncated", truncated}, {"layoutComparisons", layoutComparisons},
         {"aspectRelativeThreshold", 0.005},
-        {"method", QStringLiteral("素材显示比例按已核验的像素宽高与像素显示比例计算；相对序列画幅差异大于 0.5% 时提示。视听同步线索只报告已确认同步组成员相对保存基准的结构性偏移，不检测口型或声学同步。字幕碰撞只比较可见字幕／图形的静态归一化框与共同时间范围，最多比较 250000 对；不推断实际字形、动画位置或艺术意图。")}};
+        {"method", QStringLiteral("画面空隙按所选范围内所有可见视频轨道的片段覆盖区间取并集确定；素材显示比例按已核验的像素宽高与像素显示比例计算，相对序列画幅差异大于 0.5% 时提示。视听同步线索只报告已确认同步组成员相对保存基准的结构性偏移，不检测口型或声学同步。字幕碰撞只比较可见字幕／图形的静态归一化框与共同时间范围，最多比较 250000 对；不推断实际字形、动画位置或艺术意图。")}};
 }
 }

@@ -2,11 +2,14 @@
 #include "sequencepicturecache.h"
 #include "sequencemulticamview.h"
 #include "../project/projectcontroller.h"
+#include "../project/shotmediaasset.h"
 #include "../project/sequencesubtitles.h"
 #include "../project/sequenceinputs.h"
+#include "frametime.h"
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
+#include <QFileInfo>
 #include <QStringList>
 #include <cmath>
 #include <algorithm>
@@ -78,6 +81,27 @@ QVariantMap SequencePreviewController::plan(const QVariantMap& baseline, double 
     QVariantList issues;
     for (const auto& issue : inputs.issues) issues.append(QVariantMap{{"clipId", issue.clipId}, {"code", issue.code}, {"message", issue.message}});
     result.insert("sourceIssues", issues); result.insert("duckedClips", multicamGroupId.isEmpty() ? inputs.duckedClipIds.size() : 0);
+    QVariantList missingMediaIssues;
+    const auto appendUnavailableMedia = [&](const QString& trackId, const QString& trackName, const QString& clipId,
+            const QString& assetId, const QString& mediaType, qint64 sequenceFrame) {
+        const auto asset = std::find_if(inputs.assets.cbegin(), inputs.assets.cend(), [&](const auto& item) { return item.id == assetId; });
+        if (asset == inputs.assets.cend() || !project::shotMediaAssetFile(info.path, *asset).isEmpty()) return;
+        const QFileInfo storedFile(QDir(info.path).filePath(asset->relativePath));
+        const bool existsAsFile = storedFile.exists() && storedFile.isFile();
+        const QString status = existsAsFile ? QStringLiteral("size_changed") : QStringLiteral("missing");
+        const QString message = existsAsFile
+            ? QStringLiteral("素材大小已变化：%1（登记 %2 字节，当前 %3 字节）。").arg(asset->sourceName).arg(asset->fileSize).arg(storedFile.size())
+            : QStringLiteral("素材文件缺失：%1（登记 %2 字节）。").arg(asset->sourceName).arg(asset->fileSize);
+        missingMediaIssues.append(QVariantMap{{"clipId", clipId}, {"trackId", trackId}, {"trackName", trackName},
+            {"assetId", assetId}, {"assetName", asset->sourceName}, {"mediaType", mediaType},
+            {"sequenceFrame", sequenceFrame}, {"status", status}, {"message", message}});
+    };
+    const FrameTime sequenceClock(inputs.sequence.frameRate);
+    for (const auto& track : inputs.sequence.videoTracks) for (const auto& clip : track.clips)
+        appendUnavailableMedia(track.id, track.name, clip.id, clip.source.assetId, QStringLiteral("video"), clip.startFrame);
+    for (const auto& track : inputs.sequence.audioTracks) for (const auto& clip : track.clips)
+        appendUnavailableMedia(track.id, track.name, clip.id, clip.source.assetId, QStringLiteral("audio"), sequenceClock.frameAtSample(clip.startSample, 48000));
+    result.insert("missingMediaIssues", missingMediaIssues);
     if (!multicamGroupId.isEmpty()) {
         SequenceMulticamView view;
         if (!resolveSequenceMulticamView(inputs.sequence, multicamGroupId, &view, &error)) return {{"ready", false}, {"error", error}};
@@ -148,12 +172,24 @@ bool SequencePreviewController::applyFindingReviewStatuses()
 bool SequencePreviewController::setFindingReview(const QString& findingId, const QString& status, const QString& reason)
 {
     if (busy() || m_invalidated || !m_report.value(QStringLiteral("playbackCompleted")).toBool()) return false;
-    if (!m_projects->setSequenceFindingReviewStatus(m_baseline, findingId, status, reason)) {
+    return setFindingReviewForVersion(m_baseline, findingId, status, reason);
+}
+
+bool SequencePreviewController::setFindingReviewForVersion(const QVariantMap& baseline, const QString& findingId,
+    const QString& status, const QString& reason)
+{
+    if (busy() || baseline.isEmpty()) return false;
+    if (!m_projects->setSequenceFindingReviewStatus(baseline, findingId, status, reason)) {
         m_message = m_projects->errorMessage(); emit changed(); return false;
     }
-    if (!applyFindingReviewStatuses()) {
-        m_message = QStringLiteral("提示状态已保存，但复核清单读取失败：%1").arg(m_report.value(QStringLiteral("reviewError")).toString());
-        emit changed(); return false;
+    const auto identity = baseline.value(QStringLiteral("sequence")).toMap();
+    if (m_report.value(QStringLiteral("playbackCompleted")).toBool()
+        && m_report.value(QStringLiteral("versionId")).toString() == identity.value(QStringLiteral("versionId")).toString()
+        && m_report.value(QStringLiteral("revisionId")).toString() == identity.value(QStringLiteral("revisionId")).toString()) {
+        if (!applyFindingReviewStatuses()) {
+            m_message = QStringLiteral("提示状态已保存，但复核清单读取失败：%1").arg(m_report.value(QStringLiteral("reviewError")).toString());
+            emit changed(); return false;
+        }
     }
     m_message = QStringLiteral("已更新此剪辑版本与修订的检查提示状态。");
     emit changed();
