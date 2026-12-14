@@ -2,9 +2,9 @@
 title: RFC-006 专业剪辑、特效与媒体处理开发任务
 doc_id: TASK-R006
 rfc_id: RFC-006
-version: 0.51-draft
+version: 0.57-draft
 date_created: 2026-12-07
-last_updated: 2026-12-10
+last_updated: 2026-12-14
 status: in_progress
 ---
 
@@ -1001,7 +1001,7 @@ WAV 产品构建成功，最终构建日志 `app/build/rfc006-wav-export-build-f
 
 限幅器用户界面参数新增的实际输入、格式 29 保存、撤销／重做、关闭重开由 offscreen QML 单项 **3/3（含初始化／清理）**通过，日志 `app/build/rfc006-limiter-ui-final-20261209.txt`；声音自动化 QML 的其他四个场景也分别 **3/3（含初始化／清理）**通过，日志 `app/build/rfc006-limiter-ui-test_keysFadesSaveReopenUndo-20261209.txt`、`app/build/rfc006-limiter-ui-test_disableAndConfirmationChanges-20261209.txt`、`app/build/rfc006-limiter-ui-test_invalidStaleLocksKeyboard-20261209.txt`、`app/build/rfc006-limiter-ui-test_emptyTargetsAndCancel-20261209.txt`。产品／UI 重新构建成功见 `app/build/rfc006-limiter-ui-build-debug-20261209.txt`。已有处理链临时旁路及已保存混音不变回归再次 **3/3（含初始化／清理）**通过，日志 `app/build/rfc006-limiter-ui-regression-20261209.txt`。界面首轮运行失败日志 `app/build/rfc006-limiter-ui-20261209.txt` 留存，不计通过。UI 结果限于 offscreen 自动化。
 
-TASK-R006-011 仍开放：本机频率选择性降噪、前瞻限制器、对白电平侧链及序列 PCM 指标已有自动化证据；授权自然对白的掩蔽／失真复核、完整标准响度测量和耳机／扬声器人工听感尚未通过。因此不关闭 011 或 AC-EDIT-026。
+TASK-R006-011 仍开放：本机频率选择性降噪、前瞻限制器、对白电平侧链及序列 PCM 指标已有自动化证据；授权自然对白的掩蔽／失真复核和耳机／扬声器人工听感尚未通过。因此不关闭 011 或 AC-EDIT-026。独立混音版本实际 A/B 输出也已补充本机证据，见台账末节。
 
 本次更新的 4 份 RFC 台账文本已通过严格 UTF-8 与 30 个本地 Markdown 链接检查（`app/build/rfc006-doc-check-final-20261209.txt`）；工作区 `git diff --check` 通过（`app/build/rfc006-diff-check-final-20261209.txt`）。
 
@@ -1149,4 +1149,202 @@ Windows 150% 剪辑专项曾在关闭作品并重开后的预览返回 `cancelle
 
 ### 2026-12-10：恢复已删除的 FFmpeg 固定资产
 
-检查发现原固定 FFmpeg asset `841124846` 已从 FFmpeg-Builds 删除（API 404）。已改用同一上游固定 `n8.1` LGPL shared 资产 `855629929`，脚本固定其服务端摘要 `ebf819563de91b59fc81dacaaf5720c9db1f877ae22f18cd37e180c47d152a5f` 与 81,588,803 字节大小；归档、展开文件和 CLI 版本均已核验。日志为 `app/build/rfc006-dependency-recovery-ffmpeg-20261210.txt`，详见 [引擎评估依赖恢复记录](../../docs/development/media-engine-evaluation.md#2026-12-10-ffmpeg-固定资产恢复)。新资产与此前失去的二进制不同，旧资产上的测试证据不迁移；当前完整构建和回归尚待重跑。
+检查发现原固定 FFmpeg asset `841124846` 已从 FFmpeg-Builds 删除（API 404）。2026-12-10 曾改用同一上游固定 `n8.1` LGPL shared 资产 `855629929`（SHA-256 `ebf819563de91b59fc81dacaaf5720c9db1f877ae22f18cd37e180c47d152a5f`，81,588,803 字节）；该资产后来也返回 404。2026-12-11 更新为资产 `855357352`（SHA-256 `e049b54216721009e113c226bbe8f9f851fc3110d999cfe35f9dcb8099bcf15b`，81,596,861 字节），下载脚本校验归档及展开文件。更新记录和实际 SDK 前缀见 [引擎评估依赖恢复记录](../../docs/development/media-engine-evaluation.md#2026-12-11-ffmpeg-固定资产更新)。各次使用旧二进制的结果不转移；当前代码快照的完整构建和回归须独立重跑。
+
+### 2026-12-11：固定依赖恢复后的串行构建与全量回归
+
+恢复目录 `app/build/rfc006-recovery-serial-20261210` 已重新配置为当前固定依赖：FFmpeg-Builds asset `855357352`（SHA-256 `e049b54216721009e113c226bbe8f9f851fc3110d999cfe35f9dcb8099bcf15b`，81,596,861 字节，SDK 前缀 `ffmpeg-n8.1.4-6-gb017be31ff-win64-lgpl-shared-8.1`）、MLT 7.42.0、dlfcn 1.4.2、OpenCV 4.12.0、PDFium 160.0.8179.0、libzip 1.12.1 与 zlib 1.4。PDFium 归档 SHA-256 为 `836a77c9053f624839c66010cddea7b675628a36b8831d2330178bb169d241b6`；DOCX 依赖按固定源码重新构建，日志为 `app/build/rfc006-dependency-rebuild-docx-20261211.txt`，依赖恢复下载记录为 `app/build/rfc006-dependency-recovery-missingdeps-20261211.txt`。
+
+串行增量构建首次发现恢复目录中 4 份旧 MLT `libmlt-7.dll` 与当前 MLT 构建摘要不同；旧文件原样保存在 `app/build/rfc006-recovery-stale-runtime-20261211/`，随后以当前 MLT DLL 重链。最终构建确认 **141/141、退出码 0**，日志为 `app/build/rfc006-recovery-build-serial-final-20261211.txt`。单独重跑的完整 CTest **150/150、0 失败**，总耗时 **2069.83 秒**，日志为 `app/build/rfc006-recovery-ctest-serial-final-20261211.txt`；完整 `ProjectUiTests` **1/1、465/465、0 失败／跳过，640349 ms**，结果为 `app/build/rfc006-recovery-serial-20261210/project-ui-results.txt`。本轮没有并发构建或测试，且所有媒体相关目标均使用当前 FFmpeg／MLT／OpenCV 快照。
+
+这组结果恢复并确认了本机自动化回归证据，不能转化为自然绿幕边缘／误报率、自然对白掩蔽与耳机／扬声器听感、真实 Windows 100%／150% 与 Narrator、五路长片复杂工程性能、干净机部署或发行许可签核。`TASK-R006-010–014` 继续开放，RFC-006 尚未整体验收通过。
+
+### 2026-12-11：恢复依赖后的 Windows QPA 效果窗口复测
+
+在当前固定依赖恢复目录中以 `QT_QPA_PLATFORM=windows` 重新执行实体窗口效果专项，Qt 缩放因子 1 和 1.5 各 **14/14、0 失败／跳过**，分别耗时 **31,526 ms** 和 **30,706 ms**。覆盖实际视频效果播放、色键、遮罩、滤镜、关键帧、顺序、启停、键盘与关闭还原；日志为 `app/build/rfc006-recovery-windows-qpa-100-20261211.txt`、`app/build/rfc006-recovery-windows-qpa-150-20261211.txt`，串行执行记录为 `app/build/rfc006-recovery-windows-qpa-100-150-20261211.txt`。这只证明 Qt 缩放因子下的本机 Windows QPA 实体窗口回归，不等于 Windows 显示设置实际 100%／150%、Narrator 朗读、显示器观感或完整人工 UI 验收。
+
+同一恢复构建下补跑完整 `SequenceEditorWorkflow` 实体窗口工作流。首轮 Qt scale 1 运行 **19/20**，唯一失败为移除字幕关联确认窗口按 Escape 后仍可见；根因是该确认 `Dialog` 未声明 `Popup.CloseOnEscape`。修正 `app/qml/SequenceSubtitleDialog.qml` 后重新配置并重建 `ProjectUiTests`，Qt scale 1 **20/20、135,643 ms**，Qt scale 1.5 **20/20、136,963 ms**，均 0 失败／跳过。最终日志为 `app/build/rfc006-recovery-windows-sequence-editor-100-second-20261211.txt` 和 `app/build/rfc006-recovery-windows-sequence-editor-150-20261211.txt`；覆盖实际来源编辑、预览／取消／定位、效果旁路、声音避让、字幕映射播放与失效、字幕／图形回跳、窄窗口键盘操作及移除确认 Escape。该修复与复测补强了实体窗口交互证据，但 Qt 缩放仍不等于 Windows 系统显示设置，不能替代 Narrator 或人工可访问性验收。
+
+修复后重跑完整 `ProjectUiTests` CTest **1/1、654.95 秒**通过；QML 结果 **465/465、0 失败／跳过，650225 ms**。CTest transcript 为 `app/build/rfc006-recovery-project-ui-after-escape-fix-20261211.txt`，逐用例输出保存在 `app/build/rfc006-recovery-serial-20261210/project-ui-results.txt`。这是当前修复后完整 QML 回归结果，不覆盖其余 149 个 CTest 目标，也不代表 Narrator 或外部人工验收。
+
+随后对修复后的完整产品重新串行构建 **125/125、退出码 0**（`app/build/rfc006-final-integration-build-after-escape-fix-20261211.txt`），并将媒体运行库审计脚本适配嵌套恢复构建：实际 QML 源目录和固定依赖配置目录由构建祖先路径解析，首两次因路径未兼容而失败的审计记录保留。最终新目录审计 `app/build/rfc006-runtime-review-after-escape-fix-final-20261211/manifest.json` 为 **2156 文件、190 PE、0 未解析依赖、2,511,400,711 字节**；静态依赖闭包与隔离 PATH 下 FFmpeg／FFprobe CLI 均通过。清单明确 `cleanMachinePassed:false`、`releaseLicenseApproved:false`。该证据不等于干净机安装、最终发行包、组件源码／替换义务或编码器许可审核通过。
+
+使用同一暂存包对 Blender 授权自然 MOV 执行隔离工作进程流清单、完整视频探测、首帧 PNG 提取及 FFmpeg 全音画解码，烟测 **通过**：输入摘要保持，PNG 为 1280×534、SHA-256 `6f9b0bf1441d413a50fdb92b6f307d8cbda00928e9dc2ba8542f46a40fd6b2a6`；报告为 `app/build/rfc006-runtime-smoke-after-escape-fix-natural-mov-20261211/manifest.json`，完整命令记录为 `app/build/rfc006-runtime-smoke-after-escape-fix-natural-mov-20261211.txt`。早先误将刻意无音轨的标准化审阅 MP4 输入要求音轨的烟测，故该次失败只说明夹具选择错误；记录保留于 `app/build/rfc006-runtime-smoke-after-escape-fix-20261211/manifest.json`。上述暂存包仍在开发主机运行，不能替代干净机安装或发行审核。
+
+### 2026-12-11：自然影片第六轮十分钟同源五视图长片代理压力复测
+
+使用 Blender Foundation Mango `Tears of Steel` 授权影片原件 `tears_of_steel_720p.mov`（372,178,639 字节，SHA-256 `efa9062d9cdb7a338e40ad530dfdf234806743f29ae6a1a136b97ece4e588e8f`）和当前固定 FFmpeg 重新核验输入。原片为 1280×534、H.264、24 fps、17,620 帧，视频时间基为 1/24，音频为 44.1 kHz MP3；保留原片的时间基／色彩信息不完整拒绝记录。为产品复核生成 `tears_of_steel_review_cfr709.mp4`（354,140,545 字节，SHA-256 `f6cc309d0b14e3687d98c787abc111d814889b3920ea734e07cae376bb30866b`），只重封装视频、设定 1/24000 时间基和明确 BT.709／电视范围标记；配套 `tears_of_steel_48k_pcm24.wav`（211,418,904 字节，SHA-256 `8b8482ed217f251da8e6b03e9888e2fb8422a27f098f1ab8d324905626ecfc45`）为 48 kHz 双声道 24-bit PCM。Rec.709 是审阅解释，不是对未标记原片母版色彩的声明。输入／输出探测及哈希见 `app/build/rfc006-natural-media-recovery-20261211.txt`、`app/build/rfc006-natural-media-normalize-20261211.txt` 和 `app/build/external-media/tears_of_steel_review_cfr709.ffprobe.json`。
+
+第六轮使用新固定构建的 `ProjectUiTests.exe`，创建十分钟时间线，加入同一部影片的五个视图、同步 PCM 和标题；五路是同源影片视图，不是五台独立相机。完整流程 **3/3、0 失败／跳过、1,357,462 ms**，日志为 `app/build/rfc006-natural-longworkflow-sixth-20261211.txt`。全范围预览因超过 2 GiB 预算在 **3 ms** 拒绝；开始短段后取消响应 **62 ms**。原件窗口 0–48 帧完成 **48 发布／0 跳过，169,530 ms**；代理检查 **46,454 ms**。代理生成 **318,691 ms** 后保存并核验为 640×268、1,454,152,532 字节，代理 SHA-256 `dfd6ee275e58e49476cc06caf55886b74304a0d821407050a8dbbc0a8bbeb8cb`，并记录原件 SHA-256 与 17,620 帧一一对应关系。代理窗口 14352–14400 完成 **47 发布／1 跳过，472,718 ms**（末端解码边界的单帧跳过已如实保留）；随后原件窗口 7200–7248 完成 **48 发布／0 跳过，153,796 ms**，编辑快照未改变，临时工程保存成功。内存采样 `app/build/rfc006-natural-longworkflow-sixth-memory-20261211.csv` 仅覆盖测试进程及直接工作进程；`ProjectUiTests` 采样峰值工作集约 297,730,048 字节、私有字节约 285,765,632 字节，不能替代 GPU、温度或整机性能测量。
+
+该轮补齐了当前固定依赖下的自然长片代理、取消、原件／代理切换和来源哈希证据，但准备时间较长且代理窗口有一帧边界跳过；它不等于长片交互流畅或专业质量通过，也不能关闭自然绿幕人工签核、自然对白听感、自然误报率、真实 Windows 100%／150% 与 Narrator、干净机部署或发行许可。`TASK-R006-010–014` 继续开放，RFC-006 尚未整体验收通过。
+
+### 2026-12-11：恢复自然绿幕输入并接入正式产品预览（质量仍待人工签核）
+
+此前自然绿幕 EXR 工作目录缺失。本轮按 Blender Foundation/Xiph 当前 SHA1SUMS 重新下载 3 帧 16-bit 原始现场 EXR 与同帧 alpha 清理板，六个文件均与源站 SHA-1 一致；由固定 FFmpeg 转为 1920×1012 sRGB 16-bit PNG，保留并检查每帧 15,544,320 字节 RGBA64 解码。授权说明和演员肖像／隐私限制见 [自然素材复核说明](../../app/prototypes/rfc006-natural-media-review/README.md)。逐像素复核使用正式 `keyDisplayFrame` 内核，背景替换预览及全部指标保存在忽略目录 `app/build/external-media/mango-shot-04_1a/`：81 组扫描在 `parameter-scan-81.csv`，三帧默认／比较参数结果在 `baseline-vs-tuned-20261211.txt`，转换命令在 `conversion-commands.txt`，QML 产品预览运行的真实通过／失败历史在 `product-preview-attempts-20261211.txt`。
+
+复核工具从当前产品色键与 PCM 分析源做了 clean rebuild，**7/7 编译／链接步骤成功**，持久构建日志为 `app/build/external-media/rfc006-natural-media-review-build-20261211.txt`。参数扫描和对照结果是工具生成的报告，不代表 81 个产品 AC 或自然场景通过。
+
+恢复后的产品默认值（相对 RGB 距离容差 .12、过渡 .10、零羽化、零去溢色）在三帧均明显漏出背景：人物区域 IoU 为 **0.389–0.450**、alpha MAE **0.383–0.416**。对 81 组容差／过渡／边缘／羽化参数扫描后，采用一组用于比较的人工设置（容差 .23、过渡 .08、边缘 0、羽化 .002、去溢色 1；不是新增默认或通用预设）。该组在三帧人物区域 IoU 为 **0.714–0.761**、alpha MAE **0.085–0.107**；软边 alpha MAE 仍为 **0.437–0.481**，没有证明发丝或运动模糊质量达标。参考软边绿色超额分别由 **0.338→0.154、0.406→0.175、0.325→0.136**；这些数据只描述此镜头及给定清理板。
+
+另生成自然镜头三帧 H.264/yuv420p、BT.709 短片（FFV1 16-bit 输入因产品当前仅支持已核验 8／10-bit YUV420 而被正确拒绝；没有放宽兼容规则）。新增 opt-in 的 [自然绿幕产品链路测试](../../app/prototypes/rfc006-natural-media-review/tst_naturalgreenscreen.qml)，用正式来源导入、色键参照取样、确认保存及序列预览控制器；QPA 运行已完成三帧播放并生成 `natural-greenscreen-product-preview.png`。初次像素断言选到了左侧白灯，已依据实际 letterbox 几何改为背景与演员采样点；最终修订断言未能重跑：测试后检查发现先前恢复构建目录和 `ProjectUiTests.exe` 已不在当前 `app/build/`。当前截屏手工像素读数为背景 `(0,0,0)`、演员 `(32,42,45)`，与修正后的断言相符，但不替代修订后的测试退出码。
+
+以上闭合了授权自然素材恢复、参数扫描和本机正式产品预览链路的一部分。自然软边仍有明显误差、无审核阈值或创作者签核，且绿幕影片短片没有运动序列、复杂发丝和更广误报样本；因此不关闭 TASK-R006-010 或 AC-EDIT-020/021。10-bit、色彩转换后的完整自然素材产品验收、变换后的性能和独立合成审核仍待完成。
+
+继续复跑时确认此前测试运行器缺少 Qt QML 模块目录，导致 QtTest 在编译阶段找不到 QtQuick.Window；这不是产品断言失败。已在复核命令中显式设置 QML_IMPORT_PATH，并用 Qt 6.11.2 qmltestrunner 验证 TestCase 窗口模块加载 3/3（app/build/external-media/rfc006-natural-greenscreen-qml-import-check-20261211.txt）。自然素材截图的背景／主体像素再次核对为 (0,0,0)／(32,42,45)；该模块烟测和截图均不替代正式产品链路测试退出码。
+
+第一次依赖下载因直连连接失败，已通过 GitHub Release API 恢复固定 PDFium 包，并按 SHA-256 校验；固定 zlib 1.4 与 libzip 1.12.1 也重新构建安装，DOCX 探针 CTest **2/2** 通过。完整过程与初次失败均记录在 app/build/external-media/rfc006-dependency-restore-attempt-20261211.txt、rfc006-zlib-1.4-build-retry-20261211.txt、rfc006-libzip-1.12.1-build-20261211.txt、rfc006-docx-dependency-recovery-build-20261211.txt 和 rfc006-docx-dependency-recovery-ctest-20261211.txt。重配后的产品构建 **421/421** 成功，见 app/build/external-media/rfc006-natural-greenscreen-product-build-20261211.txt；设置 QML_IMPORT_PATH 后，修正的自然绿幕产品链路 **3/3、0 失败／跳过**通过，耗时 14.130 秒，见 app/build/external-media/mango-shot-04_1a/natural-greenscreen-workflow-20261211.txt。第一次产品尝试的 QtQuick.Window 导入失败记录仍保留在 app/build/external-media/mango-shot-04_1a/rfc006-natural-greenscreen-qml-import-missing-20261211.txt。
+
+恢复完整依赖后第一次完整 QML 回归 **462 通过、3 失败**，三个失败均为未启用 OpenCV 时运动分析工作进程不可用。随后恢复并按固定摘要构建 OpenCV 4.12.0 与 contrib，重配产品并重建运动工作进程；运动界面专项 **5/5**、运动核心／存储／效果／工作进程 CTest **4/4**通过。最终完整 QML **465/465、0 失败／跳过，604430 ms，退出码 0**，自然绿幕产品链路再复跑 **3/3、0 失败／跳过，9408 ms**。实际退出码与逐用例结果见 app/build/external-media/rfc006-natural-media-review-full-qml-after-motion-20261211.txt、rfc006-motion-workflow-20261211.txt、rfc006-motion-ctest-results-20261211.txt 及 app/build/external-media/mango-shot-04_1a/natural-greenscreen-workflow-after-motion-20261211.txt；初次 462/3 记录保存在 rfc006-natural-media-review-full-qml-20261211.txt。该全量界面结果是当前恢复快照证据，不把它与之前 141/150/465 的历史快照合并成同一次运行。
+
+上述产品复核证明三帧审阅副本可走完整产品链路，背景及主体像素断言通过；它仍不证明自然软边、发丝、运动模糊或更广素材的艺术质量。外部合成审核和签核尚未执行，TASK-R006-010 与 AC-EDIT-020/021 继续开放。后续任务 011–014 及干净机、真实设备、Narrator、发行许可验收状态均未因此关闭。
+
+### 2026-12-11：自然绿幕 10-bit YUV420 产品链路复核
+
+使用同一组已核对 SHA-1 的 04_1a EXR 现场帧，将 1920×1012 sRGB 16-bit PNG 审阅输入转换为无损 FFV1 `yuv420p10le` MKV；显式以 zscale 从 sRGB/全范围转换到 BT.709 传递函数／矩阵、有限范围，并标记逐行、1:1 像素比例、25 fps 与左色度位置。独立 FFprobe 实测 `yuv420p10le`、10-bit、BT.709、tv range、progressive、25/1 fps、1:1；文件大小 **4,702,001 字节**，SHA-256 `FDA1F42BA02BD7810023BC543D1CAFE5C0831D40E0F160CFF72BA000110F38D3`。转换命令与输入／输出摘要在 `app/build/external-media/mango-shot-04_1a/natural-greenscreen-10bit-conversion-20261211.txt`，探测结果在 `natural-greenscreen-10bit-ffprobe-20261211.json`。源 EXR 仍是线性 16-bit 影像；BT.709 审阅副本只表达本次显式转换，不代表对原素材母版色彩空间的认定。此前 `gbrp16le` FFV1 原始试片仍按当前 8／10-bit YUV420 矩阵拒绝，未放宽产品兼容政策。
+
+将 `tst_naturalgreenscreen.qml` 扩展为 8-bit H.264 与 10-bit FFV1 两组实际产品测试数据。两种来源均经过正式作品素材导入、完整解码属性报告断言（像素格式及位深）、色键参考取样、参数设置／保存和三帧序列预览；各自检查预览背景与主体像素并保存独立窗口截图。恢复后的固定产品构建在 Windows QPA、Qt scale 1 下结果 **4/4、0 失败／跳过，20,490 ms，退出码 0**；日志 `app/build/external-media/mango-shot-04_1a/natural-greenscreen-8-and-10bit-product-workflow-20261211.txt`，截图为 `natural-greenscreen-3frames-709-product-preview.png` 和 `natural-greenscreen-3frames-709-10bit-product-preview.png`。这补上了 10-bit 实际解码／预览路径证据，不证明源 EXR 的色彩元数据、10-bit 成片导出、软边／发丝艺术质量或其他编码器部署已验收。
+
+自然素材边缘的独立 alpha 对照仍是对源现场帧的工具测量，默认人物 ROI IoU **0.389–0.450**，比较设置为 **0.714–0.761**，但软边 alpha MAE 仍 **0.437–0.481**。本次产品截图中仍可见未完全清除的绿幕区域；没有确定的自然合成通过阈值或审核人签核。因此不关闭 TASK-R006-010 或 AC-EDIT-020/021；011 的自然对白设备听感、013 的自然素材误报率／人工判断，以及 014 的实际设备、平台、干净机和发行许可验收仍开放。
+
+### 2026-12-11：QML 修正后完整恢复构建与全量回归
+
+为复核字幕确认窗口 Escape 修正后的当前快照，先检查恢复目录；其中 CTest 注册了 150 项，但早先全量程序仅部分存在，首次全量调用产生多个 `Not Run`，因此中止且不作为测试结论。随后在同一固定依赖／OpenCV 构建目录串行重建全部默认目标 **751/751、退出码 0**，记录 `app/build/external-media/rfc006-recovery-build-complete-targets-20261211.txt`；确认 **150/150** 个注册测试的程序文件全部存在，再串行运行完整 CTest，结果 **150/150、0 失败，1912.67 秒，退出码 0**，日志 `app/build/external-media/rfc006-post-escape-fix-full-ctest-20261211.txt`。CTest 最后一项 `ProjectUiTests` **1/1、625.54 秒**通过，QML 用例 **465/465、0 失败／跳过，622174 ms**，逐用例输出 `app/build/rfc006-recovery-serial-20261211/project-ui-results.txt`。首次缺少程序的 `Not Run` 中断记录保留在 `app/build/rfc006-post-escape-fix-full-ctest-20261211.txt`，最终有效结果以随后构建和 CTest 记录为准。
+
+本次恢复并证明当前固定依赖快照中自动化目标齐全且全量通过；不能替代自然绿幕边缘签核、自然对白听感、自然误报率、五台独立摄影机压力、真实 Windows 显示设置 100%／150% 与 Narrator、真实色彩／声音设备、干净机安装或第三方发行许可审查。TASK-R006-010–014 仍按各自开放条件记录，不因全量本机测试通过而关闭；RFC-006 尚未整体验收通过。
+
+### 2026-12-11：Windows 当前原生 100% DPI 与最小窗口复核
+
+检查 Windows 当前连接显示器的有效 DPI：两台显示器均为 1920×1080、96 DPI／100%。在不设置 `QT_SCALE_FACTOR`、`QT_QPA_PLATFORM=windows` 的当前系统配置下，重新运行 `SequenceEditorWorkflow` 实体窗口用例，结果 **20/20、0 失败／跳过，125543 ms，退出码 0**；随后运行 `SequenceVideoEffectsWorkflow` 的色键、遮罩、调色、滤镜及键盘界面专项，结果 **14/14、0 失败／跳过，29323 ms，退出码 0**。逐用例日志为 `app/build/rfc006-windows-native-system-100-minimum-window-20261211.txt` 和 `rfc006-windows-native-system-100-effects-20261211.txt`，显示器、Narrator 进程及声音设备只读观察为 `app/build/external-media/rfc006-windows-native-display-observation-20261211.json`。
+
+这次复核发现此前 `test_keyboardAndNarrowWindow` 请求的 800×600 小于产品 `Main.qml` 声明的最小尺寸 900×620，Windows 将窗口夹回最小值而旧测试仍继续通过。已把 [序列编辑器 QML 测试](../../app/tests/qml/tst_sequenceeditor.qml) 改为 `test_keyboardAtMinimumWindowSize`，按产品最小宽高设置并断言最终几何，再验证键盘操作和重点控件滚动可见。修正后的实体窗口复跑 **20/20**，无几何警告；随后完整 `ProjectUiTests` CTest **1/1、638.75 秒**通过，QML **465/465、0 失败／跳过，637129 ms**，日志为 `app/build/rfc006-project-ui-after-min-window-test-fix-20261211.txt`，逐用例结果为 `app/build/rfc006-recovery-serial-20261211/project-ui-results.txt`。完整 150 项 CTest **150/150**此前已通过；其后唯一源码差异是该 QML 测试用例，并已独立重跑完整 QML 目标。
+
+该本机结果只覆盖当前原生 100% 系统缩放和最小支持窗口尺寸，不覆盖真实系统 150%、Narrator 朗读或人工可访问性检查。Narrator 进程未运行；声音设备仅枚举到 Realtek 与 AMD 输出设备，未进行物理耳机／扬声器试听。没有运行五台独立摄影机同时工作的现场负载，现有五视图长片使用同一授权影片。自然绿幕质量／权利签核、自然对白听感、自然素材误报率、干净机安装和发行许可审查仍未完成；TASK-R006-010–014 及 RFC-006 整体验收保持开放。
+
+### 2026-12-11：连续自然绿幕 10-bit 产品预览复测
+
+修复此前连续运动审阅片的输入属性后，在固定 FFmpeg-Builds asset 855357352 下重建 04_1a source 60–70 的连续 11 帧 FFV1 `yuv420p10le` 副本。转换显式设置正方形像素、逐行、BT.709 有限范围和左色度采样位置；没有设置输出 `-aspect` 覆盖，避免将非正方形画面写成错误 SAR。独立 FFprobe 使用 `-count_frames` 确认 1920×1012、10-bit、BT.709、25/1 fps、`sample_aspect_ratio=1:1`、`chroma_location=left`、11 个解码帧、0.440 秒。审阅片 SHA-256 `B6088E56A01C72F3C7076C8A020333A4AB2D7B1B4975AC316C254B206A9DAD15`；固定 FFmpeg 可执行文件 SHA-256 `F3D7459A8694B2CA902A09078475B72B5A70FC5E807100102E99AC705A525593`。转换命令、完整属性、测试环境和截图摘要记录在忽略目录 `app/build/external-media/mango-shot-04_1a/natural-greenscreen-contiguous-10bit-rerun-20261211.txt`，机器可读属性在同目录 `natural-greenscreen-60-70-10bit.ffprobe.json`。
+
+使用修正后的真实窗口 QML 产品链路测试，Windows QPA、Qt scale 1、`QML_IMPORT_PATH=E:\Qt\6.11.2\mingw_64\qml`，旧 8-bit／10-bit 三帧案例与新增连续 11 帧案例共 **5/5、0 失败／跳过、30,748 ms**。连续案例断言产品实际像素格式／位深、媒体导入、绿幕取样、编辑保存、完整序列预览与 11 个发布帧，并检查主体／背景像素。完整日志为 `app/build/external-media/mango-shot-04_1a/natural-greenscreen-contiguous-10bit-product-20261211-rerun.txt`；预览截图 SHA-256 `656608F3F0952B05F3FD464E29698FD3C2CC634234391AF64A54190BF66B3014`。产品分析器完整处理了 11 帧但报告 0 条通用画面发现；该分析器不检测色键残绿／边缘质量。独立查看截图仍见大面积残绿与溢色；通过证明连续 10-bit 产品播放集成，不是自然合成质量通过。此前因缺少 SAR／色度位置而被产品拒绝的失败记录仍保留在 `natural-greenscreen-contiguous-10bit-product-20261211.txt`，没有降低未知属性拒绝规则。
+
+连续自然帧只补齐运动序列的解码／预览覆盖；独立参考 alpha 的 60–70 帧工具测量为人物 ROI IoU 0.741–0.770、人物 ROI 软边 alpha MAE 0.466–0.479，约 7.0% 的强绿输入像素仍保留不透明 alpha，边缘绿色超额只从 0.340–0.376 降至 0.146–0.162（逐帧报告 `natural-greenscreen-motion-metrics-20261211.txt`）。自然抠像软边误差、复杂发丝、半透明／运动模糊、背景误报率、逐帧质量门槛、关闭／恢复的专业观感和创作者／授权审核人签核仍未通过。TASK-R006-010、013 及 014 不因本次本机自动化关闭；项目 CC BY 3.0 许可也不包含演员肖像／隐私授权。
+
+### 2026-12-11：TASK-R006-013 缺失原件定位与编辑回跳
+
+序列预览计划现检查当前剪辑引用的作品原件路径和登记大小。缺失文件与大小变化分别报告，并附素材名、媒体类型、片段 ID、轨道 ID／名称及精确序列帧；视频使用片段起始帧，音频按 48 kHz 采样位置和序列有理帧率映射。检查只读且不替换来源。缺失提示可以直接定位到序列管理器中的目标轨道／片段／时间标线，或打开该片段编辑；编辑窗保留触发问题的目标帧说明。恢复素材后重新检查；真正开始预览时仍由实际来源快照核验文件，计划提示不会放宽播放校验。
+
+核心 `SequencePreviewTests` **1/1、148.38 秒**通过，覆盖临时作品副本中删除画面原件、删除声音原件及把画面原件改小一字节；其中声音片段先移到序列第 5 帧，报告准确帧后再恢复到帧 0。所有情形均返回可检查计划，指出正确媒体／轨道／片段／帧并区分 `missing` 与 `size_changed`，测试后恢复原件和时间线。完整 `SequenceEditorWorkflow` 文件 **19/19 测试函数通过，0 失败／跳过，128.339 秒**，含初始化／清理合计 **21/21**；新 UI 场景验证定位高亮及帧线，并从同一提示打开正确片段编辑。单项复验 **3/3**（含初始化／清理）通过。证据位于忽略构建目录 `app/build/rfc006-recovery-serial-20261211/rfc006-sequence-preview-missing-media-ctest-final-20261211.txt`、`rfc006-missing-media-preview-test-build-20261211.txt`、`sequence-editor-missing-media-workflow.txt` 和 `missing-media-ui-test-final.txt`。最初界面尝试因多轨复用同名标线而选中非目标轨，保留失败记录 `missing-media-ui-test.txt`；改用轨道唯一标识后通过。产品 QML 缓存及 Windows 应用目标随后成功构建。
+
+这补上了已知缺失来源的本机定位入口，不能确认原件内容／解码正确，也不能代替各类自然素材误报率或人工视听判断。TASK-R006-013 仍开放，TASK-R006-010–014 及 RFC-006 整体验收继续未通过。
+
+### 2026-12-11：缺失原件修正后的产品运行库审计
+
+对包含本轮序列预览／编辑回跳修正的当前 `SceneForge.exe` 及其产品运行目录重新执行隔离暂存审计。逐个 PE 递归依赖检查结果为 **2156 个文件、190 个 PE、0 个缺失依赖、1,336,222,054 字节**；暂存目录中的 FFmpeg 与 FFprobe 在仅含暂存目录及 Windows 系统路径的隔离 PATH 下启动成功。清单、文件 SHA-256、Qt SPDX、许可材料及精确 FFmpeg buildconf 记录于 `app/build/rfc006-runtime-review-after-missing-media-final-20261211/manifest.json`、同目录 `ffmpeg-buildconf.txt` 与 `bundle/licenses/`。当前 FFmpeg 配置禁用 libx264/libx265，但启用 OpenH264 及多个硬件／外部编码接口；须按最终发行功能核查各组件许可、源码／替换／重链接义务和专利要求。
+
+该结果仅通过开发主机上的静态依赖闭包和隔离 CLI 检查。机器清单明确 `cleanMachinePassed:false`、`releaseLicenseApproved:false`；没有完成干净 Windows 安装、全部嵌入式组件发行义务审查或具资格负责人的最终批准。它不关闭 TASK-R006-014 或发行验收条件。
+
+### 2026-12-11：自然绿幕参数交叉检查与 Windows 预览像素探针修正
+
+在 04_1a 同一组 11 个连续自然帧及配对清理板上比较 RGB、YCbCr、线性 YCbCr、对手色和局部前景颜色修正。色彩距离改动可略降人物区域整体 alpha 误差或不透明绿幕比例，但软边 alpha MAE 仍约 **0.49**；局部颜色修正也没有降低软边误差。保留数据和参数搜索脚本于忽略目录 `app/build/external-media/mango-shot-04_1a/chromakey-distance-experiment-20261211.txt`、`chromakey-linear-experiment-20261211.txt`、`chromakey-green-excess-experiment-20261211.txt` 与 `chromakey-local-matte-experiment-20261211.txt`；没有把不改善软边的算法实验接入产品。
+
+对已有的 11 帧验证参数再扫描相似度／柔化、边缘和羽化组合后，羽化从 2 px 增至 3 px 的交叉样本均值变化较小但方向一致：11 帧人物软边 alpha MAE **0.47156→0.46442**、人物 IoU **0.75195→0.75701**、强绿输入中仍不透明的比例 **0.04620→0.04387**；独立三张 04_1a 静帧的软边 MAE 均值 **0.46538→0.45827**、人物 IoU **0.74459→0.74887**。该设置仍不能达到自然素材质量签核：截图仍可见明显残绿／溢色，没有通过阈值或创作者／合成审核人结论。交叉参数扫描、三帧独立复算结果和输出图分别在同一目录的 `chromakey-edge-scan-experiment-20261211.txt`、`baseline-vs-tuned-20261211.txt` 及 `keyed_00000_feather3.png` 等审阅文件。
+
+将 8／10-bit 与连续运动 QML 专项明确设置 `feather=0.003`（对 1920×1012 审阅原片相当于约 3 px；640×338 输出约 1 px），并增加对持久化参数的断言。专项最初复测暴露的是测试探针缺陷：检查弹窗内 `Image` 时映射到了主窗口／未滚动的内容位置，曾得到越界或预览框背景像素，不能作为产品效果失败或通过；这些失败输出保留在对应 `natural-greenscreen-feather3-*.txt` 记录。测试现已定位到图像所属窗口，把 `ScrollView` 内容滚到图像可见处后再截图和采样。修正后 Windows QPA 专项 **5/5、0 失败／跳过、35,516 ms**通过，覆盖 8-bit、10-bit 和连续 11 帧导入、效果保存、完整序列预览、黑底透明背景与人物像素断言；日志和三张新截图为 `app/build/external-media/mango-shot-04_1a/natural-greenscreen-feather3-scrollcontentfix-20261211.txt` 与 `natural-greenscreen-*-product-preview-feather3-scrollcontentfix.png`。这仅确认产品路径与测试像素取样有效，不代表自然抠像质量达标；TASK-R006-010、AC-EDIT-020/021 和 RFC-006 整体验收仍开放。
+
+### 2026-12-11：TASK-R006-011 独立混音版本 A/B 实际输出
+
+此前独立副本的核心事务测试已证明编辑 B 不污染 A，但尚未核对产品管理界面选择版本后实际导出的声音是否随版本变化。本轮新增 UI→混音自动化→确认保存→完整 PCM WAV 导出的端到端工作流：从序列管理器复制含真实已核验声音来源的 A 为 B，仅在 B 的整轨自动化中设置 −12 dB，然后依次导出 A、B、A。产品实际导出峰值／RMS 为 A `0.24414`、B `0.06134`，约 −12 dB；B 与 A 的 PCM/WAV SHA-256 不同，A 前后 SHA-256 相同。三份 WAV 均独立读取，验证 48 kHz、双声道、48,000 个采样、非静音内容和旁车清单；清单中的来源 SHA-256 一致，版本 ID 与所选 A/B 一致，A 的保存内容在整个流程前后不变。
+
+定向 `SequenceAudioAutomationWorkflow` **8/8、0 失败／跳过、13.368 秒**通过，日志 `app/build/rfc006-recovery-serial-20261211/audio-automation-ab-final.txt`；独立成片输出 `SequenceExportWorkflow` **10/10、0 失败／跳过、53.191 秒**通过，日志 `sequence-export-regression-final.txt`。底层 `SequenceAudioAutomationTests` 与 `SequenceAudioAutomationWorkflowTests` CTest **2/2、0.60 秒**通过，结果 `audio-ab-core-ctest.txt`。为在真实导出 PCM 中核对 −12 dB 电平，测试宿主的独立 WAV 检查器额外报告量化峰值与 RMS；正式产品实现未改变。之后在含此改动的当前构建下完整 `ProjectUiTests` **467/467、0 失败／跳过、585.940 秒**通过，日志 `audio-ab-full-project-ui.txt`；`git diff --check` 通过。Qt offscreen 环境既有字体目录警告仍存在，不影响断言。该合成夹具只证明版本隔离和导出选择的本机行为，不替代授权自然对白、设备试听或人工混音质量判断；TASK-R006-011 与 AC-EDIT-026 继续开放。
+
+### 2026-12-11：TASK-R006-013 时间线画面空隙的精确提示
+
+成片检查此前会把渲染成黑色的时间线空隙报告为 `near_black`，无法与素材内部黑帧清楚区分。现新增独立 `picture_gap` 结构线索：按所选区间汇总所有可见视频轨道的片段覆盖范围，只在没有任一可见画面片段覆盖的时段报告；其他可见轨道覆盖该时段时不报空隙，被隐藏的轨道不算画面覆盖。提示给出精确首帧／末帧并说明它是时间线空隙；编辑回跳目标为两侧最近的可见视频片段。像素近黑仍由 `near_black` 单独提示，两个规则都要求人工复核。
+
+`SequencePreviewTests` CTest **1/1、147.41 秒**通过，日志 `app/build/rfc006-recovery-serial-20261211/rfc006-picture-gap-ctest-20261211.txt`。覆盖精确的 15–17 帧空隙、其他可见轨道覆盖、隐藏轨道不覆盖，以及实际渲染序列在 25–29 帧产生 `picture_gap` 并回跳两侧片段；同一真实预览继续验证像素 `near_black` 和声音问题回归。预览定位 UI 与包含 `picture_gap` 的音频工作台定向复验各 **3/3**，分别见 `rfc006-picture-gap-ui-20261211.txt`、`rfc006-picture-gap-audio-workspace-ui-20261211.txt`。首次全量 UI 检查显示旧测试将版本工作台提示数写死为 3；新规则后实际为 4。该断言已改为核对 4 条并明确检查空隙项，再次完整 `ProjectUiTests` CTest **1/1、596.51 秒**通过，QML **467/467、0 失败／跳过，594.894 秒**；最终日志为 `rfc006-picture-gap-full-project-ui-final-20261211.txt` 和 `project-ui-results.txt`。首次全量失败保留在 `rfc006-picture-gap-full-project-ui-20261211.txt`，不作为通过证据。产品 `SceneForge`、`SequencePreviewTests` 与 `ProjectUiTests` 均以本轮源代码成功构建。
+
+这补齐了 REQ-SAFE-005 中“空白片段”的明确结构提示和该类提示的编辑目标，但不验证空隙是否有意、自然素材误报率、声学／口型同步或字幕实际可读性。TASK-R006-013 仍需自然素材／人工复核，TASK-R006-010–014 及 RFC-006 整体验收继续开放。
+
+最终文档复核：23 个变更文本严格 UTF-8、40 个本地 Markdown 链接均有效，`git diff --check` 通过；记录在 `app/build/rfc006-picture-gap-document-diff-check-20261211.txt`。
+
+### 2026-12-11：版本问题工作台重开后的提示处理
+
+复核 `TASK-R006-013` 时发现，已保存的版本问题工作台仍显示“忽略／关闭／重新打开／确认”操作，但预览窗口关闭重开后控制器没有本轮完成播放报告，会拒绝这些操作。现增加按已打开的剪辑版本快照提交处理状态的接口；作品控制器继续验证当前作品、版本修订及提示是否属于已保存工作台。临时预览内的操作仍要求完整播放，本次报告只有在版本与修订完全一致时才同步刷新。
+
+QML 版本工作台改用版本快照处理已持久化提示，并为其状态按钮添加稳定测试对象名。回归在关闭预览并重新打开工作台后，对保存的 `picture_gap` 提示依次执行忽略、关闭和重新打开，验证界面状态随存储更新；同一完整工作流还覆盖声音异常确认。随后当前恢复构建目录全默认目标 **24/24**串行构建成功（`rfc006-review-workspace-persisted-actions-all-build-20261211.txt`）；完整 CTest **150/150、0 失败、1826.87 秒**通过（`rfc006-review-workspace-persisted-actions-full-ctest-20261211.txt`）。其中 `SequencePreviewTests` **1/1、148.33 秒**通过，完整 `ProjectUiTests` **1/1、625.75 秒**通过；QML **467/467、0 失败／跳过，624.171 秒**，保存在同目录 `project-ui-results.txt`。
+
+这修复了已保存问题清单可复核、可重新打开处理状态的本机工作流缺陷；不验证任何提示是否真实、是否有意，也不提供自然素材误报率或审核人签核。TASK-R006-013 与 TASK-R006-010–014 继续开放。
+
+### 2026-12-11：TASK-R006-013 授权电影画面提示密度抽样
+
+新增 opt-in `app/prototypes/rfc006-natural-media-review/tst_naturalfindings.qml`，使用正式产品来源导入、序列预览及画面分析路径，对 Blender Mango 授权电影 Rec.709 审阅副本作全片分布抽样：source 帧 0–47、1600–1647、3200–3247、4800–4847、6400–6447、8000–8047、9600–9647、11200–11247、12800–12847、14400–14447、16000–16047、17572–17619，共 **576/17,620 帧（3.269%）**，窗口不重叠并覆盖影片首尾。最终脚本还校验提示帧段未越出各自样本、分析未截断。Windows QPA 下测试 **3/3（含初始化／清理）、0 失败／跳过，695.808 秒，退出码 0**；全文日志与已解析机器可读摘要分别为 `app/build/external-media/rfc006-natural-finding-density-distributed-final-20261211.txt`、`app/build/external-media/rfc006-natural-finding-density-distributed-final-20261211.json`。产品报告 5 条 `repeated_preview_frame`（半开区间 `[0,37)`、`[38,40)`、`[41,44)`、`[45,48)`、`[17572,17620)`，覆盖 93 帧）与 2 条 `motion_blur_risk`（`[11201,11205)`、`[11205,11207)`，覆盖 6 帧），无发现截断。
+
+该样本只抽查了影片总帧数的 3.269%，且尚无人工真值标注；只能描述抽样窗口中的产品提示密度，不能估计误报率、漏报率或艺术质量，抽样外仍未知。已生成 `app/prototypes/rfc006-natural-media-review/natural-finding-label-template.csv`，列出 576 个抽样帧的时间码和产品线索；所有人工标注字段都留空，现象真值与剪辑意图／是否需修改分列记录。仍需审核人逐帧标注并核验提示，补充不同自然手持／运镜、近黑／重复／字幕情况和对齐的自然声音样本；音画同步还需标注已知偏移或人工试听。`TASK-R006-013` 不关闭，`TASK-R006-010–014` 及 RFC-006 保持开放。README 已补复跑命令、窗口范围和证据限制。
+
+进一步以固定 FFmpeg `framemd5` 对同一审阅副本完整解码 **17,620/17,620** 帧（1280×534）。QML 标为 `repeated_preview_frame` 的 5 个区间在全分辨率源解码下分别有 37、2、3、3、48 帧，**每个区间内帧摘要均相同**，因此不是仅由产品缩放预览造成的重复提示。以全分辨率相邻帧摘要是否相同作为机器真值，对抽样 576 帧逐帧比较，产品重复帧规则为 **93 TP、0 FP、0 FN、483 TN，精确率／召回率均为 1.0**；此数值只适用于“像素解码后逐帧完全相同”这一客观属性，不是编辑缺陷的误报率／召回率。帧摘要全量记录为 `app/build/external-media/tears_of_steel_review_cfr709.framemd5`；源／FFmpeg 哈希与逐区间比对为 `app/build/external-media/rfc006-natural-finding-density-source-hash-20261211.json`，抽样混淆矩阵为 `app/build/external-media/rfc006-natural-finding-density-repeat-comparison-20261211.json`。此核验只确认存在停帧／保持帧，不判断其为有意剪辑、帧率转换还是缺陷，不替代人工标签和作品意图复核。
+
+### 2026-12-12：TASK-R006-013 自然声音分析与画面窗口联合复核
+
+扩展同一 opt-in 产品工作流，将 Blender Mango 授权电影配套的 48 kHz、双声道、24-bit PCM WAV 导入序列音轨，并在原有 12 个画面窗口逐段验证声音信号分析。每个窗口的报告采样起止均与 24 fps 序列坐标精确对应（每画面帧 2,000 个声音采样），包含左右声道峰值／RMS 测量；声音发现均限制在本次窗口内，并验证其可回跳到导入音轨片段。复核没有虚构人工播放结论，也没有把分析线索视为混音质量判断。
+
+Windows QPA **3/3、0 失败／跳过、1,316.090 秒，退出码 0**；完整日志与解析机器摘要为 `app/build/external-media/natural-audio-findings-distributed-20261211.txt`、`app/build/external-media/natural-audio-findings-distributed-20261211.json`。12 个窗口仍覆盖 576/17,620 帧（3.269%）；原 5 条重复画面与 2 条运动模糊画面线索保持不变。声音产品报告在样本中给出 3 条声道级 `full_scale`、2 条 `true_peak`、2 条 `low_level` 与 2 条 `quiet_interval` 线索。它们均需人工试听以判断是否有意、是否失真或缺音，不代表已确认问题。PCM WAV 实际含 35,236,467 个样本，画面时长对应 35,240,000 个序列采样；文件比画面短 3,533 个采样（约 73.6 ms），尾窗包含此未覆盖区间，因此该测试不签核音画同步。声音听感、已知偏移和人工标签继续待验；`TASK-R006-013` 与 RFC-006 保持开放。
+
+为方便人工逐帧复核，标注表增加独立机器列 `productAudioCueRules`，把声音报告的帧区间映射到原有 576 行；该列为空只表示没有产品声音提示区间覆盖该行，不能当作声音无问题。所有 `truth*`、`editorialIntent`、`requiresCorrection`、审核人和备注仍空白。机器音频范围和声道测量以 JSON 报告为准，帧区间仍不定位声学事件的精确采样点。
+
+新增 `verify-natural-audio-preview.ps1` 独立读取授权 WAV 的 extensible PCM 数据，核验 SHA-256，并按序列预览所用的 24→16 位输出转换计算 12 个窗口的左右声道。它不调用产品分析器；**24 组通道／窗口峰值与 RMS 均逐位相同**，由原始样本推得的 `full_scale` 3、`low_level` 2、`quiet_interval` 2 条通道级提示数量也与产品一致。比较结果为 `app/build/external-media/natural-audio-source-crosscheck-20261212.json`。该独立核验未复刻 4×真峰值估计，不判断声音提示的意图或主观音质，也不替代试听和音画同步验收。
+
+固定 FFprobe 对原 MOV 的媒体时间戳核验显示视频与 MP3 音轨 `start_pts=0`，但视频时长 734.166667 秒、音轨 734.093061 秒；提取 WAV 为 734.093062 秒。对应完整探测和三份素材／FFprobe 摘要见 `app/build/external-media/natural-audio-sync-probe-20261212.json`。这些仅是容器起点与时长证据，不证明任何对白口型或效果声的实际同步。
+
+### 2026-12-12：TASK-R006-013 自然素材同步视听复核包
+
+新增 `app/prototypes/rfc006-natural-media-review/build-natural-review-pack.py` 与受限 loopback `serve-natural-review-pack.py`，为人工复核准备来源哈希固定的本地材料。生成器会核验经批准的 Rec.709 审阅视频与 48 kHz 24-bit PCM SHA-256、匹配完整 17,620 帧摘要核验、验证 576 行标签模板和十二个产品报告窗口后，生成 576 张按源帧顺序编号的画面缩略图、12 段各 48 帧／24 fps 的 H.264/AAC 同文件试听视听片段，以及配对的 48 kHz 双声道 16-bit PCM WAV。每个视听段经固定 FFprobe 检查为画面 48 帧、640×268、方形像素，两条流均从零起点开始；PCM 样本数为前 11 段各 96,000，末段 92,467，与源文件提前 3,533 个采样结束一致。完整本地产物和输入／各段摘要在忽略目录 `app/build/external-media/natural-review-pack-20261212-final-r5/manifest.json`。
+
+复核页按样本将无声画面与产品位深一致的 PCM 听音关联播放；画面真值、声音现象、音画听感、剪辑意图、是否需修改和复核人分开记录。进度保存在浏览器本地，并可分别导出画面 CSV、声音窗口 CSV 和 JSON 备份。生成器语法检查通过；固定 FFmpeg 对 576 个抽样画面和 12 组 A/V 窗口生成成功，逐段帧数、声道／采样率／位深、尾部采样数、两份来源 SHA-256 均通过独立核对。HTML 脚本以 Node 语法检查通过。配套说明见原型 README 和 [实机人工验收步骤](manual-acceptance.md)。
+
+这使审核人能够直接对照同步短片、单独试听产品位深转换后的声音并留存逐帧记录，但不是审核人签核；浏览器的本地存储在清除站点数据时会丢失，应定期导出备份。当前没有生成／提交任何人工真值，也没有声称口型同步通过；576 帧仍仅占 3.269%，抽样范围外未知。授权素材的演员隐私权限制仍适用。TASK-R006-013、010–014 及 RFC-006 整体验收保持开放。
+
+### 2026-12-12：TASK-R006-013 复核导出审计与 R6 浏览器回归
+
+新增 `audit-natural-review-results.py` 和 `tst_audit_natural_review_results.py`，在接收审核人文件后核验 manifest 授权来源 SHA-256、576 个逐帧行和 12 个音频窗的坐标／次序、字段标签及逐行审核人记录，并输出限定于已复核样本的提示混淆矩阵。空白或 `unclear` 人工真值不会被当成否定；精确重复帧机器提示与其独立全帧哈希检查单独比较。审计报告明确说明不代表编辑意图、样本外准确率或 RFC-006 通过。合成测试 **6/6** 通过，覆盖空白与完整标签、已知矩阵计数、未授权 manifest 来源摘要、CSV 来源摘要、错序行及非法标签。R6 浏览器隔离副本中亦实际导出 576 行画面 CSV、12 行声音 CSV 和 576 行／12 窗口进度 JSON；审计器将只含自动化哨兵数据的文件正确判为画面与声音均不完整。该联调发现原审计器错误推导窗口 `sampleId`，已改为按每个 48 帧样本段编号。正式生成包为忽略目录 `app/build/external-media/natural-review-pack-20261212-final-r6/`；Edge 对实际 R6 页加载的 576 张缩略图、12 个 AAC/H.264 视频及 12 个 PCM 播放器均达到 `readyState=4` 且无解码错误；视频均为 640×268、48 帧／2 秒，最后一段 PCM 为 1.926396 秒。Edge 另在隔离副本验证站点保存／恢复、备注 CSV 转义、来源摘要字段、三类导出和跨域拒绝。构建器、服务端、审计器和测试文件均通过 Python 编译检查。
+
+这些浏览器自动化数据只作为工具回归哨兵，未被复制到正式包，也不是真实审核人标签。尚未有人填写任何画面／声音真值、剪辑／音频意图、修改判断、听感或同步标签；自然绿幕软边仍有残绿问题；设备、系统缩放、Narrator、复杂五路 UHD、干净机和许可审核亦未完成。TASK-R006-013、010–014 与 RFC-006 整体验收继续开放。
+
+### 2026-12-12：TASK-R006-013 空隙与缺失媒体回跳当前构建复核
+
+对工作区当前 SequencePreview 实现重新运行完整 `SequencePreviewTests`：CTest **1/1、148.34 秒、退出码 0**，结果 `app/build/external-media/rfc006-current-sequence-preview-ctest-20261212.txt`。实际媒体测试再次通过画面空隙独立报告和最近片段回跳、低分辨率抖动／画幅／字幕上下文、实际确认同步偏移写入声音提示和版本工作台、视频代理播放／取消／缓存拒绝与原件重试，以及帧定位、快进步进、暂停、循环、覆盖报告和取消。序列规划测试对视频和音频源文件执行项目副本缺失及大小变化检查，验证轨道／素材／类型／状态／帧坐标，并确认检查后恢复原测试素材。已存在的当前完整 `ProjectUiTests` 结果 **467/467、0 失败／跳过**包含 `test_missingMediaCanLocateTrackFrameAndOpenClipEditor`；回跳画面空隙的 QML 专项在 `tst_sequenceeditor.qml` 中也有精确起止帧断言。目标重建未发现待编译目标，构建日志 `app/build/external-media/rfc006-current-sequence-preview-build-20261212.txt` 仅执行既有资源／许可复制步骤。
+
+该自动化证明受控夹具下的精确提示与编辑入口，不说明素材缺失是否为用户预期，也不签核自然素材提示准确性或整体编辑专业质量。TASK-R006-013 与依赖它的 014 仍开放。
+
+### 2026-12-12：TASK-R006-014 五路独立输入的当前构建复核
+
+核对 `app/tests/videofixture.cpp` 后确认，界面测试实际生成五个独立 MP4 文件，分别使用不同的明暗图案和逐帧移动节奏；它们不是把同一输入重复挂到五条轨道。当前恢复构建的 `SequenceMulticamRenderTests` CTest **1/1、160.93 秒、0 失败**通过，保留记录 `app/build/rfc006-recovery-serial-20261211/rfc006-multicam-render-current-ctest-20261212.txt`。输出明确通过两组“五个不同解码机位”：不同有理帧率、原生像素及选段输出对照、逐声道精确 PCM、实际同步播放、缓存隔离、取消、源变化拒绝，以及第五路代理边界；支持 60/1 的组还实际生成并核验五份代理。随后当前产品 `ProjectUiTests.exe` 的 `tst_sequencemulticam.qml` 在 Windows QPA、Qt scale 1.5 **6/6、0 失败／跳过，36.930 秒**通过；日志 `app/build/rfc006-recovery-serial-20261211/rfc006-multicam-current-qpa-150-20261212.txt`，覆盖五路共同预览、逐帧定位、选机位、入出点返回、实际播放／停止、焦点及历史。
+
+这是五个不同测试视频输入的可重复本机集成证据，不是五台真实摄影机、自然独立录制或 UHD 长片的性能验收；十分钟同源影片压力记录仍须与本项区分。设备听感、复杂自然工程性能、实际系统缩放／读屏、干净机和发行许可继续待验，TASK-R006-014 不关闭。
+
+随后将 `tst_sequencemulticam.qml` 加强为断言预览图片已加载、五路相机格及选段输出格全部落在解码画面范围内，五个机位按钮可选而输出格不可选；重新运行 Windows QPA、Qt scale 1.5 **6/6、0 失败／跳过，36.778 秒**通过，最终日志 `app/build/rfc006-recovery-serial-20261211/rfc006-multicam-viewport-assertions-20261212.txt`。只对 `Image.Ready` 和网格可见几何作自动判断；实际摄影质量与屏幕／设备人工验收仍另行待办。
+
+### 2026-12-12：TASK-R006-010 色键评分模型留出帧比较
+
+新增离线实验 `app/prototypes/rfc006-natural-media-review/compare-chromakey-models.py`，以 Blender Mango 04_1a 的 16-bit RGBA64 现场帧及对应独立清理板 alpha 比较 7 种单特征评分函数。所有六个输入均为 1920×1012、15,544,320 字节，实际 SHA-256 均与报告记录相符。只用 source 00020、每六像素取样和固定取色区域拟合阈值／过渡宽度，再不调参地评估相邻 source 00000／00040；统一使用产品风格的 3 px 羽化。结果 JSON 为 `app/build/external-media/mango-shot-04_1a/chromakey-model-comparison-20261212.json`，7 个模型的所有数值均有限；独立复跑结果逐字节一致，SHA-256 `3aa9087bde91415c9c75d49e0658c6509cb9cf05e2f3b4f50c65d328b3362a64`。
+
+没有模型在两张留出帧上同时改善人物 ROI 与软边 alpha MAE。`green_dominance` 的留出帧人物 ROI MAE 平均下降约 0.0040，但软边 MAE 平均上升约 0.0053；sRGB 距离的强绿不透明比例平均下降约 0.00394，人物 ROI MAE 仅下降约 0.00190、软边 MAE 则上升约 0.00033。单镜头、两张相邻留出帧和清理板 alpha 均不足以建立通用质量阈值；本实验不改变正式 keyer，也不构成自然素材通过。自然软边、残绿及审核人逐帧签核仍未完成，TASK-R006-010 继续开放。
+
+进一步用训练帧 00020 上的两项已拟合 score 生成候选 matte，在 21 个 RGB alpha 权重中以人物 ROI／参考软边 MAE 等权选择 0.75；该权重及两个 component 的阈值／宽度在测试帧上全部冻结。脚本 `app/prototypes/rfc006-natural-media-review/compare-chromakey-matte-ensemble.py` 将该候选与产品风格 RGB 基线（相似度 0.23、柔化 0.08、羽化 3 px）比较 3 张静帧和同一镜头连续 11 帧。运动帧均值的候选变化为人物 ROI alpha MAE **0.09175→0.08928**、软边 MAE **0.46365→0.46229**、IoU **0.10438→0.10524**、强绿像素中不透明比例 **0.06038→0.05663**；两张留出静帧的人物 ROI MAE／IoU 也略改善，但软边 MAE 均值 **0.45061→0.45147**。10 组相邻运动帧的时序 alpha 变化误差，在人物 ROI 为 **0.013662→0.013545**、参考软边为 **0.155626→0.155478**，下降幅度很小。固定输入独立复跑 JSON 逐字节一致，SHA-256 `91512f7a0daf352a439153ec3e026bc180a6cb92416eb3526856f955b2c5ee30`；14 帧全部 RGBA64 来源长度与摘要均已校验，报告在 `app/build/external-media/mango-shot-04_1a/chromakey-matte-ensemble-20261212.json`。改善有限且来源仍是一段镜头，候选实现也不是当前 UI 暴露的单一参数语义；因此不将它接入产品或视为边缘质量通过，TASK-R006-010 继续开放。
+
+### 2026-12-12：TASK-R006-014 UHD 合成多机位冒烟负载
+
+为补充此前五路独立输入回归的分辨率覆盖，`app/tests/sequencemulticamrendertests.cpp` 新增独立 UHD CTest：生成五个各自不同色相的 3840×2160、25 fps、4 帧 FFV1 `testsrc2` 源，经产品的同步／多机位计划与隔离解码、图片渲染工作进程，输出并逐帧检查 1920×1080 网格。五路源总计 **8,020,630 字节**；本机此次准备耗时 **5,734 ms**、四帧渲染及读取 **141 ms**，所有相机格与所选输出格均不透明，五路中心像素保留不同来源。独立 `SequenceMulticamUhdRenderSmokeTests` CTest **1/1、15.72 秒**通过，日志 `app/build/rfc006-recovery-serial-20261211/rfc006-multicam-uhd-smoke-current-ctest-20261212.txt`。
+
+新增 UHD 冒烟目标独立运行后，完整 `SequenceMulticamRenderTests` 也复跑 **1/1、175.45 秒**通过，实际执行了两组既有五路测试、效果／叠化、同步声音、代理／缓存／取消／来源核验，并运行上述 UHD 负载。详细结果和运行规模保存在 `app/build/rfc006-recovery-serial-20261211/rfc006-multicam-render-uhd-current-ctest-20261212.txt`。这些短时合成信号只验证当前机器上的 UHD 解码／缩放／多机位合成路径，不代表 UHD 长片、五台自然独立相机、带字幕／复杂效果工程、实时播放或完整设备压力；它也未测 GPU、温度及长时间内存行为。TASK-R006-014 继续开放，需真实素材和设备条件下补足代表性复杂工程性能与人工验收。
+
+### 2026-12-12：当前工作区完整 CTest 复跑
+
+在包含本轮 UHD 独立目标和当前全部工作区源码的恢复构建上，以串行方式执行完整 CTest **151/151、0 失败、0 未运行，总耗时 1,878.63 秒**。其中 `SequenceMulticamRenderTests` **175.62 秒**、`SequenceMulticamUhdRenderSmokeTests` **15.61 秒**，最终 `ProjectUiTests` **617.18 秒**；所有测试项均有通过退出状态。完整可复现命令为 `ctest --test-dir app/build/rfc006-recovery-serial-20261211 --parallel 1 --output-on-failure --output-log app/build/rfc006-recovery-serial-20261211/rfc006-full-ctest-current-20261212.txt`，结果文件保存在忽略构建目录。
+
+本次全量通过确认的是当前本机自动化快照，不构成人工逐项 AC、真实自然素材质量、音画设备听感、系统 150%／Narrator、干净机安装、独立摄影机或发行许可签核。TASK-R006-010–014 继续开放。
+
+当前源码下另行复跑 R6 审计器 Python 合成测试 **6/6、0.093 秒**，日志 `app/build/external-media/rfc006-natural-review-audit-unittest-current-20261212.txt`。该测试只确认空白／完整标签、样本提示计数、来源 SHA-256、行顺序与非法标签会被正确处理；复核包仍无审核人导出，不能据此关闭 013 或 014。
+
+### 2026-12-14：外部条件与复核包状态复查
+
+当前再次读取 R6 `reviews/`，仍为 **0 个审核人导出**；仅在 `127.0.0.1:8768` 以 HTTP 200 提供复核页，不视为自然素材审核完成。Windows DPI API 复查两台连接屏幕均为 96 DPI／100%；Narrator 未运行；声音设备只枚举到 Realtek 与 AMD 输出，未试听。主机报告 hypervisor 存在，但没有找到 Windows Sandbox、VMware、VirtualBox 或 QEMU 管理器／Sandbox 配置；未启动干净系统，也不推断 Sandbox 功能已安装或禁用。采集记录 `app/build/external-media/rfc006-windows-and-review-observation-20261214.json`。原生 150%、人工视听、干净机安装和发行许可条件没有新证据，任务 010–014 保持开放。

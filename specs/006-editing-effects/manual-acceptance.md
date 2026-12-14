@@ -2,17 +2,37 @@
 title: RFC-006 实机人工验收步骤与记录
 doc_id: MAN-R006
 rfc_id: RFC-006
-version: 0.3-draft
+version: 0.5-draft
 date_created: 2026-12-08
-last_updated: 2026-12-10
-status: template
+last_updated: 2026-12-14
+status: in_progress
 ---
 
 # RFC-006 实机人工验收步骤与记录
 
 此模板用于补充任务级自动化证据，不预填“通过”。每次运行应复制记录区，写入应用版本／Git 修订、Windows 版本、显示缩放、显示器／音频设备、源素材身份和结果。具体未决外部条件见 [外部条件清单](external-acceptance.md)。不得用开发者主机的截图覆盖失败记录。
 
+## 2026-12-14 主机状态复查（非人工验收）
+
+两台连接显示器为 1920×1080、有效 DPI 96（100%）；Narrator 未运行；声音设备枚举为 Realtek High Definition Audio 与 AMD High Definition Audio Device，未播放或试听。自然素材 R6 页面在本机 loopback 返回 HTTP 200，但审核包 `reviews/` 目录没有审核人导出。主机报告 hypervisor 存在，但没有可用 Sandbox／虚拟机管理器被找到，未启动干净系统。原始采集记录：`app/build/external-media/rfc006-windows-and-review-observation-20261214.json`。Windows 150%、Narrator 朗读、实际显示观感、物理听感与自然素材标签仍为“未执行”。
+
 2026-12-10 已有 Windows QPA 实体窗口、原生对话框和独立 UI Automation 自动化证据，并新增自然电影六秒正式导入／预览／成片独立解码及本机运行库暂存审计，详细结果和失败历史见 [任务台账](tasks.md)。这些记录用于减少重复准备；没有执行的物理听感、显示器观感、Windows 系统缩放切换、Narrator 朗读及干净机安装仍填写“未执行”。Qt scale 1／1.5 不能填作 Windows 系统缩放验收，静态依赖与隔离 CLI 成功不能填作干净机安装通过。
+
+## 2026-12-11 原生系统缩放自动化补充记录（非人工签核）
+
+| 字段 | 实测记录 |
+|---|---|
+| 日期与执行人 | 2026-12-11；本机自动化执行，未进行审核人签字 |
+| 应用版本／Git 修订／构建日志 | 基础 HEAD `cc8e72dea125d7811d5d2fa037b9db95cd1cb693`；当前工作区含未提交的最小窗口 QML 测试修正；恢复构建 `app/build/rfc006-recovery-serial-20261211/ProjectUiTests.exe` |
+| Windows 版本与设备 | Windows 11 家庭版，build 26100；`\\.\DISPLAY1` 与 `\\.\DISPLAY2` |
+| 缩放（100%／150%）／Narrator 版本 | 两台屏幕当前有效 DPI 均为 96（原生 100%）；150% 未执行；Narrator 未运行 |
+| 显示器型号／分辨率／HDR 校准状态 | 两台均为 1920×1080；型号／校准状态未记录 |
+| 音频设备与输出格式 | 枚举 Realtek High Definition Audio、AMD High Definition Audio Device；未试听，未核验物理输出格式 |
+| 素材摘要、技术属性、授权 | 两个实体窗口专项使用测试夹具；未用于自然素材质量评估 |
+| 执行 AC／步骤 | Windows QPA、未设置 `QT_SCALE_FACTOR`：`SequenceEditorWorkflow` 20/20；`SequenceVideoEffectsWorkflow` 14/14。另在 Qt offscreen 完整 `ProjectUiTests` 465/465 |
+| 结果（通过／失败／未执行）及复现步骤 | 当前原生 100% 下两项自动化通过。产品最小窗口 900×620 的键盘／焦点检查通过。完整人工 Windows 流程、系统 150%、Narrator 朗读、显示器观感、自然素材误报判断及耳机／扬声器试听未执行 |
+| 截图／记录文件路径 | `app/build/rfc006-windows-native-system-100-minimum-window-20261211.txt`、`app/build/rfc006-windows-native-system-100-effects-20261211.txt`、`app/build/rfc006-project-ui-after-min-window-test-fix-20261211.txt`、`app/build/external-media/rfc006-windows-native-display-observation-20261211.json` |
+| 已知问题、负责人、复测版本 | 当前显示器没有原生 150% 条件；需审核人执行自然画面／声音判断，并由发行负责人完成干净机与许可检查。任务仍开放 |
 
 ## 运行前
 
@@ -32,12 +52,16 @@ status: template
 
 - 在已标记的 Rec.709 监视器查看 SDR、HLG/PQ 预览和实际输出。检查肤色、黑位、高光滚降、饱和度及字幕；比较波形图／直方图与画面变化。不要把 HDR 文件的标签当作 HDR 监视器显示证据。
 - 对自然绿幕调节取色和边缘，逐帧查看头发、运动模糊、透明物与背景边缘；对稳定和跟踪分别检查跟踪丢失、重指定起点、手工修偏、作用范围结束和效果关闭。确认效果局部修正，不改变原片或其他效果。
+- 对授权自然电影的 12 个分布式检查窗口，按 `app/prototypes/rfc006-natural-media-review/natural-finding-label-template.csv` 逐帧标注重复画面／运动模糊线索是否属实，并标记检测到但未提示的可核验问题；将人工标签与 `app/build/external-media/natural-audio-findings-distributed-20261211.txt` 中的规则及半开帧区间对照，记录误报、漏报、复核人和素材来源。`truth*` 标注现象是否存在，`editorialIntent` 与 `requiresCorrection` 分别判断是否有意和是否需修改。重复画面已另有全片原始解码帧摘要核验，记录于 `app/build/external-media/rfc006-natural-finding-density-source-hash-20261211.json`；仍需判断停帧是否符合剪辑意图。模板中空白真值表示尚未复核；未检查的影片帧不纳入通过结论。
+- 复核自然声音时，`productAudioCueRules` 是产品报告半开帧区间的机器映射，空白不能视为不存在声音问题。使用 `app/build/external-media/tears_of_steel_48k_pcm24.wav`，按 CSV 的 `timeSeconds` 对齐试听，并对照同次序列预览的 `audioSignalAnalysis` 采样窗口及声道线索；参考测量与源 WAV 的独立比较见 `app/build/external-media/natural-audio-source-crosscheck-20261212.json`。固定 FFprobe 显示原 MOV 视频与 MP3 音轨都从 `start_pts=0` 开始，但音轨和提取 PCM 均比画面短约 73.6 ms；证据见 `app/build/external-media/natural-audio-sync-probe-20261212.json`。容器时间戳不证明实际口型／声学同步；审核人需单独标记已知偏移、试听并记录是否有意。未听或未核的区间保持未知。
+- 可用 `app/prototypes/rfc006-natural-media-review/build-natural-review-pack.py` 生成带来源哈希的本机复核页：12 个画面段与 48 kHz PCM 听音窗口已按时间线配对；浏览器单个 H.264/AAC MP4 维持同文件音画同步，旁侧 WAV 单独提供同位深 PCM 听音。当前生成包位于 `app/build/external-media/natural-review-pack-20261212-final-r6/`；用 `serve-natural-review-pack.py --root <包目录> --port 8768` 启动 loopback HTTP 服务并打开 `http://127.0.0.1:8768/`，逐帧填写画面真值，试听 12 段并单独记录音画听感，再将 `reviews/` 中导出的画面／声音 CSV 和进度 JSON 附入本记录。`audit-natural-review-results.py` 可核验审核人导出的来源哈希、行顺序、标签完整度和样本限定的提示对照；仅审核人实际填写并保存的结果才算人工证据，自动化标签、模板、预览画面及机器分析均不算签核。抽样仅占影片 3.269%，抽样外仍未知。
 - 检查动态图形与字幕在多画幅中的安全边距、字号、相位、遮挡和移动；关闭效果后与原始内容逐项对照。
 
 ### 声音与成片检查
 
 - 在耳机和扬声器中分别试听对白／音乐／环境声处理前后，并检查声像、增益、关键点、淡入淡出、削波、噪声、混响尾音和对白掩蔽。对前瞻限制器分别记录峰值上限、起音与释放设置，并检查瞬态及尾音是否自然；不同设备的结果分别记录。
-- 运行成片检查后，查看版本问题工作台的已检查区间、跨区间提示和复核状态；未列出的区间仍是未知。将黑帧、空白／缺失、重复画面、静音、字幕问题、画面比例和音画偏移逐项回跳至编辑；确认每条发现都有时间／轨道依据。无提示不得作为艺术质量通过。
+- 运行成片检查后，查看版本问题工作台的已检查区间、跨区间提示和复核状态；未列出的区间仍是未知。分别核对 `picture_gap`（所有可见画面轨道均无片段覆盖）与 `near_black`（预览像素近黑），并将黑帧、空隙／缺失、重复画面、静音、字幕问题、画面比例和音画偏移逐项回跳至编辑；确认每条发现都有时间／轨道依据。无提示不得作为艺术质量通过。
+- 在独立作品副本中临时移走一个已引用画面原件和声音原件，并另测文件大小变化；检查预览计划是否分别报告状态、素材、轨道、片段和准确序列帧。使用定位入口核对时间线标记，再从同一提示打开片段编辑；最后恢复副本中的原件并确认可重新预览。不得在唯一原件或共享测试夹具上执行。
 - 对每个导出先审阅输出尺寸、帧率、声道、码率、画幅和色彩变化；导出完成后独立解码，核对帧数／采样数、音画、字幕、来源／授权清单、已选原件及取消／失败后的恢复状态。
 
 ### Windows 100%／150% 与 Narrator
