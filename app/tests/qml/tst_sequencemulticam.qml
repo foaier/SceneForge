@@ -146,6 +146,20 @@ TestCase {
         verify(accessibilityTestProbe.accessibleState(camera).name.length > 0)
         var tile = field(p, "multicamTile4"); tile.forceActiveFocus(); tryCompare(tile, "activeFocus", true)
         tryVerify(function() { var point = tile.mapToItem(p.contentItem, 0, 0); return point.y >= -1 && point.y + tile.height <= p.contentItem.height + 1 }, 3000)
+        var pictureArea = field(p, "sequencePictureArea"), previewImage = field(p, "sequencePreviewImage")
+        tryCompare(previewImage, "status", Image.Ready, 5000)
+        var imagePosition = previewImage.mapToItem(pictureArea, 0, 0)
+        verify(imagePosition.x >= -1 && imagePosition.y >= -1
+            && imagePosition.x + previewImage.width <= pictureArea.width + 1
+            && imagePosition.y + previewImage.height <= pictureArea.height + 1, "multicamera image must fit in its viewport")
+        for (var tileIndex = 0; tileIndex < 6; ++tileIndex) {
+            var gridTile = field(p, "multicamTile" + tileIndex), point = gridTile.mapToItem(pictureArea, 0, 0)
+            verify(point.x >= imagePosition.x - 1 && point.y >= imagePosition.y - 1
+                && point.x + gridTile.width <= imagePosition.x + previewImage.width + 1
+                && point.y + gridTile.height <= imagePosition.y + previewImage.height + 1,
+                "multicamera grid cell " + tileIndex + " must be visible inside the decoded frame")
+            compare(gridTile.enabled, tileIndex < 5)
+        }
         waitForRendering(appWindow.contentItem)
         verify(accessibilityTestProbe.captureWindow(appWindow, documentImportScreenshotPath + ".sequence-multicam-preview.png").saved)
         control(p.footer, "stopSequencePreview").clicked(); tryCompare(sequencePreviewController, "busy", false, 15000)

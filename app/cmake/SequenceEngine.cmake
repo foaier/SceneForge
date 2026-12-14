@@ -114,6 +114,11 @@ if(BUILD_TESTING)
         "$<TARGET_FILE:SceneForgePictureWorker>" "$<TARGET_FILE:SceneForgeSequenceWorker>" "${SCENEFORGE_FFMPEG_PREFIX}/bin/ffmpeg.exe")
     set_tests_properties(SequenceMulticamRenderTests PROPERTIES TIMEOUT 300 RUN_SERIAL TRUE
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    add_test(NAME SequenceMulticamUhdRenderSmokeTests COMMAND SequenceMulticamRenderTests
+        "$<TARGET_FILE:SceneForgeMediaProbeWorker>" "$<TARGET_FILE:SceneForgePictureWorker>"
+        "$<TARGET_FILE:SceneForgeSequenceWorker>" "${SCENEFORGE_FFMPEG_PREFIX}/bin/ffmpeg.exe" --uhd-only)
+    set_tests_properties(SequenceMulticamUhdRenderSmokeTests PROPERTIES TIMEOUT 180 RUN_SERIAL TRUE
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     add_executable(MediaCompatibilityTests tests/mediacompatibilitytests.cpp)
     set_target_properties(MediaCompatibilityTests PROPERTIES AUTOMOC OFF)
     target_link_libraries(MediaCompatibilityTests PRIVATE sceneforge_sequence_ui)

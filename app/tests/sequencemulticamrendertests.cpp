@@ -8,6 +8,7 @@
 #include "../src/project/shotmediaasset.h"
 #include <QCoreApplication>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QJsonDocument>
 #include <QProcess>
@@ -15,6 +16,7 @@
 #include <QUuid>
 #include <QtEndian>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <iostream>
 #include <source_location>
@@ -141,6 +143,92 @@ struct Fixture {
         require(result->prepare(info, draft, draft.editSequences[0].versionId, probe, cancelled, &error, limits), error); return result;
     }
 };
+void uhdFiveCameraRender(const QStringList& args)
+{
+    QTemporaryDir root;
+    require(root.isValid(), "UHD multicamera temporary directory");
+    project::ProjectInfo info; info.id = id(); info.path = root.path();
+    project::ProjectDraft draft; project::EpisodeDraft episode; episode.id = id(); draft.episodes = {episode};
+    project::EditSequenceDraft sequence; sequence.sequenceId = id(); sequence.versionId = id(); sequence.revisionId = id();
+    sequence.episodeId = episode.id; sequence.name = "UHD 五机位负载"; sequence.language = "中文";
+    sequence.width = 1920; sequence.height = 1080; sequence.frameRate = {25, 1};
+    std::atomic_bool cancelled{false}; QString error; QStringList cameras;
+    qint64 totalSourceBytes = 0;
+    for (int index = 0; index < 5; ++index) {
+        const auto path = root.filePath(QString("uhd-camera-%1.mkv").arg(index));
+        const QString filter = QString("hue=h=%1,setsar=1,setfield=prog,setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709")
+            .arg(index * 43);
+        encode(args[4], {"-f", "lavfi", "-i", "testsrc2=size=3840x2160:rate=25:duration=0.16",
+            "-vf", filter, "-frames:v", "4", "-an", "-c:v", "ffv1", "-level", "3", "-pix_fmt", "yuv420p",
+            "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
+            "-chroma_sample_location", "left", "-threads", "2", path});
+        project::MediaAssetDraft asset;
+        require(project::storeShotMediaAsset(info.path, path, "video", &asset, &error), error);
+        totalSourceBytes += asset.fileSize; draft.mediaAssets.append(asset);
+        media::DecodedStreamProbe source;
+        require(media::probeMediaInWorker(args[1], {path, asset.sha256, asset.fileSize, 0}, cancelled, &source, &error), error);
+        require(source.width == 3840 && source.height == 2160 && source.frameRate == media::FrameRate{25, 1}
+            && source.frameCount == 4, QString("UHD input %1 probe mismatch: %2x%3, %4/%5, %6 frames")
+                .arg(index).arg(source.width).arg(source.height).arg(source.frameRate.numerator)
+                .arg(source.frameRate.denominator).arg(source.frameCount));
+        project::SequenceVideoClip clip; clip.id = id(); clip.source = {asset.id, asset.sha256, source.revisionId, source.streamIndex};
+        clip.sourceRate = source.frameRate; clip.sourceFrameCount = source.frameCount; clip.sourceOut = 4;
+        cameras.append(clip.id); sequence.videoTracks.append({id(), QString("UHD 机位 %1").arg(index + 1), true, {clip}});
+    }
+    const auto audioPath = root.filePath("uhd-reference.wav");
+    encode(args[4], {"-f", "lavfi", "-i", "sine=frequency=523:sample_rate=48000:duration=0.16", "-c:a", "pcm_s16le", audioPath});
+    project::MediaAssetDraft audioAsset;
+    require(project::storeShotMediaAsset(info.path, audioPath, "audio", &audioAsset, &error), error);
+    draft.mediaAssets.append(audioAsset);
+    media::DecodedStreamProbe audioSource;
+    require(media::probeMediaInWorker(args[1], {audioPath, audioAsset.sha256, audioAsset.fileSize, 0}, cancelled, &audioSource, &error), error);
+    project::SequenceAudioClip audio; audio.id = id(); audio.source = {audioAsset.id, audioAsset.sha256, audioSource.revisionId, audioSource.streamIndex};
+    audio.sourceSampleRate = audioSource.sampleRate; audio.sourceSampleCount = audio.sourceOut = audioSource.sampleCount;
+    sequence.audioTracks = {{id(), "UHD 同步参考声音", false, {audio}}};
+    project::SequenceSyncPlan syncPlan;
+    require(project::planSequenceSynchronization(sequence, {"create", {}, "UHD 同步", audio.id, cameras + QStringList{audio.id}}, &syncPlan, &error), error);
+    project::SequenceMulticamPlan multicamPlan;
+    require(project::planSequenceMulticam(syncPlan.sequence,
+        {"create", {}, "UHD 五机位", syncPlan.sequence.syncGroups[0].id, audio.id, cameras, {}}, &multicamPlan, &error), error);
+    draft.editSequences = {multicamPlan.sequence};
+
+    auto session = std::make_shared<media::SequenceMediaSession>();
+    require(session->prepare(info, draft, multicamPlan.sequence.versionId, args[1], cancelled, &error), error);
+    media::SequencePreviewPlan previewPlan;
+    require(media::makeSequencePreviewPlan(multicamPlan.sequence, 0, 4, 1280, &previewPlan, &error,
+        multicamPlan.sequence.multicamGroups[0].id) && previewPlan.firstFrame == 0 && previewPlan.endFrame == 4
+        && previewPlan.displaySize == QSize(1280, 720), error);
+    media::SequencePictureSnapshot picture;
+    QElapsedTimer prepareTimer; prepareTimer.start();
+    require(picture.prepare(args[2], session, 0, 4, cancelled, &error, 180000,
+        media::maximumSequencePictureBytes, previewPlan.displaySize, {}, multicamPlan.sequence.multicamGroups[0].id), error);
+    const qint64 prepareMs = prepareTimer.elapsed();
+    QElapsedTimer renderTimer; renderTimer.start();
+    for (int frameIndex = 0; frameIndex < 4; ++frameIndex) {
+        media::SequenceVideoFrame frame;
+        require(picture.readFrame(frameIndex, cancelled, &frame, &error), error);
+        require(frame.width == 1280 && frame.height == 720 && frame.rgba64.size() == 1280LL * 720 * 8,
+            QString("UHD multicamera output frame geometry invalid at %1: %2x%3, %4 bytes")
+                .arg(frameIndex).arg(frame.width).arg(frame.height).arg(frame.rgba64.size()));
+        std::array<int, 5> signatures{};
+        for (int cameraIndex = 0; cameraIndex < 5; ++cameraIndex) {
+            const int centerX = (cameraIndex % 3) * 426 + 213;
+            const int centerY = (cameraIndex / 3) * 360 + 180;
+            signatures[size_t(cameraIndex)] = pixel(frame, centerX, centerY);
+            require(pixel(frame, centerX, centerY, 3) == 65535, QString("UHD camera tile %1 is transparent at frame %2")
+                .arg(cameraIndex).arg(frameIndex));
+        }
+        for (int cameraIndex = 1; cameraIndex < 5; ++cameraIndex)
+            require(signatures[size_t(cameraIndex)] != signatures[0], QString("UHD camera tile %1 did not retain its distinct source at frame %2")
+                .arg(cameraIndex).arg(frameIndex));
+        require(pixel(frame, 1065, 540, 3) == 65535, QString("UHD selected output tile is transparent at frame %1").arg(frameIndex));
+    }
+    const qint64 renderMs = renderTimer.elapsed();
+    require(session->verifySources(cancelled, &error), error);
+    std::cout << "PASS five 3840x2160 FFV1 testsrc2 inputs rendered to 1920x1080 multicamera output; 4 frames, "
+        << totalSourceBytes << " source bytes, prepare " << prepareMs << " ms, render/read " << renderMs
+        << " ms, all camera and output tiles opaque with distinct source pixels\n";
+}
 void run(Fixture& f)
 {
     const auto original = f.draft.editSequences[0]; const auto group = original.multicamGroups[0];
@@ -319,8 +407,12 @@ int main(int argc, char** argv)
     try {
         planBounds();
         if (app.arguments().size() == 2 && app.arguments()[1] == "--plans-only") return 0;
+        if (app.arguments().size() == 6 && app.arguments()[5] == "--uhd-only") {
+            uhdFiveCameraRender(app.arguments()); return 0;
+        }
         require(app.arguments().size() == 5, "expected probe/picture/mix/encoder");
         for (const bool fractional : {true, false}) { Fixture fixture(app.arguments(), fractional); run(fixture); if (fractional) { effectsInOutput(fixture); transitionInOutput(fixture); } }
+        uhdFiveCameraRender(app.arguments());
         return 0; }
     catch (const std::exception& exception) { std::cerr << exception.what() << '\n'; return 1; }
 }
