@@ -11,6 +11,7 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QThread>
+#include <algorithm>
 #include <functional>
 #include <iostream>
 #include <source_location>
@@ -91,6 +92,56 @@ void inspect(const QString& worker, const QString& encoder)
     const auto different = i.compareDelivery(saved, target(), "landscape-25"); int differences = 0;
     for (const auto& item : different["rows"].toList()) if (item.toMap()["different"].toBool()) ++differences;
     require(differences == 4 && f.baseline() == saved && !i.compareDelivery(saved, target(), "invalid")["ready"].toBool(), "delivery comparison applied changes or missed differences");
+    const auto presets = i.deliveryPresets();
+    require(presets.size() == 15, "missing general, 2160 or seven platform suggestion presets");
+    const auto douyin = std::find_if(presets.cbegin(), presets.cend(), [](const auto& value) {
+        return value.toMap().value("id").toString() == "douyin-cn";
+    });
+    require(douyin != presets.cend(), "missing Douyin suggestion template");
+    const auto douyinMap = douyin->toMap();
+    require(douyinMap.value("status").toString() == "suggestion_template"
+        && douyinMap.value("fields").toList().size() == 10, "platform template lacks explicit provenance-state fields");
+    bool sawUnknownOfficialLimit = false, sawProductSuggestion = false;
+    for (const auto& item : douyinMap.value("fields").toList()) {
+        const auto field = item.toMap();
+        require(!field.value("region").toString().isEmpty() && !field.value("scene").toString().isEmpty()
+            && !field.value("contentType").toString().isEmpty() && field.contains("source")
+            && field.contains("lastVerifiedAt") && field.contains("reviewAfter"), "platform field lost its applicability/provenance record");
+        sawUnknownOfficialLimit |= field.value("category") == "unknown" && field.value("status") == "待核实";
+        sawProductSuggestion |= field.value("category") == "product_suggestion" && field.value("status") == "产品建议";
+    }
+    const auto platformComparison = i.compareDelivery(saved, target(), "douyin-cn");
+    require(platformComparison.value("ready").toBool() && platformComparison.value("status").toString().contains("待核实")
+        && sawUnknownOfficialLimit && sawProductSuggestion && platformComparison.value("rows").toList().size() > 5,
+        "platform comparison hid unknown official fields or product advice");
+    const QString customId = i.saveCustomDeliveryPreset({}, QStringLiteral("客户审片"), target(),
+        QStringLiteral("未指定地区"), QStringLiteral("内部审片"), QStringLiteral("短剧预览"));
+    require(customId.startsWith("custom-"), "could not save a custom delivery preset");
+    auto customPresets = i.deliveryPresets();
+    auto custom = std::find_if(customPresets.cbegin(), customPresets.cend(), [&](const auto& value) {
+        return value.toMap().value("id").toString() == customId;
+    });
+    require(custom != customPresets.cend() && custom->toMap().value("status").toString() == "user_custom",
+        "custom preset did not persist as user-defined");
+    QVariantMap revisedTarget = target(); revisedTarget.insert("width", 1920); revisedTarget.insert("height", 1080);
+    require(i.saveCustomDeliveryPreset(customId, QStringLiteral("客户审片修订"), revisedTarget,
+        QStringLiteral("海外"), QStringLiteral("客户交付"), QStringLiteral("成片")) == customId,
+        "could not update a custom delivery preset");
+    customPresets = i.deliveryPresets();
+    int customCount = 0;
+    for (const auto& item : customPresets) if (item.toMap().value("id") == customId) ++customCount;
+    require(customCount == 1 && i.setDeliveryPresetEnabled(customId, false), "custom preset update or deactivation failed");
+    const auto afterCustomDisable = i.deliveryPresets();
+    require(std::none_of(afterCustomDisable.cbegin(), afterCustomDisable.cend(), [&](const auto& value) {
+            return value.toMap().value("id").toString() == customId;
+        }), "disabled custom preset remained active");
+    i.restoreDeliveryPresets();
+    require(i.setDeliveryPresetEnabled("douyin-cn", false), "could not deactivate a platform template");
+    auto activePresets = i.deliveryPresets();
+    require(std::none_of(activePresets.cbegin(), activePresets.cend(), [](const auto& value) {
+        return value.toMap().value("id").toString() == "douyin-cn";
+    }), "disabled platform template remained active");
+    i.restoreDeliveryPresets();
     require(i.start(saved, target()), i.message()); i.cancel(); waitFor([&] { return !i.busy(); });
     require(i.status() == "cancelled" && i.rows().isEmpty() && f.baseline() == saved, "cancelled report remained valid");
     require(i.start(saved, target()), i.message()); i.reset(); waitFor([&] { return !i.busy(); });

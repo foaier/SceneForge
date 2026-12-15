@@ -26,6 +26,13 @@ Dialog {
     function compareDelivery() {
         delivery = projects && review.ready ? inspector.compareDelivery(baseline, values(), deliveryPreset.currentValue) : ({})
     }
+    function refreshDeliveryPresets(selectedId) {
+        const available = inspector.deliveryPresets()
+        deliveryPreset.model = available
+        const index = available.findIndex(item => item.id === selectedId)
+        deliveryPreset.currentIndex = index >= 0 ? index : 0
+        compareDelivery()
+    }
     function values() {
         return {width: widthField.text, height: heightField.text, rateNumerator: numerator.text,
             rateDenominator: denominator.text, channels: channels.currentIndex + 1}
@@ -102,10 +109,52 @@ Dialog {
             Label { Layout.fillWidth: true; visible: dialog.inspector.message.length > 0; wrapMode: Text.Wrap; textFormat: Text.PlainText
                 text: dialog.inspector.message + (dialog.inspector.checkedAt.length ? "\n" + qsTr("核验时间（UTC）：%1").arg(dialog.inspector.checkedAt) : "") }
             Label { Layout.fillWidth: true; visible: Boolean(dialog.review.ready); wrapMode: Text.Wrap
-                text: qsTr("目标交付参考：仅用于规格对照，不修改当前设置，也不代表平台强制要求。") }
+                text: dialog.delivery.status
+                    ? dialog.delivery.status + "。" + dialog.delivery.note
+                    : qsTr("目标交付参考：仅用于规格对照，不修改当前设置，也不代表平台强制要求。") }
             ComboBox { id: deliveryPreset; objectName: "sequenceDeliveryPreset"; Layout.fillWidth: true; visible: Boolean(dialog.review.ready)
                 model: dialog.inspector.deliveryPresets(); textRole: "label"; valueRole: "id"; Accessible.name: qsTr("目标交付参考规格")
                 onActivated: { dialog.compareDelivery(); viewMode.currentIndex = 2 } }
+            GroupBox {
+                Layout.fillWidth: true; visible: Boolean(dialog.review.ready)
+                title: qsTr("自定义发布参考（不会伪装成平台要求）")
+                ColumnLayout {
+                    anchors.fill: parent
+                    TextField { id: customPresetName; objectName: "customDeliveryPresetName"; Layout.fillWidth: true
+                        Accessible.name: qsTr("自定义交付预设名称"); placeholderText: qsTr("名称，例如：客户交付") }
+                    TextField { id: customPresetRegion; objectName: "customDeliveryPresetRegion"; Layout.fillWidth: true
+                        Accessible.name: qsTr("适用地区"); placeholderText: qsTr("适用地区，例如：未指定") }
+                    TextField { id: customPresetScene; objectName: "customDeliveryPresetScene"; Layout.fillWidth: true
+                        Accessible.name: qsTr("适用场景"); placeholderText: qsTr("适用场景，例如：内部审片") }
+                    TextField { id: customPresetContentType; objectName: "customDeliveryPresetContentType"; Layout.fillWidth: true
+                        Accessible.name: qsTr("适用内容类型"); placeholderText: qsTr("适用内容类型") }
+                    RowLayout {
+                        Button {
+                            objectName: "saveCustomDeliveryPreset"; text: qsTr("保存当前规格为自定义预设")
+                            enabled: !dialog.stale && customPresetName.text.trim().length > 0 && customPresetRegion.text.trim().length > 0
+                                && customPresetScene.text.trim().length > 0 && customPresetContentType.text.trim().length > 0
+                            onClicked: {
+                                var currentId = String(deliveryPreset.currentValue || "")
+                                var id = dialog.inspector.saveCustomDeliveryPreset(currentId.indexOf("custom-") === 0 ? currentId : "",
+                                    customPresetName.text, dialog.values(), customPresetRegion.text, customPresetScene.text, customPresetContentType.text)
+                                if (!id) dialog.localError = qsTr("预设字段无效或无法保存，请检查尺寸、帧率、声道和适用信息。")
+                                else { dialog.localError = ""; dialog.refreshDeliveryPresets(id); viewMode.currentIndex = 2 }
+                            }
+                        }
+                        Button {
+                            objectName: "disableDeliveryPreset"; text: qsTr("停用所选预设")
+                            enabled: String(deliveryPreset.currentValue || "").length > 0
+                            onClicked: {
+                                if (dialog.inspector.setDeliveryPresetEnabled(String(deliveryPreset.currentValue), false))
+                                    dialog.refreshDeliveryPresets("")
+                                else dialog.localError = qsTr("无法停用所选预设。")
+                            }
+                        }
+                        Button { objectName: "restoreDeliveryPresets"; text: qsTr("恢复已停用预设")
+                            onClicked: { dialog.inspector.restoreDeliveryPresets(); dialog.refreshDeliveryPresets(String(deliveryPreset.currentValue || "")) } }
+                    }
+                }
+            }
             ComboBox { id: viewMode; objectName: "sequenceFormatReviewMode"; Layout.fillWidth: true; visible: Boolean(dialog.review.ready)
                 model: [qsTr("当前 → 调整后"), qsTr("素材 → 调整后"), qsTr("调整后 → 交付参考")]; Accessible.name: qsTr("规格预览内容") }
             ListView {

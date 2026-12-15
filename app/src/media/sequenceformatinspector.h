@@ -28,6 +28,10 @@ public:
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void reset();
     Q_INVOKABLE QVariantList deliveryPresets() const;
+    Q_INVOKABLE bool setDeliveryPresetEnabled(const QString& presetId, bool enabled);
+    Q_INVOKABLE QString saveCustomDeliveryPreset(const QString& presetId, const QString& label,
+        const QVariantMap& format, const QString& region, const QString& scene, const QString& contentType);
+    Q_INVOKABLE void restoreDeliveryPresets();
     Q_INVOKABLE QVariantMap compareDelivery(const QVariantMap& baseline, const QVariantMap& values, const QString& presetId) const;
 signals:
     void changed();
