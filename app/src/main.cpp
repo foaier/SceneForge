@@ -42,7 +42,6 @@ int main(int argc, char* argv[])
     QGuiApplication application(argc, argv);
     QCoreApplication::setOrganizationName(QStringLiteral("SceneForge"));
     QCoreApplication::setApplicationName(QStringLiteral("SceneForge"));
-    QQmlApplicationEngine engine;
     sceneforge::media::MediaTemporaryCleanupController mediaTemporaryCleanupController;
     sceneforge::project::ProjectController projectController;
     sceneforge::project::MaskGeometryController maskGeometryController;
@@ -76,6 +75,9 @@ int main(int argc, char* argv[])
     sceneforge::ai::AiVideoGenerationController aiVideoGenerationController(
         &projectController, &aiSettingsController, &credentialStore);
 
+    // Destroy QML bindings and image providers before the context-property
+    // objects they observe, so shutdown cannot reevaluate them against null.
+    QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("projectController", &projectController);
     engine.rootContext()->setContextProperty("maskGeometryController", &maskGeometryController);
     engine.rootContext()->setContextProperty("mediaTemporaryCleanupController", &mediaTemporaryCleanupController);
