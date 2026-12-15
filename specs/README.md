@@ -20,7 +20,7 @@
 | `004-ai-video-animation` | [RFC-004 AI 视频与动画](004-ai-video-animation/spec.md) | [开发任务](004-ai-video-animation/tasks.md) | 视频、动画及镜头生成 |
 | `005-voice-sound` | [RFC-005 对白、配音与声音](005-voice-sound/spec.md) | [开发任务](005-voice-sound/tasks.md) | 角色声音、配音、音乐、音效与口型同步 |
 | `006-editing-effects` | [RFC-006 剪辑、特效与媒体处理](006-editing-effects/spec.md) | [开发任务](006-editing-effects/tasks.md) · [32 项 AC 本机证据索引](006-editing-effects/local-acceptance.md) | 时间线、专业剪辑、效果与媒体工具 |
-| `007-subtitles-localization-delivery` | [RFC-007 字幕、语言版本与交付](007-subtitles-localization-delivery/spec.md) | — | 字幕、本地化、多画幅和成片交付 |
+| `007-subtitles-localization-delivery` | [RFC-007 字幕、语言版本与交付](007-subtitles-localization-delivery/spec.md) | [开发任务](007-subtitles-localization-delivery/tasks.md) · [人工验收](007-subtitles-localization-delivery/manual-acceptance.md) · [外部条件](007-subtitles-localization-delivery/external-acceptance.md) | 字幕、本地化、多画幅和成片交付 |
 | `008-rights-privacy-compliance` | [RFC-008 来源、授权、隐私与内容标识](008-rights-privacy-compliance/spec.md) | — | 素材权利、隐私、AI 来源和发布标识 |
 
 RFC-001 是产品总纲；RFC-002 至 RFC-008 是专题规范。专题规范细化对应领域，不应与总纲产生静默冲突。若需求归属不清或跨多个 topic，应在 RFC-001 和相关专题规范中明确交叉引用。
@@ -37,7 +37,7 @@ RFC-001 是产品总纲；RFC-002 至 RFC-008 是专题规范。专题规范细�
 | RFC-004 | 部分实现，受服务选型条件影响 | 真实视频／动画适配器、自动视觉差异分析及真实服务和人工验收；不是只剩测试，见[任务当前结论](004-ai-video-animation/tasks.md#11-当前结论) |
 | RFC-005 | 当前本机范围已完成，完整需求未关闭 | 完整表演语音、音乐／音效生成、声音克隆、口型同步仍需服务选型、适配及真实验证；听感、物理时延和 Narrator 待人工验收，见[外部条件](005-voice-sound/external-acceptance.md) |
 | RFC-006 | 正在实施，14 项任务中 9 项已关闭、5 项开放；001–009 已关闭 | 006 的代理能力已覆盖 4096×2160 到 1920×1012 的像素对应及 128 轨／10000 片段结构边界；作品总素材容量仍明确待确认，长片性能归入 014。009 已完成调色、HDR 显示转换说明、波形图／直方图同步及 PQ→SDR 输出的 Rec.709 标记和实帧 PNG 检查，真实设备观看归入 014。010 的遮罩、色键、滤镜、运动分析、稳定／跟踪、动态图形和字幕样式已完成本机接入与对应验证，自然素材质量未关闭。011 的片段／整轨自动化、均衡、压缩、频率选择性降噪、混响、前瞻限制器及跨轨对白电平侧链已有实际 PCM、格式 28→29 兼容读取、撤销／重做与处理／旁路对照；序列分析已实现单／双声道 BS.1770-4／EBU R128 标准 LUFS 综合测量并经 FFmpeg 参考校准，同时提供 4×真峰值估计和已确认同步基准的结构偏移。授权自然对白的掩蔽／失真复核和设备听感仍开放。012 的单轨 MP4/AAC、时间线 PCM WAV、PNG 抽帧、声音 WAV 提取、独立转换／批量／尺寸方向裁切／拼接／合声／换轨均有本机实现与专项证据；视频帧及声音抽取结果可经来源旁车导入剪辑并回指到成片来源清单，图形轨图片也进入导出来源清单；外部授权素材、发行编解码／许可及 014 联合验收仍待完成。013 已有按剪辑版本／修订持久化的多区间问题工作台、跨区间提示合并和复核状态；近黑／抖动／字幕遮挡／比例／运动模糊及同步基准偏移都只是需人工复核的线索，运动模糊自然素材误报率、真实口型／声学同步、对白判断及字幕可读性仍未通过。014 完整集成／性能／人工验收仍开放。当前代理不支持精确 59.94，原件仍按实际帧率处理，见[任务台账](006-editing-effects/tasks.md)、[外部条件](006-editing-effects/external-acceptance.md)和[人工验收步骤](006-editing-effects/manual-acceptance.md) |
-| RFC-007 | 已有字幕及资料包相关基础，未完成专题交付 | 完整字幕制作／交换、本地化、多画幅与成片交付尚须按本 RFC 实施及验收 |
+| RFC-007 | 正在实施，整体未验收 | 已加入独立字幕轨交换、作品级本地化词条及七个平台待核实建议模板；轨道集成测试、逐句译文候选、多画幅/专业母版、RFC-008 文件标识 QC、官方来源和人工验收仍未关闭；见[任务台账](007-subtitles-localization-delivery/tasks.md) |
 | RFC-008 | 已有来源、发送授权和声音授权等基础，未完成专题交付 | 完整来源追溯、权利／隐私及发布标识流程尚须按本 RFC 实施及验收 |
 
 RFC-006 的 013 在 2026-12-09 增加了按版本／修订保存的多区间检查批次、跨区间提示汇总、区间替换和确认理由／忽略／关闭／重新打开状态；另可报告确认同步组相对保存基准的结构偏移并回跳实际轨道／片段，不检测口型或声学同步。完整分析覆盖、运动模糊与自然素材人工核验仍开放。011 的带起音／释放前瞻限制器、频率选择性降噪、跨轨对白电平侧链、BS.1770-4／EBU R128 单／双声道测量及格式 28→29 兼容读取有实际 PCM 证据；自然对白的掩蔽／失真判断和设备听感尚未关闭。RFC-006 的逐项本机自动化范围见 [32 项 AC 本机证据索引](006-editing-effects/local-acceptance.md)；其余未决范围及外部条件以 [任务台账](006-editing-effects/tasks.md) 和 [外部条件记录](006-editing-effects/external-acceptance.md) 为准。
