@@ -121,6 +121,13 @@ bool migrateSequenceHistories(const QSqlDatabase& database, QString* error)
     }
     return createSequenceHistoryTable(database, error) && saveSequenceHistories(database, {}, sequences, nullptr, error);
 }
+bool resetSequenceHistoriesForPackage(const QSqlDatabase& database,
+    const QList<EditSequenceDraft>& sequences, QString* error)
+{
+    QSqlQuery remove(database);
+    if (!remove.exec(QStringLiteral("DELETE FROM edit_sequence_history"))) return sqlFailed(remove, error);
+    return saveSequenceHistories(database, {}, sequences, nullptr, error);
+}
 bool ProjectRepository::editSequenceHistory(const EditSequenceDraft& sequence, SequenceEditHistory* history, QString* error) const
 {
     if (!hasOpenProject()) return fail(error, QStringLiteral("请先打开作品。"));

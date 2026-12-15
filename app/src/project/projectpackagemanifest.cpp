@@ -86,6 +86,16 @@ bool readProjectPackageManifest(const QString& packageRoot,
     if (object.contains(QStringLiteral("sourceDocuments"))
         && !object.value(QStringLiteral("sourceDocuments")).isArray())
         return fail(QStringLiteral("资料包文档来源清单格式无效。"));
+    if (object.contains(QStringLiteral("languageScope"))) {
+        const auto scope = object.value(QStringLiteral("languageScope"));
+        if (!scope.isObject() || !scope.toObject().value(QStringLiteral("restricted")).isBool()
+            || !scope.toObject().value(QStringLiteral("languages")).isArray()
+            || !scope.toObject().value(QStringLiteral("mixedLanguageHistoryIncluded")).isBool())
+            return fail(QStringLiteral("资料包语言范围清单格式无效。"));
+        for (const auto& language : scope.toObject().value(QStringLiteral("languages")).toArray())
+            if (!language.isString() || language.toString().trimmed().isEmpty())
+                return fail(QStringLiteral("资料包语言范围包含无效语言。"));
+    }
 
     QSet<QString> paths;
     qint64 total = 0;

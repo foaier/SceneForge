@@ -15,6 +15,8 @@ Dialog {
     property string operation: "preview"
     readonly property var task: operation === "preview" ? projects.packagePreviewStatus : projects.packageCreateStatus
     property bool submitted: false
+    property var packageLanguages: []
+    property var languageSelections: ({})
     readonly property var hostWindow: contentItem.Window.window
     title: inspecting ? qsTr("正在检查资料包范围") : running ? qsTr("正在创建资料包")
         : hasPreview ? qsTr("确认资料包范围") : qsTr("选择资料包内容")
@@ -35,9 +37,15 @@ Dialog {
     background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
 
     function options() {
+        var selectedLanguages = []
+        for (var i = 0; i < packageLanguages.length; ++i) {
+            var language = packageLanguages[i]
+            if (languageSelections[language] !== false) selectedLanguages.push(language)
+        }
         return { storyAndScript: story.checked, creativeBible: bible.checked,
             storyboard: storyboard.checked, visualReferences: references.checked,
-            versions: versions.checked && story.checked, media: media.checked }
+            versions: versions.checked && story.checked, media: media.checked,
+            restrictLanguages: true, languages: selectedLanguages }
     }
     function invalidate() {
         if (acknowledged) acknowledged.checked = false
@@ -73,6 +81,11 @@ Dialog {
         submitted = false
         invalidate()
         projects.clearError()
+        packageLanguages = projects.projectPackageLanguages()
+        var selections = ({})
+        for (var i = 0; i < packageLanguages.length; ++i)
+            selections[packageLanguages[i]] = true
+        languageSelections = selections
         story.forceActiveFocus(Qt.PopupFocusReason)
     }
     onAboutToHide: { if (projects.packageCreateBusy) projects.cancelProjectPackage(); invalidate() }
@@ -168,6 +181,36 @@ Dialog {
                         text: qsTr("媒体文件（原始、生成和派生素材）")
                         checked: true
                         onCheckedChanged: dialog.invalidate()
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("语言范围（对白、剧本版本、字幕、声音设定、配音候选、剪辑版本与本地化词条）")
+                        wrapMode: Text.Wrap
+                    }
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 10
+                        Repeater {
+                            model: dialog.packageLanguages
+                            CheckBox {
+                                objectName: "packageLanguageCheck_" + index
+                                text: modelData
+                                checked: dialog.languageSelections[modelData] !== false
+                                Accessible.name: qsTr("资料包语言：") + modelData
+                                onToggled: {
+                                    var next = Object.assign({}, dialog.languageSelections)
+                                    next[modelData] = checked
+                                    dialog.languageSelections = next
+                                    dialog.invalidate()
+                                }
+                            }
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        visible: dialog.packageLanguages.length === 0
+                        text: qsTr("作品中没有可识别的语言标签；未标记语言的数据会从受限资料包中排除。")
+                        wrapMode: Text.Wrap
                     }
                 }
             }

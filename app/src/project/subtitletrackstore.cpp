@@ -46,20 +46,28 @@ bool saveSubtitleTracks(const QSqlDatabase& database, const QList<SubtitleTrackD
     }
     return true;
 }
-bool sanitizeSubtitlesForPackage(const QSqlDatabase& database, bool story, bool bible, bool storyboard, bool versions, QString* error)
+bool sanitizeSubtitlesForPackage(const QSqlDatabase& database, bool story, bool bible, bool storyboard, bool versions, QString* error,
+    bool restrictLanguages, const QStringList& languages)
 {
     if (!database.tables().contains(QStringLiteral("subtitle_tracks"))) return true;
     QList<SubtitleTrackDraft> tracks;
     if (!loadSubtitleTracks(database, &tracks, error)) return false;
     if (!story) tracks.clear();
     else {
+        if (restrictLanguages) {
+            QSet<QString> allowed;
+            for (const auto& language : languages) allowed.insert(language.trimmed().toCaseFolded());
+            tracks.removeIf([&](const auto& track) {
+                return !allowed.contains(track.language.trimmed().toCaseFolded());
+            });
+        }
         QSet<QString> retainedLines;
         QSqlQuery query(database);
         if (!query.exec(QStringLiteral("SELECT line_id FROM dialogue_lines"))) return failed(query, error);
         while (query.next()) retainedLines.insert(query.value(0).toString());
         if (query.lastError().isValid()) return failed(query, error);
         for (auto& track : tracks) {
-            if (!versions) track.segments.removeIf([&](const auto& segment) {
+            if (restrictLanguages || !versions) track.segments.removeIf([&](const auto& segment) {
                 return !segment.dialogueId.isEmpty() && !retainedLines.contains(segment.dialogueId);
             });
             if (!storyboard && !track.shotId.isEmpty()) { track.shotId.clear(); track.positionUnresolved = true; }

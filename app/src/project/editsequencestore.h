@@ -1,6 +1,7 @@
 #pragma once
 #include "editsequence.h"
 #include <QSqlDatabase>
+#include <QStringList>
 
 namespace sceneforge::project {
 struct ProjectDraft;
@@ -36,5 +37,6 @@ bool loadEditSequences(const QSqlDatabase& database, QList<EditSequenceDraft>* s
 // 由作品仓库的外层事务负责提交/回滚，与其他作品数据原子保存。
 bool saveEditSequences(const QSqlDatabase& database, const QList<EditSequenceDraft>& sequences, QString* error);
 bool sanitizeEditSequencesForPackage(const QSqlDatabase& database, bool story, bool storyboard,
-    bool versions, QString* error, bool visualReferences = true);
+    bool versions, QString* error, bool visualReferences = true,
+    bool restrictLanguages = false, const QStringList& languages = {});
 }

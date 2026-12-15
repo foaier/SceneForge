@@ -341,6 +341,7 @@ public:
     Q_INVOKABLE bool cancelPackageRestore();
     Q_INVOKABLE void cancelPackageRestorePreview();
     Q_INVOKABLE bool previewProjectPackage(const QUrl& parentDirectory, const QVariantMap& options);
+    Q_INVOKABLE QStringList projectPackageLanguages() const;
     Q_INVOKABLE bool startProjectPackagePreview(const QUrl& parentDirectory, const QVariantMap& options);
     Q_INVOKABLE bool confirmProjectPackage();
     Q_INVOKABLE bool startProjectPackage();

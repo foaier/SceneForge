@@ -5,6 +5,7 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QSet>
 #include <QUuid>
 
 namespace sceneforge::project {
@@ -16,9 +17,41 @@ ProjectPackageContents packageContents(const QVariantMap& options)
     };
     return {selected(QStringLiteral("storyAndScript")), selected(QStringLiteral("creativeBible")),
         selected(QStringLiteral("storyboard")), selected(QStringLiteral("visualReferences")),
-        selected(QStringLiteral("versions")), selected(QStringLiteral("media"))};
+        selected(QStringLiteral("versions")), selected(QStringLiteral("media")),
+        options.value(QStringLiteral("restrictLanguages")).toBool(),
+        options.value(QStringLiteral("languages")).toStringList()};
 }
 } // 匿名命名空间
+
+QStringList ProjectController::projectPackageLanguages() const
+{
+    QStringList result;
+    QSet<QString> known;
+    const auto append = [&result, &known](const QString& value) {
+        const QString language = value.trimmed();
+        const QString key = language.toCaseFolded();
+        if (!language.isEmpty() && !known.contains(key)) {
+            known.insert(key);
+            result.append(language);
+        }
+    };
+    append(m_draft.brief.language);
+    for (const auto& episode : m_draft.episodes) {
+        append(episode.brief.language);
+        for (const auto& version : episode.scriptVersions) append(version.language);
+    }
+    for (const auto& line : m_draft.dialogueLines) append(line.language);
+    for (const auto& track : m_draft.subtitleTracks) append(track.language);
+    for (const auto& profile : m_draft.voiceProfiles) append(profile.language);
+    for (const auto& cue : m_draft.soundCues) append(cue.language);
+    for (const auto& sequence : m_draft.editSequences) append(sequence.language);
+    for (const auto& item : m_draft.bibleItems) {
+        if (item.itemType != QStringLiteral("localization_term")) continue;
+        append(item.details.value(QStringLiteral("sourceLanguage")).toString());
+        append(item.details.value(QStringLiteral("targetLanguage")).toString());
+    }
+    return result;
+}
 
 QVariantMap ProjectController::projectPackagePreview() const { return m_projectPackagePreview; }
 

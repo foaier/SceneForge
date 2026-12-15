@@ -10,4 +10,6 @@ bool validateStoredSequenceHistories(const QSqlDatabase& database, const QList<E
 bool saveSequenceHistories(const QSqlDatabase& database, const QList<EditSequenceDraft>& previous,
     const QList<EditSequenceDraft>& current, const SequenceHistoryMove* move, QString* error);
 bool migrateSequenceHistories(const QSqlDatabase& database, QString* error);
+bool resetSequenceHistoriesForPackage(const QSqlDatabase& database,
+    const QList<EditSequenceDraft>& sequences, QString* error);
 } // 命名空间 sceneforge::project

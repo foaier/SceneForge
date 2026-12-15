@@ -3,6 +3,7 @@
 #include "projectinfo.h"
 
 #include <QString>
+#include <QStringList>
 #include <functional>
 
 namespace sceneforge::project {
@@ -17,6 +18,9 @@ struct ProjectPackageContents final {
     bool visualReferences = true;
     bool versions = true;
     bool media = true;
+    // 限定到明确选择的语言。false 保持旧调用的“全部语言”行为。
+    bool restrictLanguages = false;
+    QStringList languages;
 };
 
 class ProjectPackageService final {

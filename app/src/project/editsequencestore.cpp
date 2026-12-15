@@ -1,5 +1,6 @@
 #include "editsequencestore.h"
 #include "editsequencecodec.h"
+#include "editsequencehistorystore.h"
 #include "projectdraft.h"
 #include <QHash>
 #include <QSet>
@@ -114,7 +115,8 @@ bool saveEditSequences(const QSqlDatabase& database, const QList<EditSequenceDra
     return true;
 }
 
-bool sanitizeEditSequencesForPackage(const QSqlDatabase& database, bool story, bool storyboard, bool versions, QString* error, bool visualReferences)
+bool sanitizeEditSequencesForPackage(const QSqlDatabase& database, bool story, bool storyboard, bool versions, QString* error, bool visualReferences,
+    bool restrictLanguages, const QStringList& languages)
 {
     if (!database.tables().contains(QStringLiteral("edit_sequence_versions"))) return true;
     QList<EditSequenceDraft> sequences;
@@ -142,6 +144,21 @@ bool sanitizeEditSequencesForPackage(const QSqlDatabase& database, bool story, b
         if (!query.exec(QStringLiteral("DELETE FROM edit_sequence_versions"))
             || !query.exec(QStringLiteral("UPDATE content_history SET snapshot_json=json_remove(snapshot_json,'$.editSequences') "
                                           "WHERE scope_type='project'"))) return sqlFailed(query, error);
+    } else if (restrictLanguages) {
+        QSet<QString> allowedLanguages;
+        for (const auto& language : languages) allowedLanguages.insert(language.trimmed().toCaseFolded());
+        QSet<QString> existingVersions;
+        QSet<QString> retainedVersions;
+        for (const auto& sequence : sequences) existingVersions.insert(sequence.versionId);
+        sequences.removeIf([&](const auto& sequence) {
+            return !allowedLanguages.contains(sequence.language.trimmed().toCaseFolded());
+        });
+        for (const auto& sequence : sequences) retainedVersions.insert(sequence.versionId);
+        for (auto& sequence : sequences)
+            if (existingVersions.contains(sequence.parentVersionId)
+                && !retainedVersions.contains(sequence.parentVersionId)) sequence.parentVersionId.clear();
+        if (!saveEditSequences(database, sequences, error)
+            || !resetSequenceHistoriesForPackage(database, sequences, error)) return false;
     }
     return true;
 }
