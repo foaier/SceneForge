@@ -119,6 +119,76 @@ TestCase {
         compare(projectController.subtitleTracks.length, 0)
         compare(projectController.dialogueAudioSnapshot(lineId).candidates[0].id, before)
     }
+    function test_createIndependentSubtitleTrackFromDialog() {
+        var editor = openEditor()
+        var manager = findChild(appWindow, "subtitleManagerDialog")
+        editor.close()
+        control(manager.contentItem, "createSubtitleTrack").clicked()
+        compare(projectController.subtitleTracks.length, 2)
+        var track = projectController.subtitleTracks[1]
+        verify(track.segments.length === 0)
+        control(manager.contentItem, "addSubtitle_" + track.id).clicked()
+        tryCompare(editor, "opened", true)
+        control(editor.contentItem, "subtitleText").text = "Independent caption"
+        control(editor.contentItem, "subtitleStart").text = "1500"
+        control(editor.contentItem, "subtitleEnd").text = "2600"
+        control(editor.contentItem, "subtitleSpeaker").text = "Narrator"
+        control(editor.contentItem, "saveSubtitle").clicked()
+        tryCompare(editor, "visible", false)
+        compare(projectController.subtitleTracks[1].segments.length, 1)
+        var independent = projectController.subtitleTracks[1].segments[0]
+        verify(independent.independent)
+        compare(projectController.subtitleTracks[1].segments[0].speaker, "Narrator")
+        compare(projectController.dialogueLines[0].text, "天亮后见。")
+        control(manager.contentItem, "editSubtitle_" + independent.id).clicked()
+        tryCompare(editor, "opened", true)
+        control(editor.contentItem, "subtitleText").text = "这条字幕故意写得非常非常长，超过当前显示时长所能轻松阅读的建议范围"
+        verify(editor.lengthHint.indexOf("第 23 个字符起") >= 0, "未显示字幕建议超长的起始位置")
+        control(editor.contentItem, "subtitleText").text = "独立字幕第一段"
+        control(editor.contentItem, "subtitleSplitAt").text = "2000"
+        control(editor.contentItem, "subtitleSplitSecondText").text = "独立字幕第二段"
+        verify(control(editor.contentItem, "splitSubtitle").visible, "独立字幕缺少拆分操作")
+        control(editor.contentItem, "splitSubtitle").clicked()
+        tryCompare(editor, "visible", false)
+        compare(projectController.subtitleTracks[1].segments.length, 2)
+        var firstPart = projectController.subtitleTracks[1].segments[0]
+        control(manager.contentItem, "editSubtitle_" + firstPart.id).clicked()
+        tryCompare(editor, "opened", true)
+        verify(control(editor.contentItem, "mergeSubtitleNext").visible, "独立字幕缺少合并操作")
+        control(editor.contentItem, "mergeSubtitleNext").clicked()
+        tryCompare(editor, "visible", false)
+        compare(projectController.subtitleTracks[1].segments.length, 1)
+        verify(projectController.subtitleTracks[1].segments[0].independent)
+    }
+    function test_localizationGlossarySuggestsOptionalTermReuse() {
+        verify(projectController.createBibleItem("localization_term", "天亮", "时间词"))
+        var term = projectController.bibleItems.find(item => item.itemType === "localization_term")
+        verify(term !== undefined)
+        verify(projectController.updateBibleItemDetail(term.id, "sourceLanguage", "中文"))
+        verify(projectController.updateBibleItemDetail(term.id, "targetLanguage", "English"))
+        verify(projectController.updateBibleItemDetail(term.id, "translatedTerm", "before sunrise"))
+        verify(projectController.updateBibleItemDetail(term.id, "tone", "natural dialogue"))
+
+        var translation = projectController.newDialogueSnapshot("", "", lineId)
+        verify(translation.line.originalLineId === lineId)
+        verify(projectController.saveDialogueLine(translation,
+            {text: "We meet at dawn.", language: "English", speakerKind: "narration", characterId: "", delivery: {}}, false))
+        var translatedLine = projectController.dialogueLines.find(item => item.originalLineId === lineId)
+        verify(translatedLine !== undefined)
+        control(appWindow.contentItem, "openDialogueManager").clicked()
+        var manager = findChild(appWindow, "dialogueManagerDialog")
+        tryCompare(manager, "opened", true)
+        control(manager.contentItem, "editDialogue_" + translatedLine.id).clicked()
+        var editor = findChild(appWindow, "dialogueEditorDialog")
+        tryCompare(editor, "opened", true)
+        var suggestion = control(editor.contentItem, "applyGlossary_天亮")
+        verify(suggestion !== null)
+        control(editor.contentItem, "dialogueText").cursorPosition = control(editor.contentItem, "dialogueText").length
+        suggestion.clicked()
+        compare(control(editor.contentItem, "dialogueText").text, "We meet at dawn. before sunrise")
+        compare(projectController.dialogueLines.find(item => item.id === translatedLine.id).originalText, "天亮后见。")
+        editor.close()
+    }
     function test_formalSubtitlePicturePreview() {
         verify(projectController.createScene()); verify(projectController.createShot(projectController.scenes[0].id))
         var shot = projectController.shots[0].id

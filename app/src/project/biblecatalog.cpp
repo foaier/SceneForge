@@ -41,7 +41,10 @@ const QHash<QString, QStringList>& detailFields()
           QStringLiteral("camera"), QStringLiteral("references")}},
         {QStringLiteral("continuity_fact"),
          {QStringLiteral("fact"), QStringLiteral("scope"), QStringLiteral("verification"),
-          QStringLiteral("relatedItems")}}
+          QStringLiteral("relatedItems")}},
+        {QStringLiteral("localization_term"),
+         {QStringLiteral("sourceLanguage"), QStringLiteral("targetLanguage"),
+          QStringLiteral("translatedTerm"), QStringLiteral("tone"), QStringLiteral("usageNotes")}}
     };
     return fields;
 }
@@ -75,6 +78,21 @@ bool isCertaintyStatus(const QString& status)
         QStringLiteral("undecided"), QStringLiteral("immutable")
     };
     return statuses.contains(status);
+}
+
+QString identityKey(const QString& itemType, const QString& name, const QVariantMap& details)
+{
+    const auto append = [](QString* key, const QString& value) {
+        *key += QString::number(value.size()) + QLatin1Char(':') + value;
+    };
+    QString result;
+    append(&result, itemType.trimmed().toCaseFolded());
+    append(&result, name.trimmed().toCaseFolded());
+    if (itemType == QStringLiteral("localization_term")) {
+        append(&result, details.value(QStringLiteral("sourceLanguage")).toString().trimmed().toCaseFolded());
+        append(&result, details.value(QStringLiteral("targetLanguage")).toString().trimmed().toCaseFolded());
+    }
+    return result;
 }
 
 } // namespace sceneforge::project::biblecatalog

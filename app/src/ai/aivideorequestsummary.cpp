@@ -154,7 +154,8 @@ QString contextFieldValue(const QString& field, const QString& value)
             {QStringLiteral("relationship"), QStringLiteral("人物关系")},
             {QStringLiteral("prop"), QStringLiteral("道具")},
             {QStringLiteral("visual_tone"), QStringLiteral("视觉基调")},
-            {QStringLiteral("continuity_fact"), QStringLiteral("连续性事实")}
+            {QStringLiteral("continuity_fact"), QStringLiteral("连续性事实")},
+            {QStringLiteral("localization_term"), QStringLiteral("本地化词条")}
         }},
         {QStringLiteral("type"), {
             {QStringLiteral("project_position"), QStringLiteral("作品定位")},
@@ -165,7 +166,8 @@ QString contextFieldValue(const QString& field, const QString& value)
             {QStringLiteral("relationship"), QStringLiteral("人物关系")},
             {QStringLiteral("prop"), QStringLiteral("道具")},
             {QStringLiteral("visual_tone"), QStringLiteral("视觉基调")},
-            {QStringLiteral("continuity_fact"), QStringLiteral("连续性事实")}
+            {QStringLiteral("continuity_fact"), QStringLiteral("连续性事实")},
+            {QStringLiteral("localization_term"), QStringLiteral("本地化词条")}
         }},
         {QStringLiteral("visualToneDeviation"), {
             {QStringLiteral("none"), QStringLiteral("未偏离")},

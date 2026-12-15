@@ -256,7 +256,7 @@ void verifyMigrationAndFailure()
     }, true);
     withDatabase(file, [](QSqlDatabase& db) {
         QSqlQuery query(db);
-        require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next() && query.value(0).toInt() == 64, QStringLiteral("版本未升级"));
+        require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next() && query.value(0).toInt() == 67, QStringLiteral("版本未升级"));
         require(query.exec(QStringLiteral("SELECT updated_at FROM quality_finding_reviews ORDER BY finding_id"))
             && query.next() && query.value(0) == QStringLiteral("old-time-a"), QStringLiteral("升级修改原记录时间"));
         query.finish();
@@ -431,17 +431,97 @@ void verifySequenceReviewWorkspaceSchemaMigration()
     repository.closeProject();
     const auto databasePath = QDir(project.path).filePath(QStringLiteral("project.sqlite"));
     withDatabase(databasePath, [](QSqlDatabase& db) {
+        sql(db, QStringLiteral("PRAGMA foreign_keys=OFF"));
+        sql(db, QStringLiteral("CREATE TABLE bible_items_v65 ("
+            "item_id TEXT PRIMARY KEY, item_type TEXT NOT NULL CHECK(item_type IN "
+            "('project_position','story_rule','era','character','location','relationship','prop','visual_tone','continuity_fact')), "
+            "name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', "
+            "content_status TEXT NOT NULL DEFAULT 'draft' CHECK(content_status IN ('draft','confirmed')), "
+            "certainty_status TEXT NOT NULL DEFAULT 'provisional' CHECK(certainty_status IN ('confirmed','provisional','undecided','immutable')), "
+            "details_json TEXT NOT NULL DEFAULT '{}', references_json TEXT NOT NULL DEFAULT '[]', "
+            "created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"));
+        sql(db, QStringLiteral("INSERT INTO bible_items_v65 SELECT item_id,item_type,name,description,content_status,certainty_status,details_json,references_json,created_at,updated_at FROM bible_items"));
+        sql(db, QStringLiteral("DROP TABLE bible_items"));
+        sql(db, QStringLiteral("ALTER TABLE bible_items_v65 RENAME TO bible_items"));
+        sql(db, QStringLiteral("CREATE UNIQUE INDEX bible_items_type_name ON bible_items(item_type,name COLLATE NOCASE)"));
+        QSqlQuery episode(db);
+        require(episode.exec(QStringLiteral("SELECT episode_id FROM episodes LIMIT 1")) && episode.next(),
+            QStringLiteral("v65 迁移夹具缺少分集"));
+        const QString episodeId = episode.value(0).toString();
+        episode.finish();
+        QSqlQuery legacyItem(db);
+        legacyItem.prepare(QStringLiteral("INSERT INTO bible_items(item_id,item_type,name,description,content_status,certainty_status,details_json,references_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)"));
+        legacyItem.addBindValue(QStringLiteral("legacy-character")); legacyItem.addBindValue(QStringLiteral("character"));
+        legacyItem.addBindValue(QStringLiteral("Existing character")); legacyItem.addBindValue(QStringLiteral("kept"));
+        legacyItem.addBindValue(QStringLiteral("confirmed")); legacyItem.addBindValue(QStringLiteral("confirmed"));
+        legacyItem.addBindValue(QStringLiteral("{}")); legacyItem.addBindValue(QStringLiteral("[]"));
+        legacyItem.addBindValue(QStringLiteral("before")); legacyItem.addBindValue(QStringLiteral("before"));
+        require(legacyItem.exec(), legacyItem.lastError().text());
+        legacyItem.finish();
+        QSqlQuery legacyReference(db);
+        legacyReference.prepare(QStringLiteral("INSERT INTO episode_bible_items(episode_id,item_id,created_at) VALUES(?,?,?)"));
+        legacyReference.addBindValue(episodeId); legacyReference.addBindValue(QStringLiteral("legacy-character"));
+        legacyReference.addBindValue(QStringLiteral("before"));
+        require(legacyReference.exec(), legacyReference.lastError().text());
+        legacyReference.finish();
         sql(db, QStringLiteral("DROP TABLE sequence_review_runs"));
         sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, QStringLiteral("PRAGMA user_version=63"));
+        sql(db, QStringLiteral("PRAGMA foreign_keys=ON"));
     });
     require(repository.openProject(project.path, nullptr, &error), error);
     repository.closeProject();
     withDatabase(databasePath, [](QSqlDatabase& db) {
         QSqlQuery query(db);
-        require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next() && query.value(0).toInt() == 64,
-            QStringLiteral("v63 工作台迁移没有升级到 v64"));
+        require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next() && query.value(0).toInt() == 67,
+            QStringLiteral("v63 工作台迁移没有升级到当前 schema v67"));
         require(query.exec(QStringLiteral("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='sequence_review_runs'"))
-            && query.next() && query.value(0).toInt() == 1, QStringLiteral("v64 工作台迁移未建表"));
+            && query.next() && query.value(0).toInt() == 1, QStringLiteral("工作台迁移未建表"));
+        require(query.exec(QStringLiteral("SELECT name,description FROM bible_items WHERE item_id='legacy-character'"))
+            && query.next() && query.value(0).toString() == QStringLiteral("Existing character")
+            && query.value(1).toString() == QStringLiteral("kept"),
+            QStringLiteral("v65→v66 迁移丢失或改写了既有作品设定"));
+        require(query.exec(QStringLiteral("SELECT count(*) FROM episode_bible_items WHERE item_id='legacy-character'"))
+            && query.next() && query.value(0).toInt() == 1, QStringLiteral("v65→v66 迁移丢失了作品设定引用"));
+        require(query.exec(QStringLiteral("PRAGMA foreign_key_check")) && !query.next(),
+            QStringLiteral("v65→v66 迁移后作品设定外键无效"));
+        QSqlQuery schema(db);
+        require(schema.exec(QStringLiteral("SELECT sql FROM sqlite_master WHERE type='table' AND name='bible_items'"))
+            && schema.next(), QStringLiteral("无法读取迁移后的作品设定表约束"));
+        const QString bibleSchema = schema.value(0).toString();
+        schema.finish();
+        QSqlQuery glossary(db);
+        glossary.prepare(QStringLiteral("INSERT INTO bible_items(item_id,item_type,name,description,content_status,certainty_status,details_json,references_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)"));
+        glossary.addBindValue(QUuid::createUuid().toString(QUuid::WithoutBraces));
+        glossary.addBindValue(QStringLiteral("localization_term")); glossary.addBindValue(QStringLiteral("dawn"));
+        glossary.addBindValue(QStringLiteral("")); glossary.addBindValue(QStringLiteral("draft")); glossary.addBindValue(QStringLiteral("provisional"));
+        glossary.addBindValue(QStringLiteral("{}")); glossary.addBindValue(QStringLiteral("[]"));
+        glossary.addBindValue(QStringLiteral("test")); glossary.addBindValue(QStringLiteral("test"));
+        require(glossary.exec(), QStringLiteral("v66 作品数据库不接受本地化词条类型：")
+            + glossary.lastError().text() + QStringLiteral("；当前表定义：") + bibleSchema);
+        glossary.finish();
+        const auto insertTerm = [&db](const QString& id, const QString& sourceLanguage,
+                                      const QString& targetLanguage) {
+            QSqlQuery term(db);
+            term.prepare(QStringLiteral("INSERT INTO bible_items(item_id,item_type,name,description,content_status,certainty_status,details_json,references_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)"));
+            term.addBindValue(id);
+            term.addBindValue(QStringLiteral("localization_term"));
+            term.addBindValue(QStringLiteral("天亮"));
+            term.addBindValue(QStringLiteral(""));
+            term.addBindValue(QStringLiteral("draft"));
+            term.addBindValue(QStringLiteral("provisional"));
+            term.addBindValue(QString::fromUtf8("{\"sourceLanguage\":\"%1\",\"targetLanguage\":\"%2\"}")
+                                  .arg(sourceLanguage, targetLanguage));
+            term.addBindValue(QStringLiteral("[]"));
+            term.addBindValue(QStringLiteral("test"));
+            term.addBindValue(QStringLiteral("test"));
+            return term.exec();
+        };
+        require(insertTerm(QStringLiteral("term-en"), QStringLiteral("Chinese"), QStringLiteral("English")),
+            QStringLiteral("v67 索引拒绝首个本地化方向：") + db.lastError().text());
+        require(insertTerm(QStringLiteral("term-fr"), QStringLiteral("Chinese"), QStringLiteral("French")),
+            QStringLiteral("相同原文无法建立第二种目标语言：") + db.lastError().text());
+        require(!insertTerm(QStringLiteral("term-en-duplicate"), QStringLiteral("Chinese"), QStringLiteral("English")),
+            QStringLiteral("相同原文和语言方向的重复本地化词条未被拒绝"));
     });
     const auto backups = QDir(QDir(project.path).filePath(QStringLiteral("backups/migrations")))
         .entryInfoList({QStringLiteral("before-schema-64-*.sqlite")}, QDir::Files);
@@ -453,6 +533,78 @@ void verifySequenceReviewWorkspaceSchemaMigration()
         require(query.exec(QStringLiteral("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='sequence_review_runs'"))
             && query.next() && query.value(0).toInt() == 0, QStringLiteral("迁移前备份已含工作台表"));
     }, true);
+    const auto subtitleBackups = QDir(QDir(project.path).filePath(QStringLiteral("backups/migrations")))
+        .entryInfoList({QStringLiteral("before-schema-65-*.sqlite")}, QDir::Files);
+    require(subtitleBackups.size() == 1, QStringLiteral("v64 到 v65 字幕迁移没有精确保存迁移前备份"));
+    withDatabase(subtitleBackups.first().absoluteFilePath(), [](QSqlDatabase& db) {
+        QSqlQuery query(db);
+        require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next() && query.value(0).toInt() == 64,
+            QStringLiteral("v65 字幕迁移备份不是 v64"));
+    }, true);
+    const auto localizationBackups = QDir(QDir(project.path).filePath(QStringLiteral("backups/migrations")))
+        .entryInfoList({QStringLiteral("before-schema-66-*.sqlite")}, QDir::Files);
+    require(localizationBackups.size() == 1, QStringLiteral("v65 本地化词条迁移没有精确保存迁移前备份"));
+    withDatabase(localizationBackups.first().absoluteFilePath(), [](QSqlDatabase& db) {
+        QSqlQuery query(db);
+        require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next() && query.value(0).toInt() == 65,
+            QStringLiteral("v66 本地化词条迁移备份不是 v65"));
+    }, true);
+    const auto localizationIdentityBackups = QDir(QDir(project.path).filePath(QStringLiteral("backups/migrations")))
+        .entryInfoList({QStringLiteral("before-schema-67-*.sqlite")}, QDir::Files);
+    require(localizationIdentityBackups.size() == 1, QStringLiteral("v66 本地化身份迁移没有创建唯一迁移前备份"));
+    withDatabase(localizationIdentityBackups.first().absoluteFilePath(), [](QSqlDatabase& db) {
+        QSqlQuery query(db);
+        require(query.exec(QStringLiteral("PRAGMA user_version")) && query.next() && query.value(0).toInt() == 66,
+            QStringLiteral("v67 本地化身份迁移备份不是 v66"));
+    }, true);
+}
+
+void verifyLocalizationIdentityByLanguageDirection()
+{
+    QTemporaryDir directory;
+    require(directory.isValid(), QStringLiteral("无法创建本地化词条身份测试目录"));
+    ProjectController controller;
+    require(controller.setLibraryRoot(directory.path())
+        && controller.createProject(QStringLiteral("Localization identity"), {}), controller.errorMessage());
+    require(controller.createBibleItem(QStringLiteral("localization_term"), QStringLiteral("天亮"), {}),
+        controller.errorMessage());
+    const QString englishId = controller.bibleItems().first().toMap().value(QStringLiteral("id")).toString();
+    require(controller.updateBibleItemDetail(englishId, QStringLiteral("sourceLanguage"), QStringLiteral("中文"))
+        && controller.updateBibleItemDetail(englishId, QStringLiteral("targetLanguage"), QStringLiteral("English"))
+        && controller.updateBibleItemDetail(englishId, QStringLiteral("translatedTerm"), QStringLiteral("dawn")),
+        controller.errorMessage());
+    require(controller.createBibleItem(QStringLiteral("localization_term"), QStringLiteral("天亮"), {}),
+        controller.errorMessage());
+    QString frenchId;
+    for (const QVariant& value : controller.bibleItems()) {
+        const QVariantMap item = value.toMap();
+        if (item.value(QStringLiteral("name")) == QStringLiteral("天亮")
+            && item.value(QStringLiteral("id")).toString() != englishId) frenchId = item.value(QStringLiteral("id")).toString();
+    }
+    require(!frenchId.isEmpty()
+        && controller.updateBibleItemDetail(frenchId, QStringLiteral("sourceLanguage"), QStringLiteral("中文"))
+        && controller.updateBibleItemDetail(frenchId, QStringLiteral("targetLanguage"), QStringLiteral("French"))
+        && controller.updateBibleItemDetail(frenchId, QStringLiteral("translatedTerm"), QStringLiteral("aube")),
+        controller.errorMessage());
+    require(controller.createBibleItem(QStringLiteral("localization_term"), QStringLiteral("天亮"), {}),
+        controller.errorMessage());
+    QString duplicateId;
+    for (const QVariant& value : controller.bibleItems()) {
+        const QVariantMap item = value.toMap();
+        if (item.value(QStringLiteral("name")) == QStringLiteral("天亮")
+            && item.value(QStringLiteral("id")).toString() != englishId
+            && item.value(QStringLiteral("id")).toString() != frenchId) duplicateId = item.value(QStringLiteral("id")).toString();
+    }
+    require(!duplicateId.isEmpty()
+        && controller.updateBibleItemDetail(duplicateId, QStringLiteral("sourceLanguage"), QStringLiteral("中文")),
+        controller.errorMessage());
+    require(!controller.updateBibleItemDetail(duplicateId, QStringLiteral("targetLanguage"), QStringLiteral("English")),
+        QStringLiteral("应用层接受了同一原文和语言方向的重复词条"));
+    save(controller);
+    const QString path = controller.currentProjectPath();
+    require(controller.closeProject() && controller.openProject(path), controller.errorMessage());
+    require(controller.bibleItems().size() == 3, QStringLiteral("重开后未保留多语言词条或重复方向保护"));
+    require(controller.closeProject(), controller.errorMessage());
 }
 } // 匿名命名空间
 
@@ -467,6 +619,7 @@ int main(int argc, char** argv)
         verifySequenceFindingReviewIsRevisionScoped();
         verifySequenceReviewWorkspacePersistenceAndPackages();
         verifySequenceReviewWorkspaceSchemaMigration();
+        verifyLocalizationIdentityByLanguageDirection();
         verifyMigrationAndFailure();
         std::cout << "Quality review persistence, migration and stale confirmation checks passed.\n";
         return 0;

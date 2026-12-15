@@ -1172,7 +1172,8 @@ Dialog {
             {key: "relationship", label: qsTr("人物关系")},
             {key: "prop", label: qsTr("道具")},
             {key: "visual_tone", label: qsTr("视觉基调")},
-            {key: "continuity_fact", label: qsTr("连续性事实")}
+            {key: "continuity_fact", label: qsTr("连续性事实")},
+            {key: "localization_term", label: qsTr("本地化词条")}
         ]
     }
 
@@ -1243,6 +1244,13 @@ Dialog {
                 {key: "scope", label: qsTr("适用范围")},
                 {key: "verification", label: qsTr("核验方式")},
                 {key: "relatedItems", label: qsTr("关联条目")}
+            ],
+            localization_term: [
+                {key: "sourceLanguage", label: qsTr("原文语言")},
+                {key: "targetLanguage", label: qsTr("目标语言")},
+                {key: "translatedTerm", label: qsTr("建议译名")},
+                {key: "tone", label: qsTr("语气／用法")},
+                {key: "usageNotes", label: qsTr("语境备注")}
             ]
         }
         return fields[type] || []

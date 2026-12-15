@@ -24,7 +24,9 @@ QString fieldLabel(const QString& key)
         {"availableProps", "可用道具"}, {"limitations", "限制"}, {"parties", "关系双方"}, {"relationshipType", "关系类型"},
         {"history", "历史"}, {"tension", "张力"}, {"change", "变化"}, {"owner", "持有者"}, {"constraints", "约束"},
         {"palette", "配色"}, {"style", "风格"}, {"lighting", "光照"}, {"camera", "镜头"}, {"references", "参考说明"},
-        {"fact", "事实"}, {"scope", "范围"}, {"verification", "核验说明"}, {"relatedItems", "关联条目"}};
+        {"fact", "事实"}, {"scope", "范围"}, {"verification", "核验说明"}, {"relatedItems", "关联条目"},
+        {"sourceLanguage", "原文语言"}, {"targetLanguage", "目标语言"}, {"translatedTerm", "建议译名"},
+        {"tone", "语气／用法"}, {"usageNotes", "语境备注"}};
     return labels.value(key, key);
 }
 QString scriptPrefix(const QString& type, const QString& templateId)

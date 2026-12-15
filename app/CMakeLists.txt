@@ -1066,6 +1066,16 @@ if(BUILD_TESTING)
     add_test(NAME SubtitleTrackTests COMMAND SubtitleTrackTests)
     set_tests_properties(SubtitleTrackTests PROPERTIES TIMEOUT 120
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(SubtitleCueExchangeTests tests/subtitlecueexchangetests.cpp)
+    target_link_libraries(SubtitleCueExchangeTests PRIVATE sceneforge_core Qt6::Core)
+    add_test(NAME SubtitleCueExchangeTests COMMAND SubtitleCueExchangeTests)
+    set_tests_properties(SubtitleCueExchangeTests PROPERTIES TIMEOUT 30
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(SubtitleTrackExchangeTests tests/subtitletrackexchangetests.cpp)
+    target_link_libraries(SubtitleTrackExchangeTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME SubtitleTrackExchangeTests COMMAND SubtitleTrackExchangeTests)
+    set_tests_properties(SubtitleTrackExchangeTests PROPERTIES TIMEOUT 60
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     qt_add_executable(DialogueLineTests tests/dialoguelinetests.cpp)
     qt_add_executable(WaveStreamTests tests/wavestreamtests.cpp)
     qt_add_executable(SoundMixPreviewTests tests/soundmixpreviewtests.cpp tests/videofixture.cpp)

@@ -9,13 +9,16 @@ ColumnLayout {
     signal selectionChanged(var ids)
     readonly property var kinds: [
         { key: "", label: qsTr("全部") }, { key: "selected", label: qsTr("已选") },
-        { key: "character", label: qsTr("角色") }, { key: "location", label: qsTr("地点") }, { key: "prop", label: qsTr("道具") }
+        { key: "character", label: qsTr("角色") }, { key: "location", label: qsTr("地点") },
+        { key: "prop", label: qsTr("道具") }, { key: "localization_term", label: qsTr("本地化词条") }
     ]
     readonly property var detailLabels: ({ identity: qsTr("身份"), goal: qsTr("目标"), motivation: qsTr("动机"),
         conflict: qsTr("冲突"), experience: qsTr("经历"), personality: qsTr("性格"), speechStyle: qsTr("说话方式"),
         appearance: qsTr("外观"), relationships: qsTr("人物关系"), growth: qsTr("成长"), function: qsTr("功能"),
         timeConditions: qsTr("时间条件"), visualFeatures: qsTr("视觉特征"), availableProps: qsTr("可用道具"),
-        limitations: qsTr("限制"), owner: qsTr("归属"), constraints: qsTr("约束") })
+        limitations: qsTr("限制"), owner: qsTr("归属"), constraints: qsTr("约束"),
+        sourceLanguage: qsTr("原文语言"), targetLanguage: qsTr("目标语言"), translatedTerm: qsTr("建议译名"),
+        tone: qsTr("语气／用法"), usageNotes: qsTr("语境备注") })
     readonly property var filtered: choices.filter(item => {
         var kind = kinds[category.currentIndex].key
         var phrase = search.text.trim().toLowerCase()

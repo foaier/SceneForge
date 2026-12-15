@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls
 import QtTest
 import "../../qml" as SceneForgeApp
 
@@ -66,10 +65,42 @@ TestCase {
         compare(projectController.dialogueLines.length, 1)
         var originalId = projectController.dialogueLines[0].id
         compare(projectController.dialogueLines[0].delivery.tone, "克制而坚定")
+        verify(projectController.createBibleItem("localization_term", "天亮", ""))
+        var term = projectController.bibleItems.find(item => item.itemType === "localization_term" && item.name === "天亮")
+        verify(term !== undefined)
+        verify(projectController.updateBibleItemDetail(term.id, "sourceLanguage", "中文"))
+        verify(projectController.updateBibleItemDetail(term.id, "targetLanguage", "English"))
+        verify(projectController.updateBibleItemDetail(term.id, "translatedTerm", "dawn"))
+        verify(projectController.updateBibleItemDetail(term.id, "tone", "自然口语"))
+        verify(projectController.createBibleItem("localization_term", "天亮", ""))
+        var frenchTerm = projectController.bibleItems.find(item => item.itemType === "localization_term"
+            && item.name === "天亮" && item.id !== term.id)
+        verify(frenchTerm !== undefined, "相同原文应允许建立另一目标语言词条")
+        verify(projectController.updateBibleItemDetail(frenchTerm.id, "sourceLanguage", "中文"))
+        verify(projectController.updateBibleItemDetail(frenchTerm.id, "targetLanguage", "French"))
+        verify(projectController.updateBibleItemDetail(frenchTerm.id, "translatedTerm", "aube"))
+        verify(projectController.createBibleItem("localization_term", "天", ""))
+        var otherLanguageTerm = projectController.bibleItems.find(item => item.itemType === "localization_term" && item.name === "天")
+        verify(otherLanguageTerm !== undefined)
+        verify(projectController.updateBibleItemDetail(otherLanguageTerm.id, "sourceLanguage", "Japanese"))
+        verify(projectController.updateBibleItemDetail(otherLanguageTerm.id, "targetLanguage", "English"))
+        verify(projectController.updateBibleItemDetail(otherLanguageTerm.id, "translatedTerm", "sky"))
         control(list.contentItem, "translateDialogue_" + originalId).clicked()
         dialog = editor()
         edit(control(dialog.contentItem, "dialogueLanguage"), "English")
-        edit(control(dialog.contentItem, "dialogueText"), "I'll wait until dawn.")
+        var translationText = control(dialog.contentItem, "dialogueText")
+        compare(translationText.text, "", "词汇表不应自动覆盖或生成译文")
+        compare(dialog.glossaryMatches.length, 1)
+        verify(dialog.glossaryMatches[0].source === "天亮" && dialog.glossaryMatches[0].target === "dawn")
+        edit(control(dialog.contentItem, "dialogueLanguage"), "French")
+        compare(dialog.glossaryMatches.length, 1)
+        verify(dialog.glossaryMatches[0].source === "天亮" && dialog.glossaryMatches[0].target === "aube")
+        edit(control(dialog.contentItem, "dialogueLanguage"), "English")
+        edit(translationText, "I'll wait until ")
+        translationText.cursorPosition = translationText.length
+        control(dialog.contentItem, "applyGlossary_天亮").clicked()
+        compare(translationText.text, "I'll wait until dawn")
+        translationText.insert(translationText.cursorPosition, ".")
         dialog.save()
         tryCompare(dialog, "visible", false)
         compare(projectController.dialogueLines.length, 2)

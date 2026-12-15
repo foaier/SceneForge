@@ -116,6 +116,27 @@ void verifyWorkflow()
     require(bytes(wave) == original, "changed input WAV");
     std::cout << "PASS creation, stable revisions, timing, confirmation, language isolation, stale editors, rollback, reopen, missing sources\n";
 }
+void verifySubtitleLengthPositionReview()
+{
+    QTemporaryDir root;
+    ProjectController controller;
+    require(controller.setLibraryRoot(root.path())
+        && controller.createProject(QStringLiteral("Subtitle length review"), {}), controller.errorMessage());
+    require(controller.createSubtitleTrack(QStringLiteral("中文")), controller.errorMessage());
+    const QString trackId = id(controller.subtitleTracks());
+    const QVariantMap baseline = controller.subtitleTrackSnapshot(trackId);
+    const QString text(30, QChar(u'字'));
+    require(controller.createSubtitleSegment(baseline, {{"text", text}, {"startMilliseconds", 0},
+        {"endMilliseconds", 1100}, {"speakerLabel", QString{}}, {"kind", QStringLiteral("dialogue")}}),
+        controller.errorMessage());
+    const QVariantMap cue = segment(controller);
+    require(cue.value(QStringLiteral("characterCount")).toInt() == 30
+        && cue.value(QStringLiteral("suggestedCharacterLimit")).toInt() == 22
+        && cue.value(QStringLiteral("overlengthStartCharacter")).toInt() == 23
+        && cue.value(QStringLiteral("differences")).toString().contains(QStringLiteral("第 23 个字符起超出")),
+        QStringLiteral("超长字幕没有显示建议长度、阅读速度和可定位的起始字符"));
+    std::cout << "PASS subtitle readability review reports the estimated overlength position\n";
+}
 void verifyStructureAndPackages()
 {
     QTemporaryDir root; const auto wave = root.filePath("voice.wav"); require(writeSilentWave(wave), "wave");
@@ -224,6 +245,6 @@ int main(int argc, char** argv)
     QCoreApplication app(argc, argv); QTemporaryDir settings;
     QSettings::setDefaultFormat(QSettings::IniFormat); QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
     QCoreApplication::setOrganizationName("SceneForgeTests"); QCoreApplication::setApplicationName("SubtitleTrackTests");
-    try { verifyWorkflow(); verifyStructureAndPackages(); verifyMigration(); verifyEpisodeTimeSplit(); return 0; }
+    try { verifyWorkflow(); verifySubtitleLengthPositionReview(); verifyStructureAndPackages(); verifyMigration(); verifyEpisodeTimeSplit(); return 0; }
     catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }

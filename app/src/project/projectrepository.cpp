@@ -1738,7 +1738,7 @@ bool ProjectRepository::saveDraft(const ProjectDraft& inputDraft,
     QSet<QString> visualReferenceIds;
     QSet<QString> bibleItemIds;
     QSet<QString> mediaAssetIds;
-    QHash<QString, QSet<QString>> bibleNamesByType;
+    QSet<QString> bibleIdentities;
     QSet<int> episodePositions;
     QSet<QString> aiTaskIds;
     for (const AiGenerationTaskDraft& task : draft.aiGenerationTasks) {
@@ -1774,10 +1774,10 @@ bool ProjectRepository::saveDraft(const ProjectDraft& inputDraft,
         aiTaskIds.insert(task.id);
     }
     for (const BibleItemDraft& item : draft.bibleItems) {
-        const QString normalizedName = item.name.trimmed().toCaseFolded();
+        const QString identity = biblecatalog::identityKey(item.itemType, item.name, item.details);
         if (QUuid::fromString(item.id).isNull() || item.name.trimmed().isEmpty()
             || !biblecatalog::isItemType(item.itemType)
-            || bibleNamesByType[item.itemType].contains(normalizedName)
+            || bibleIdentities.contains(identity)
             || bibleItemIds.contains(item.id)
             || (item.contentStatus != QStringLiteral("draft")
                 && item.contentStatus != QStringLiteral("confirmed"))
@@ -1799,7 +1799,7 @@ bool ProjectRepository::saveDraft(const ProjectDraft& inputDraft,
                 return false;
             }
         }
-        bibleNamesByType[item.itemType].insert(normalizedName);
+        bibleIdentities.insert(identity);
         bibleItemIds.insert(item.id);
     }
     for (const MediaAssetDraft& asset : draft.mediaAssets) {
@@ -3462,10 +3462,10 @@ bool ProjectRepository::migrateProjectDatabase(QSqlDatabase& database,
                     &schemaVersion, errorMessage)) {
         return false;
     }
-    if (schemaVersion.toInt() == 64) {
+    if (schemaVersion.toInt() == 67) {
         return true;
     }
-    if (schemaVersion.toInt() < 1 || schemaVersion.toInt() > 64) {
+    if (schemaVersion.toInt() < 1 || schemaVersion.toInt() > 67) {
         assignError(errorMessage, QStringLiteral("作品数据库版本不受当前应用支持。"));
         return false;
     }
@@ -3555,6 +3555,85 @@ bool ProjectRepository::migrateProjectDatabase(QSqlDatabase& database,
         return false;
     }
 
+    if (schemaVersion.toInt() == 65) {
+        QSqlQuery foreignKeys(database);
+        if (!foreignKeys.exec(QStringLiteral("PRAGMA foreign_keys=OFF")) || !database.transaction()) {
+            assignError(errorMessage, QStringLiteral("无法开始本地化词条数据库迁移；原作品保持不变。"));
+            foreignKeys.exec(QStringLiteral("PRAGMA foreign_keys=ON"));
+            return false;
+        }
+        const auto migrate = [&](const QString& statement) {
+            QSqlQuery query(database);
+            if (query.exec(statement)) return true;
+            assignError(errorMessage, databaseFailure(QStringLiteral("本地化词条数据库迁移失败"), query.lastError()));
+            return false;
+        };
+        bool ok = migrate(QStringLiteral("CREATE TABLE bible_items_v66 ("
+            "item_id TEXT PRIMARY KEY, item_type TEXT NOT NULL CHECK(item_type IN "
+            "('project_position','story_rule','era','character','location','relationship','prop','visual_tone','continuity_fact','localization_term')), "
+            "name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', "
+            "content_status TEXT NOT NULL DEFAULT 'draft' CHECK(content_status IN ('draft','confirmed')), "
+            "certainty_status TEXT NOT NULL DEFAULT 'provisional' CHECK(certainty_status IN ('confirmed','provisional','undecided','immutable')), "
+            "details_json TEXT NOT NULL DEFAULT '{}', references_json TEXT NOT NULL DEFAULT '[]', "
+            "created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"))
+            && migrate(QStringLiteral("INSERT INTO bible_items_v66(item_id,item_type,name,description,content_status,certainty_status,details_json,references_json,created_at,updated_at) "
+                "SELECT item_id,item_type,name,description,content_status,certainty_status,details_json,references_json,created_at,updated_at FROM bible_items"))
+            && migrate(QStringLiteral("DROP TABLE bible_items"))
+            && migrate(QStringLiteral("ALTER TABLE bible_items_v66 RENAME TO bible_items"))
+            && migrate(QStringLiteral("CREATE UNIQUE INDEX bible_items_type_name ON bible_items(item_type,name COLLATE NOCASE)"));
+        if (ok) {
+            QSqlQuery check(database);
+            if (!check.exec(QStringLiteral("PRAGMA foreign_key_check")) || check.next()) {
+                assignError(errorMessage, QStringLiteral("本地化词条迁移后的作品关联校验失败；原作品已回滚。"));
+                ok = false;
+            }
+        }
+        if (ok) ok = migrate(QStringLiteral("PRAGMA user_version=66"));
+        if (!ok || !database.commit()) {
+            if (ok) assignError(errorMessage, QStringLiteral("本地化词条数据库迁移提交失败。"));
+            database.rollback();
+            foreignKeys.exec(QStringLiteral("PRAGMA foreign_keys=ON"));
+            return false;
+        }
+        if (!foreignKeys.exec(QStringLiteral("PRAGMA foreign_keys=ON"))) {
+            assignError(errorMessage, QStringLiteral("迁移完成但无法重新启用作品关联约束。"));
+            return false;
+        }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
+
+    if (schemaVersion.toInt() == 66) {
+        if (!database.transaction()) {
+            assignError(errorMessage, databaseFailure(QStringLiteral("无法开始本地化词条身份迁移"), database.lastError()));
+            return false;
+        }
+        const auto migrate = [&](const QString& statement) {
+            QSqlQuery query(database);
+            if (query.exec(statement)) return true;
+            assignError(errorMessage, databaseFailure(QStringLiteral("本地化词条身份迁移失败"), query.lastError()));
+            return false;
+        };
+        bool ok = migrate(QStringLiteral("DROP INDEX bible_items_type_name"))
+            && migrate(QStringLiteral("CREATE UNIQUE INDEX bible_items_type_name ON bible_items("
+                "item_type, name COLLATE NOCASE, "
+                "CASE WHEN item_type='localization_term' THEN lower(trim(CAST(COALESCE(json_extract(details_json,'$.sourceLanguage'),'') AS TEXT))) ELSE '' END, "
+                "CASE WHEN item_type='localization_term' THEN lower(trim(CAST(COALESCE(json_extract(details_json,'$.targetLanguage'),'') AS TEXT))) ELSE '' END)"));
+        if (ok) {
+            QSqlQuery check(database);
+            if (!check.exec(QStringLiteral("PRAGMA foreign_key_check")) || check.next()) {
+                assignError(errorMessage, QStringLiteral("本地化词条身份迁移后的作品关联校验失败；原作品已回滚。"));
+                ok = false;
+            }
+        }
+        if (ok) ok = migrate(QStringLiteral("PRAGMA user_version=67"));
+        if (!ok || !database.commit()) {
+            if (ok) assignError(errorMessage, QStringLiteral("本地化词条身份迁移提交失败。"));
+            database.rollback();
+            return false;
+        }
+        return true;
+    }
+
     if (!database.transaction()) {
         assignError(errorMessage,
                     databaseFailure(QStringLiteral("无法开始作品数据库迁移"),
@@ -3577,12 +3656,20 @@ bool ProjectRepository::migrateProjectDatabase(QSqlDatabase& database,
         }
     };
 
+    if (schemaVersion.toInt() == 64) {
+        QList<SubtitleTrackDraft> subtitles;
+        if (!loadSubtitleTracks(database, &subtitles, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=65"))) {
+            rollback(); return false;
+        }
+        if (!database.commit()) { assignError(errorMessage, QStringLiteral("正式字幕轨升级提交失败。")); rollback(); return false; }
+        return migrateProjectDatabase(database, projectPath, errorMessage);
+    }
     if (schemaVersion.toInt() == 63) {
         if (!createSequenceReviewRunTable(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=64"))) {
             rollback(); return false;
         }
         if (!database.commit()) { assignError(errorMessage, QStringLiteral("成片问题工作台升级提交失败。")); rollback(); return false; }
-        return true;
+        return migrateProjectDatabase(database, projectPath, errorMessage);
     }
     if (schemaVersion.toInt() == 62) {
         if (!validatePreSequenceAudioAutomation(database, errorMessage) || !execute(QStringLiteral("PRAGMA user_version=63"))) {
@@ -5065,7 +5152,7 @@ bool ProjectRepository::initializeProjectDatabase(QSqlDatabase& database,
             "item_id TEXT PRIMARY KEY, "
             "item_type TEXT NOT NULL CHECK(item_type IN "
             "('project_position', 'story_rule', 'era', 'character', 'location', "
-            "'relationship', 'prop', 'visual_tone', 'continuity_fact')), "
+            "'relationship', 'prop', 'visual_tone', 'continuity_fact', 'localization_term')), "
             "name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', "
             "content_status TEXT NOT NULL DEFAULT 'draft' "
             "CHECK(content_status IN ('draft', 'confirmed')), "
@@ -5075,8 +5162,10 @@ bool ProjectRepository::initializeProjectDatabase(QSqlDatabase& database,
             "references_json TEXT NOT NULL DEFAULT '[]', "
             "created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"))
         || !execute(QStringLiteral(
-            "CREATE UNIQUE INDEX bible_items_type_name "
-            "ON bible_items(item_type, name COLLATE NOCASE)"))
+            "CREATE UNIQUE INDEX bible_items_type_name ON bible_items("
+            "item_type, name COLLATE NOCASE, "
+            "CASE WHEN item_type='localization_term' THEN lower(trim(CAST(COALESCE(json_extract(details_json,'$.sourceLanguage'),'') AS TEXT))) ELSE '' END, "
+            "CASE WHEN item_type='localization_term' THEN lower(trim(CAST(COALESCE(json_extract(details_json,'$.targetLanguage'),'') AS TEXT))) ELSE '' END)"))
         || !execute(QStringLiteral(
             "CREATE TABLE episode_bible_items ("
             "episode_id TEXT NOT NULL REFERENCES episodes(episode_id) ON DELETE CASCADE, "
@@ -5229,7 +5318,7 @@ bool ProjectRepository::initializeProjectDatabase(QSqlDatabase& database,
         || !createSequenceHistoryTable(database, errorMessage)
         || !createVoiceAuthorizationTable(database, errorMessage)
         || !createSequenceReviewRunTable(database, errorMessage)
-        || !execute(QStringLiteral("PRAGMA user_version=64"))) {
+        || !execute(QStringLiteral("PRAGMA user_version=67"))) {
         rollback();
         return false;
     }
@@ -5263,7 +5352,7 @@ bool ProjectRepository::readProjectInfo(QSqlDatabase& database,
                     &schemaVersion, errorMessage)) {
         return false;
     }
-    if (schemaVersion.toInt() < 1 || schemaVersion.toInt() > 64) {
+    if (schemaVersion.toInt() < 1 || schemaVersion.toInt() > 67) {
         assignError(errorMessage, QStringLiteral("作品数据库版本不受当前应用支持。"));
         return false;
     }

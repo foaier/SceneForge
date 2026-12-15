@@ -182,7 +182,7 @@ QString AiGenerationController::prepareTask(const QString& operation,
         systemInstruction = QStringLiteral(
             "你是短剧创作顾问。只根据用户明确提供的创意和上下文提出创作圣经候选；"
             "未知内容不得伪装为事实，所有条目的 certaintyStatus 必须为 provisional 或 undecided。"
-            "只返回一个 JSON 对象，格式为 {\"items\":[{\"type\":\"character|location|story_rule|era|relationship|prop|project_position|visual_tone|continuity_fact\","
+            "只返回一个 JSON 对象，格式为 {\"items\":[{\"type\":\"character|location|story_rule|era|relationship|prop|project_position|visual_tone|continuity_fact|localization_term\","
             "\"name\":\"名称\",\"description\":\"简要说明\",\"certaintyStatus\":\"provisional\","
             "\"details\":{}}]}。details 只能包含与 type 对应的已知字符串字段；不确定或不相关的字段省略。"
             "不要将候选表述为已确认设定，不附加 Markdown 或解释。");

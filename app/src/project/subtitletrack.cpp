@@ -27,7 +27,8 @@ QVariantMap subtitleSegmentMap(const SubtitleSegmentDraft& s)
 {
     return {{"id", s.id}, {"revisionId", s.revisionId}, {"text", s.text}, {"dialogueId", s.dialogueId},
         {"candidateId", s.candidateId}, {"confirmedRevisionId", s.confirmedRevisionId},
-        {"startMilliseconds", s.startMilliseconds}, {"endMilliseconds", s.endMilliseconds}, {"sourceSnapshot", s.sourceSnapshot}};
+        {"startMilliseconds", s.startMilliseconds}, {"endMilliseconds", s.endMilliseconds}, {"sourceSnapshot", s.sourceSnapshot},
+        {"speakerLabel", s.speakerLabel}, {"kind", s.kind}, {"sourceCueIdentifier", s.sourceCueIdentifier}};
 }
 QVariantMap subtitleTrackMap(const SubtitleTrackDraft& t)
 {
@@ -53,9 +54,16 @@ bool decodeSubtitleTrack(const QVariantMap& value, SubtitleTrackDraft* track, QS
         if (entry.metaType().id() != QMetaType::QVariantMap) return fail();
         const auto s = entry.toMap();
         SubtitleSegmentDraft segment;
-        if (s.size() != 9 || !identity(s, "id") || !identity(s, "revisionId") || !identity(s, "dialogueId")
-            || !identity(s, "candidateId") || !identity(s, "confirmedRevisionId", true) || !string(s, "text", 100000)
+        const bool legacyFormat = s.size() == 9;
+        const bool extendedFormat = s.size() == 11;
+        if ((!legacyFormat && !extendedFormat && s.size() != 12) || !identity(s, "id") || !identity(s, "revisionId")
+            || !identity(s, "dialogueId", true) || !identity(s, "candidateId", true)
+            || (s.value("dialogueId").toString().isEmpty() != s.value("candidateId").toString().isEmpty())
+            || !identity(s, "confirmedRevisionId", true) || !string(s, "text", 100000)
             || s.value("sourceSnapshot").metaType().id() != QMetaType::QVariantMap
+            || (!legacyFormat && (!string(s, "speakerLabel", 200, true)
+                || !QStringList{"dialogue", "transcript", "accessibility", "publishing"}.contains(s.value("kind").toString())))
+            || (!legacyFormat && !extendedFormat && !string(s, "sourceCueIdentifier", 500, true))
             || !readAudioInteger(s.value("startMilliseconds"), &segment.startMilliseconds)
             || !readAudioInteger(s.value("endMilliseconds"), &segment.endMilliseconds)
             || segment.endMilliseconds <= segment.startMilliseconds || segment.endMilliseconds > 86400000) return fail();
@@ -63,6 +71,9 @@ bool decodeSubtitleTrack(const QVariantMap& value, SubtitleTrackDraft* track, QS
         segment.dialogueId = s.value("dialogueId").toString(); segment.candidateId = s.value("candidateId").toString();
         segment.confirmedRevisionId = s.value("confirmedRevisionId").toString(); segment.text = s.value("text").toString();
         segment.sourceSnapshot = s.value("sourceSnapshot").toMap();
+        if (!legacyFormat) { segment.speakerLabel = s.value("speakerLabel").toString(); segment.kind = s.value("kind").toString(); }
+        if (!legacyFormat && !extendedFormat) segment.sourceCueIdentifier = s.value("sourceCueIdentifier").toString();
+        if (segment.dialogueId.isEmpty() && (!segment.sourceSnapshot.isEmpty() || !segment.confirmedRevisionId.isEmpty())) return fail();
         // 快照只允许本产品定义的对白/录音输入，防止未知字段被悄悄保留或带入资料包。
         if (!segment.sourceSnapshot.isEmpty()) {
             auto snapshot = segment.sourceSnapshot;
@@ -115,16 +126,19 @@ QVariantMap subtitleSegmentView(const ProjectDraft& draft, const SubtitleTrackDr
     auto view = subtitleSegmentMap(segment);
     const auto source = currentSubtitleSource(draft, track, segment);
     QStringList reasons;
-    if (segment.confirmedRevisionId != segment.revisionId) reasons.append(QStringLiteral("当前字幕修订尚未确认与配音的对应关系"));
-    if (source.isEmpty()) reasons.append(QStringLiteral("原对白、语言或录音范围已移除或变化"));
+    const bool independent = segment.dialogueId.isEmpty();
+    if (!independent && segment.confirmedRevisionId != segment.revisionId) reasons.append(QStringLiteral("当前字幕修订尚未确认与配音的对应关系"));
+    if (!independent && source.isEmpty()) reasons.append(QStringLiteral("原对白、语言或录音范围已移除或变化"));
     else if (!same(source, segment.sourceSnapshot)) reasons.append(QStringLiteral("对白、角色或录音内容已变化"));
     if (track.positionUnresolved) reasons.append(QStringLiteral("字幕时间零点需要重新定位"));
     const auto* line = findDialogueLine(draft, segment.dialogueId);
-    QString speaker = QStringLiteral("说话人待确认");
+    QString speaker = segment.speakerLabel.trimmed().isEmpty() ? QStringLiteral("说话人待确认") : segment.speakerLabel;
     if (line) {
         const auto lineView = dialogueLineView(draft, *line);
-        speaker = line->speakerKind == "narration" ? QStringLiteral("旁白") : lineView.value("characterName").toString();
-        if (speaker.isEmpty()) speaker = QStringLiteral("说话人待确认");
+        if (segment.speakerLabel.trimmed().isEmpty()) {
+            speaker = line->speakerKind == "narration" ? QStringLiteral("旁白") : lineView.value("characterName").toString();
+            if (speaker.isEmpty()) speaker = QStringLiteral("说话人待确认");
+        }
         if (lineView.value("characterMissing").toBool() || line->speakerKind == "unassigned") reasons.append(QStringLiteral("说话人待确认"));
         if (lineView.value("sourceStatus") == "changed" || lineView.value("sourceStatus") == "missing" || lineView.value("translationStale").toBool())
             reasons.append(QStringLiteral("对白的剧本来源或译文需要复查"));
@@ -151,9 +165,30 @@ QVariantMap subtitleSegmentView(const ProjectDraft& draft, const SubtitleTrackDr
     }
     for (const auto& other : track.segments) if (other.id != segment.id && other.startMilliseconds < segment.endMilliseconds
         && segment.startMilliseconds < other.endMilliseconds) { differences.append(QStringLiteral("与同轨其他字幕重叠")); break; }
+    const auto duration = segment.endMilliseconds - segment.startMilliseconds;
+    const auto lines = segment.text.split(QLatin1Char('\n'));
+    if (duration < 500) differences.append(QStringLiteral("产品建议：显示时间少于 0.5 秒，请人工复核可读性"));
+    const qsizetype characterCount = segment.text.toUcs4().size();
+    const double readingRate = characterCount * 1000.0 / duration;
+    const int suggestedCharacterLimit = int(duration * 20 / 1000);
+    const int overlengthStartCharacter = characterCount > suggestedCharacterLimit
+        ? suggestedCharacterLimit + 1 : 0;
+    if (overlengthStartCharacter > 0) {
+        differences.append(QStringLiteral("产品建议：阅读速度约 %1 字符/秒，超过 20 字符/秒；按此参考值从第 %2 个字符起超出，请人工判断是否缩短、延长或拆分")
+            .arg(readingRate, 0, 'f', 1).arg(overlengthStartCharacter));
+    }
+    if (lines.size() > 2 || std::any_of(lines.cbegin(), lines.cend(), [](const auto& line) { return line.size() > 42; }))
+        differences.append(QStringLiteral("产品建议：字幕行长或行数较大，请检查换行和画面安全区"));
+    if (independent && segment.kind == QStringLiteral("dialogue") && segment.speakerLabel.trimmed().isEmpty())
+        reasons.append(QStringLiteral("说话人待确认"));
+    view.insert("independent", independent);
     view.insert("status", reasons.isEmpty() ? "reviewed" : "needs_review");
     view.insert("message", reasons.isEmpty() ? QStringLiteral("已确认当前修订的对应关系；实际音画与口型仍需检查。") : reasons.join(QStringLiteral("；")));
     view.insert("differences", differences.join(QStringLiteral("；"))); view.insert("speaker", speaker); view.insert("currentSource", source);
+    view.insert("characterCount", characterCount);
+    view.insert("suggestedCharacterLimit", suggestedCharacterLimit);
+    view.insert("overlengthStartCharacter", overlengthStartCharacter);
+    view.insert("readingRateCharactersPerSecond", readingRate);
     return view;
 }
 QVariantMap subtitleTrackView(const ProjectDraft& draft, const SubtitleTrackDraft& track)

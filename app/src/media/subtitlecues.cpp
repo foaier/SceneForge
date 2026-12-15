@@ -1,6 +1,7 @@
 #include "subtitlecues.h"
 #include <QRegularExpression>
 #include <QStringDecoder>
+#include <QStringList>
 
 namespace sceneforge::media {
 namespace {
@@ -17,6 +18,51 @@ qint64 timestamp(const QString& text, bool vtt)
     return value <= 86400000 ? value : -1;
 }
 }
+QString subtitleCueTimestamp(qint64 milliseconds, const QString& format)
+{
+    if (milliseconds < 0 || milliseconds > 86400000 || (format != "srt" && format != "vtt")) return {};
+    const qint64 hours = milliseconds / 3600000;
+    const qint64 minutes = (milliseconds / 60000) % 60;
+    const qint64 seconds = (milliseconds / 1000) % 60;
+    const qint64 millis = milliseconds % 1000;
+    const auto two = [](qint64 value) { return QStringLiteral("%1").arg(value, 2, 10, QLatin1Char('0')); };
+    const auto stamp = two(hours) + QLatin1Char(':') + two(minutes) + QLatin1Char(':') + two(seconds)
+        + (format == "srt" ? QLatin1Char(',') : QLatin1Char('.')) + QStringLiteral("%1").arg(millis, 3, 10, QLatin1Char('0'));
+    return stamp;
+}
+
+bool writeSubtitleCues(const QList<SubtitleCue>& cues, const QString& format, QByteArray* bytes, QString* error)
+{
+    const auto fail = [&](const QString& message) { if (error) *error = message; return false; };
+    if (!bytes || (format != "srt" && format != "vtt") || cues.isEmpty() || cues.size() > 10000)
+        return fail(QStringLiteral("字幕导出需要 1 至 10000 段有效的 SRT 或 WebVTT。"));
+    static const QRegularExpression entityPattern(QStringLiteral("&(?:#[xX][0-9a-fA-F]+|#[0-9]+|[A-Za-z][A-Za-z0-9]*);"));
+    QStringList output;
+    if (format == "vtt") { output.append(QStringLiteral("WEBVTT")); output.append(QString{}); }
+    for (qsizetype i = 0; i < cues.size(); ++i) {
+        const auto& cue = cues[i];
+        if (cue.startMilliseconds < 0 || cue.endMilliseconds <= cue.startMilliseconds || cue.endMilliseconds > 86400000
+            || cue.identifier.size() > 500 || cue.identifier.contains(QChar('\n')) || cue.identifier.contains(QChar('\r'))
+            || cue.text.isEmpty() || cue.text.size() > 100000 || cue.text.contains(QChar(0))
+            || cue.text.contains('<') || cue.text.contains('>') || entityPattern.match(cue.text).hasMatch())
+            return fail(QStringLiteral("第 %1 段包含无效时间或当前纯文本交换不支持的标记/实体；未生成文件。").arg(i + 1));
+        const QString identifier = format == "srt" ? QString::number(i + 1) : cue.identifier;
+        if (!identifier.isEmpty()) output.append(identifier);
+        output.append(subtitleCueTimestamp(cue.startMilliseconds, format) + QStringLiteral(" --> ")
+            + subtitleCueTimestamp(cue.endMilliseconds, format));
+        QString normalizedText = cue.text;
+        normalizedText.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
+        normalizedText.replace(QLatin1Char('\r'), QLatin1Char('\n'));
+        output.append(normalizedText);
+        output.append(QString{});
+    }
+    const QByteArray encoded = output.join(QLatin1Char('\n')).toUtf8();
+    if (encoded.size() > 4 * 1024 * 1024) return fail(QStringLiteral("字幕导出超过 4 MiB 限制。"));
+    *bytes = encoded;
+    if (error) error->clear();
+    return true;
+}
+
 SubtitleCueResult readSubtitleCues(const QByteArray& bytes, const QString& format, const std::atomic_bool& cancelled)
 {
     SubtitleCueResult result;
@@ -56,6 +102,7 @@ SubtitleCueResult readSubtitleCues(const QByteArray& bytes, const QString& forma
             cue.identifier = block[0]; timingLine = 1;
         } else if (!block[0].contains("-->")) { cue.identifier = block[0]; timingLine = 1; }
         if (block.size() <= timingLine + 1) return fail(QStringLiteral("字幕第 %1 段缺少时间或正文。").arg(cue.index));
+        if (cue.identifier.size() > 500) return fail(QStringLiteral("字幕第 %1 段标识超过 500 字符。").arg(cue.index));
         static const QRegularExpression timingPattern(QStringLiteral("^([^\\s]+)[ \\t]+-->[ \\t]+([^\\s]+)[ \\t]*$"));
         const auto timing = timingPattern.match(block[timingLine]);
         if (!timing.hasMatch()) return fail(QStringLiteral("字幕第 %1 段时间格式无效或包含尚不支持的位置设置。").arg(cue.index));

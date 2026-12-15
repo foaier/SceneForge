@@ -62,22 +62,6 @@ bool AiBibleCandidateApplier::apply(ProjectDraft& draft,
                 && item.certaintyStatus != QStringLiteral("undecided"))) {
             return fail(QStringLiteral("候选类型、名称或确定性状态无效；正式设定未改变。"));
         }
-        const QString normalizedName = item.itemType + QLatin1Char('\n')
-                                       + item.name.toCaseFolded();
-        if (selectedNames.contains(normalizedName)) {
-            return fail(QStringLiteral("所选候选中存在同类型同名条目，请先编辑或取消其中一项。"));
-        }
-        selectedNames.insert(normalizedName);
-        const auto duplicate = std::find_if(
-            draft.bibleItems.cbegin(), draft.bibleItems.cend(),
-            [&item](const BibleItemDraft& current) {
-                return current.itemType == item.itemType
-                       && current.name.compare(item.name, Qt::CaseInsensitive) == 0;
-            });
-        if (duplicate != draft.bibleItems.cend()) {
-            return fail(QStringLiteral("作品中已有同类型同名设定；请调整名称或取消该候选。"));
-        }
-
         const QJsonValue detailsValue = object.value(QStringLiteral("details"));
         if (!detailsValue.isUndefined() && !detailsValue.isObject()) {
             return fail(QStringLiteral("候选设定详情必须是字段对象，正式设定未改变。"));
@@ -92,6 +76,19 @@ bool AiBibleCandidateApplier::apply(ProjectDraft& draft,
             if (!text.isEmpty()) {
                 item.details.insert(detail.key(), text);
             }
+        }
+        const QString identity = biblecatalog::identityKey(item.itemType, item.name, item.details);
+        if (selectedNames.contains(identity)) {
+            return fail(QStringLiteral("所选候选中存在同类型、同语言方向的同名条目，请先编辑或取消其中一项。"));
+        }
+        selectedNames.insert(identity);
+        const auto duplicate = std::find_if(
+            draft.bibleItems.cbegin(), draft.bibleItems.cend(),
+            [&identity](const BibleItemDraft& current) {
+                return biblecatalog::identityKey(current.itemType, current.name, current.details) == identity;
+            });
+        if (duplicate != draft.bibleItems.cend()) {
+            return fail(QStringLiteral("作品中已有同类型、同语言方向的同名设定；请调整名称或取消该候选。"));
         }
         selectedItems.append(item);
     }

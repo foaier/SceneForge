@@ -30,6 +30,24 @@ Dialog {
         for (const field of labels) if (voice[field[0]]) parts.push(field[1] + "：" + voice[field[0]])
         return parts.join("\n")
     }
+    readonly property var glossaryMatches: {
+        const items = projects.bibleItems
+        const dialogueLines = projects.dialogueLines
+        const original = dialogueLines.find(item => item.id === line.originalLineId)
+        const sourceText = line.originalText || line.text || ""
+        const sourceLanguage = original ? (original.language || "").trim().toLocaleLowerCase() : ""
+        const targetLanguage = language.text.trim().toLocaleLowerCase()
+        if (!line.originalLineId || !sourceText || !sourceLanguage || !targetLanguage) return []
+        return items.filter(function(item) {
+            const details = item.details || ({})
+            return item.itemType === "localization_term" && item.name && details.translatedTerm
+                && details.sourceLanguage && details.sourceLanguage.trim().toLocaleLowerCase() === sourceLanguage
+                && details.targetLanguage && details.targetLanguage.trim().toLocaleLowerCase() === targetLanguage
+                && sourceText.includes(item.name)
+        }).map(function(item) {
+            return {source: item.name, target: item.details.translatedTerm, tone: item.details.tone || ""}
+        })
+    }
     readonly property var fields: [
         { key: "tone", label: qsTr("语气") }, { key: "emotion", label: qsTr("情绪") },
         { key: "pauses", label: qsTr("停顿") }, { key: "emphasis", label: qsTr("强调") },
@@ -121,6 +139,36 @@ Dialog {
                     textFormat: Text.PlainText; wrapMode: Text.Wrap
                 }
                 Label { text: qsTr("表演台词") }
+                Label {
+                    Layout.fillWidth: true
+                    visible: dialog.glossaryMatches.length > 0
+                    text: qsTr("词汇表建议（可选采用；不会自动改写译文）")
+                    color: "#D8B575"
+                }
+                Repeater {
+                    model: dialog.glossaryMatches
+                    delegate: Button {
+                        required property var modelData
+                        objectName: "applyGlossary_" + modelData.source
+                        Layout.fillWidth: true
+                        text: modelData.source + " → " + modelData.target
+                            + (modelData.tone ? " · " + modelData.tone : "")
+                        Accessible.name: qsTr("采用词汇表译名：%1 → %2").arg(modelData.source).arg(modelData.target)
+                        onClicked: {
+                            var start = textEditor.selectionStart
+                            var end = textEditor.selectionEnd
+                            if (start !== end) {
+                                textEditor.remove(start, end)
+                                textEditor.insert(start, modelData.target)
+                            } else {
+                                var current = textEditor.text
+                                var before = start > 0 && !/\s$/.test(current.slice(0, start)) ? " " : ""
+                                var after = start < current.length && !/^\s/.test(current.slice(start)) ? " " : ""
+                                textEditor.insert(start, before + modelData.target + after)
+                            }
+                        }
+                    }
+                }
                 TextArea {
                     id: textEditor
                     objectName: "dialogueText"

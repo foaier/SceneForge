@@ -2,6 +2,7 @@
 
 #include <QString>
 #include <QStringList>
+#include <QVariantMap>
 
 namespace sceneforge::project::biblecatalog {
 
@@ -11,5 +12,6 @@ QStringList detailFieldKeys(const QString& itemType);
 bool isItemType(const QString& itemType);
 bool isDetailField(const QString& itemType, const QString& field);
 bool isCertaintyStatus(const QString& status);
+QString identityKey(const QString& itemType, const QString& name, const QVariantMap& details);
 
 } // namespace sceneforge::project::biblecatalog

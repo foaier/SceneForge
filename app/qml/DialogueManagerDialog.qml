@@ -7,6 +7,7 @@ Dialog {
     objectName: "dialogueManagerDialog"
     required property var projects
     required property var audio
+    required property var previewController
     property string localError: ""
     function showOrigin(lineId, candidateId) {
         var snapshot = projects.dialogueAudioSnapshot(lineId)
@@ -29,7 +30,7 @@ Dialog {
     palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
     background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     header: Label { text: dialog.title; color: "#ECEDEF"; padding: 12; font.pixelSize: 18; background: Rectangle { color: "#27292D" } }
-    SubtitleManagerDialog { id: subtitles; parent: dialog.parent; projects: dialog.projects; onInspectLine: function(lineId) { audioEditor.showLine(lineId) } }
+    SubtitleManagerDialog { id: subtitles; parent: dialog.parent; projects: dialog.projects; previewController: dialog.previewController; onInspectLine: function(lineId) { audioEditor.showLine(lineId) } }
     DialogueEditorDialog { id: editor; projects: dialog.projects }
     DialogueAudioDialog { id: audioEditor; parent: dialog.parent; projects: dialog.projects; audio: dialog.audio }
     NativeSpeechBatchDialog { id: speechBatch; projects: dialog.projects; batch: speechBatchController; speech: speechGenerationController }

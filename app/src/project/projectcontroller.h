@@ -252,8 +252,16 @@ public:
     Q_INVOKABLE QVariantMap checkVoiceAuthorization(const QString& id, const QString& purpose, bool commercial) const;
     QVariantList subtitleTracks() const;
     Q_INVOKABLE QVariantMap subtitleTrackSnapshot(const QString& trackId) const;
+    Q_INVOKABLE bool createSubtitleTrack(const QString& language);
     Q_INVOKABLE bool createSubtitleFromDialogue(const QVariantMap& baseline);
+    Q_INVOKABLE bool importSubtitleTrack(const QString& path, const QString& language, const QString& format);
+    Q_INVOKABLE bool exportSubtitleTrack(const QString& trackId, const QString& path, const QString& format);
+    Q_INVOKABLE bool createSubtitleSegment(const QVariantMap& baseline, const QVariantMap& values);
     Q_INVOKABLE bool saveSubtitleSegment(const QVariantMap& baseline, const QString& segmentId, const QVariantMap& values, bool confirm = false);
+    Q_INVOKABLE bool splitSubtitleSegment(const QVariantMap& baseline, const QString& segmentId,
+                                          qint64 splitMilliseconds, const QString& firstText, const QString& secondText);
+    Q_INVOKABLE bool mergeSubtitleWithNext(const QVariantMap& baseline, const QString& segmentId, const QString& mergedText);
+    Q_INVOKABLE bool reorderSubtitleSegment(const QVariantMap& baseline, const QString& segmentId, int direction);
     Q_INVOKABLE bool removeSubtitleSegment(const QVariantMap& baseline, const QString& segmentId);
     QVariantList soundCues() const;
     Q_INVOKABLE QVariantMap soundCueSnapshot(const QString& cueId = QString()) const;

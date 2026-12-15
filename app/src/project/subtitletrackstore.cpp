@@ -59,7 +59,9 @@ bool sanitizeSubtitlesForPackage(const QSqlDatabase& database, bool story, bool 
         while (query.next()) retainedLines.insert(query.value(0).toString());
         if (query.lastError().isValid()) return failed(query, error);
         for (auto& track : tracks) {
-            if (!versions) track.segments.removeIf([&](const auto& segment) { return !retainedLines.contains(segment.dialogueId); });
+            if (!versions) track.segments.removeIf([&](const auto& segment) {
+                return !segment.dialogueId.isEmpty() && !retainedLines.contains(segment.dialogueId);
+            });
             if (!storyboard && !track.shotId.isEmpty()) { track.shotId.clear(); track.positionUnresolved = true; }
             if (!bible || !storyboard) for (auto& segment : track.segments) {
                 segment.sourceSnapshot.clear(); segment.confirmedRevisionId.clear();

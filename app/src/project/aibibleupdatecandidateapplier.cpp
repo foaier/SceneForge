@@ -165,11 +165,12 @@ bool AiBibleUpdateCandidateApplier::apply(ProjectDraft& draft,
     const auto duplicate = std::find_if(
         draft.bibleItems.cbegin(), draft.bibleItems.cend(),
         [&targetItemId, &proposed](const BibleItemDraft& item) {
-            return item.id != targetItemId && item.itemType == proposed.itemType
-                   && item.name.compare(proposed.name, Qt::CaseInsensitive) == 0;
+            return item.id != targetItemId
+                   && biblecatalog::identityKey(item.itemType, item.name, item.details)
+                       == biblecatalog::identityKey(proposed.itemType, proposed.name, proposed.details);
         });
     if (duplicate != draft.bibleItems.cend()) {
-        return fail(QStringLiteral("同类型创作圣经中已有同名条目，请先修改建议名称。"));
+        return fail(QStringLiteral("同类型且语言方向相同的创作圣经条目已存在，请先修改词条。"));
     }
     if (fingerprint(proposed) == expectedFingerprint) {
         return fail(QStringLiteral("所选候选没有提出实际修改。"));

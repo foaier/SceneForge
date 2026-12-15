@@ -166,7 +166,7 @@ void workloadAndMigration()
     database(f.dbPath, [&](auto& db) { sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db, "PRAGMA user_version=43");
         content = scalar(db, "SELECT group_concat(data_json,'|') FROM edit_sequence_versions"); history = scalar(db, "SELECT group_concat(data_json,'|') FROM edit_sequence_history"); });
     require(f.c.openProject(f.info.path) && f.c.closeProject(), f.c.errorMessage());
-    database(f.dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "64"
+    database(f.dbPath, [&](auto& db) { require(scalar(db, "PRAGMA user_version") == "67"
         && scalar(db, "SELECT group_concat(data_json,'|') FROM edit_sequence_versions") == content
         && scalar(db, "SELECT group_concat(data_json,'|') FROM edit_sequence_history") == history, "migration rewrote old JSON"); });
     const auto backups = QDir(QDir(f.info.path).filePath("backups/migrations")).entryInfoList({"before-schema-44-*.sqlite"}, QDir::Files);

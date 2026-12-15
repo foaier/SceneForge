@@ -4139,14 +4139,14 @@ bool ProjectController::createBibleItem(const QString& itemType,
         setError(QStringLiteral("角色或地点名称不能为空。"));
         return false;
     }
+    const QString identity = biblecatalog::identityKey(itemType, normalizedName, {});
     const auto duplicate = std::find_if(
         m_draft.bibleItems.cbegin(), m_draft.bibleItems.cend(),
-        [&itemType, &normalizedName](const BibleItemDraft& item) {
-            return item.itemType == itemType
-                   && item.name.compare(normalizedName, Qt::CaseInsensitive) == 0;
+        [&identity](const BibleItemDraft& item) {
+            return biblecatalog::identityKey(item.itemType, item.name, item.details) == identity;
         });
     if (duplicate != m_draft.bibleItems.cend()) {
-        setError(QStringLiteral("同类型的全剧设定中已有同名条目。"));
+        setError(QStringLiteral("同类型、同语言方向的全剧设定中已有同名条目。"));
         return false;
     }
 
@@ -4183,14 +4183,15 @@ bool ProjectController::updateBibleItem(const QString& itemId,
         setError(QStringLiteral("角色或地点名称不能为空。"));
         return false;
     }
+    const QString identity = biblecatalog::identityKey(found->itemType, normalizedName, found->details);
     const auto duplicate = std::find_if(
         m_draft.bibleItems.cbegin(), m_draft.bibleItems.cend(),
-        [&itemId, &found, &normalizedName](const BibleItemDraft& item) {
-            return item.id != itemId && item.itemType == found->itemType
-                   && item.name.compare(normalizedName, Qt::CaseInsensitive) == 0;
+        [&itemId, &identity](const BibleItemDraft& item) {
+            return item.id != itemId
+                   && biblecatalog::identityKey(item.itemType, item.name, item.details) == identity;
         });
     if (duplicate != m_draft.bibleItems.cend()) {
-        setError(QStringLiteral("同类型的全剧设定中已有同名条目。"));
+        setError(QStringLiteral("同类型、同语言方向的全剧设定中已有同名条目。"));
         return false;
     }
     const QString normalizedDescription = description.isNull() ? QStringLiteral("") : description;
@@ -4223,6 +4224,22 @@ bool ProjectController::updateBibleItemDetail(const QString& itemId,
     if (!biblecatalog::isDetailField(found->itemType, field)) {
         setError(QStringLiteral("创作圣经字段与设定类型不匹配。"));
         return false;
+    }
+    if (found->itemType == QStringLiteral("localization_term")
+        && (field == QStringLiteral("sourceLanguage") || field == QStringLiteral("targetLanguage"))) {
+        auto proposedDetails = found->details;
+        proposedDetails.insert(field, value);
+        const QString identity = biblecatalog::identityKey(found->itemType, found->name, proposedDetails);
+        const auto duplicate = std::find_if(
+            m_draft.bibleItems.cbegin(), m_draft.bibleItems.cend(),
+            [&itemId, &identity](const BibleItemDraft& item) {
+                return item.id != itemId
+                       && biblecatalog::identityKey(item.itemType, item.name, item.details) == identity;
+            });
+        if (duplicate != m_draft.bibleItems.cend()) {
+            setError(QStringLiteral("同一原文、源语言和目标语言已有本地化词条。"));
+            return false;
+        }
     }
     if (found->details.value(field).toString() == value) {
         return true;

@@ -8,6 +8,8 @@ struct ProjectDraft;
 // 字幕段身份保持稳定；正文和时间修改生成新修订，确认只针对明确的修订和对白快照。
 struct SubtitleSegmentDraft {
     QString id, revisionId, text, dialogueId, candidateId, confirmedRevisionId;
+    QString speakerLabel, sourceCueIdentifier;
+    QString kind = QStringLiteral("dialogue");
     qint64 startMilliseconds = 0, endMilliseconds = 0;
     QVariantMap sourceSnapshot;
 };

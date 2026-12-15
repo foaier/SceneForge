@@ -152,7 +152,7 @@ void migration()
     Fixture f; require(f.c.closeProject(),f.c.errorMessage()); QString old,history;
     database(f.dbPath,[&](auto& db) { sql(db, QStringLiteral("DROP TABLE IF EXISTS sequence_review_runs")); sql(db,"PRAGMA user_version=62"); old=scalar(db,"SELECT data_json FROM edit_sequence_versions"); history=scalar(db,"SELECT data_json FROM edit_sequence_history"); });
     require(f.c.openProject(f.path) && f.c.closeProject(),f.c.errorMessage());
-    database(f.dbPath,[&](auto& db) { require(scalar(db,"PRAGMA user_version") == "64" && scalar(db,"SELECT data_json FROM edit_sequence_versions") == old
+    database(f.dbPath,[&](auto& db) { require(scalar(db,"PRAGMA user_version") == "67" && scalar(db,"SELECT data_json FROM edit_sequence_versions") == old
         && scalar(db,"SELECT data_json FROM edit_sequence_history") == history,"audio migration rewrote old JSON"); });
     const auto backups = QDir(f.path+"/backups/migrations").entryList({"before-schema-63-*.sqlite"},QDir::Files);
     require(backups.size() == 1,"audio migration backup missing");
