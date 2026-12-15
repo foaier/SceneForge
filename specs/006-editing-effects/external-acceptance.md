@@ -23,7 +23,9 @@ status: pending
 | Windows 100%／150% 与 Narrator | 任务 014 全部 UI AC | 已有 offscreen 基线及 Windows QPA 实体窗口／原生对话框／系统 UIA 证据。恢复依赖后 Qt scale 1／1.5 的效果窗口各 **14/14**、剪辑工作流各 **20/20**；另外用 DPI API 确认当前两台显示器均为原生 100%（96 DPI），未设置 `QT_SCALE_FACTOR` 的原生 Windows QPA 剪辑 **20/20**、效果 **14/14** 通过，修正最小窗口用例后完整 QML **465/465**。当前原生实测记录在 `app/build/rfc006-windows-native-system-100-minimum-window-20261211.txt`、`rfc006-windows-native-system-100-effects-20261211.txt` 和 `app/build/external-media/rfc006-windows-native-display-observation-20261211.json`。Qt scale 1.5 不是 Windows 系统 150%；本机当前没有 150% 屏幕配置，Narrator 未运行，也未执行完整人工 Windows 工作流。 | 在真实桌面补测系统 150%，并按 [人工验收步骤](manual-acceptance.md) 操作剪辑、效果、声音、检查、代理和导出窗口；用 Narrator 检查名称／角色／状态／值，保存 OS／版本、每项实际操作结果、截图及读屏／焦点问题。 |
 | 实际声音设备与听感 | AC-EDIT-002、026、027；任务 011、013、014 | 自动 PCM 回归已验证均衡、压缩、降噪、混响、限幅、对白侧链及 BS.1770-4 分析。2026-12-11 新增产品 UI→复制混音版本→独立保存 −12 dB 整轨自动化→A/B/A 完整 PCM WAV 的端到端验证：B 峰值／RMS 相对 A 约下降 12 dB，A 前后输出摘要一致；来源 SHA-256 和版本身份写入清单。定向声音自动化 8/8、导出 10/10、完整 UI 467/467 通过，细节见任务台账及 `app/build/rfc006-recovery-serial-20261211/`。2026-12-10 对 Blender CC BY 3.0 完整电影解码的 48 kHz 双声道 PCM 全长扫描为 −11.651 LUFS、4×插值真峰值估计 +1.211 dBTP；编码／解码峰值不能单独证明实际削波。当前仍未执行物理耳机／扬声器试听、自然对白掩蔽／可辨识度判断，也未用用户对白；合成 A/B 夹具不能证明自然听感。 | 使用经授权且肖像／隐私允许本次试听的对白、音乐和环境声，分别经耳机和扬声器试听处理／旁路及对白优先混音；记录削波、底噪、混响尾音、对白掩蔽、设备型号、采样率和听者结论。 |
 | 高分辨率／长片／复杂工程性能 | AC-EDIT-014、017、018、019；任务 006、009、014 | 已补充当前固定构建的五路同源长片压力样例：十分钟时间线含同一影片五个视图、同步 PCM、标题和代理／原件切换；全范围 2 GiB 预算拒绝 3 ms，取消 62 ms，原件短段 48/48，代理生成 318,691 ms，代理短段 47 发布／1 跳过，回切原件 48/48；采样的测试进程峰值工作集约 297.7 MB。该流程使用 1280×534 影片，不是 4096×2160 或五台独立相机，也未覆盖 GPU、温度、项目上限附近的完整工程或实时播放；准备时间约 22.6 分钟，作品总素材容量保持待确认。 | 用五路同步、UHD 源、长片、字幕／图形／效果和代理原件切换组合，记录机器规格、版本、内存／GPU、准备时间、预览掉帧、取消响应、输出和温度；覆盖项目允许上限附近的代表性规模。 |
-| 干净机部署、第三方许可与编解码发行条件 | 任务 014；全部媒体输出 AC | 当前重建产品（含本轮 QML）隔离暂存审计结果：**2156 文件、190 PE、0 个未解析依赖、1,336,222,054 字节**；FFmpeg／FFprobe 在仅含暂存目录和 Windows 系统路径的环境启动成功。最新清单、二进制 SHA-256、Qt SPDX、组件许可文本、FFmpeg 精确版本／完整 buildconf 与 MLT GPL 配置见 `app/build/rfc006-runtime-review-after-missing-media-final-20261211/manifest.json`、同目录 `ffmpeg-buildconf.txt`、`bundle/licenses/`。此次 FFmpeg n8.1.4-6-gb017be31ff 配置禁用 libx264/libx265，但包含 OpenH264 和多个硬件／外部编码接口；仍须按实际发行选项核查对应组件及专利义务。隔离包的状态明确 `cleanMachinePassed:false`、`releaseLicenseApproved:false`；**未完成**干净 Windows 安装、嵌入式组件对应源码／替换／重链接审查或最终许可批准。旧 Escape 修复构建审计和自然 MOV 烟测历史见任务台账；不把旧构建的通过结果与当前清单混作一次运行。 | 固定最终二进制及来源／哈希／配置；逐组件核对 Qt、FFmpeg、MLT、OpenCV、编译运行库和实际启用编码器的许可证与义务；生成随包声明；在无开发工具／缓存的 Windows 虚拟机或干净实体机安装、启动、导入、预览、导出并检查缺库恢复。由具备资格的发行／法务负责人记录结论。 |
+| 干净机部署、第三方许可与编解码发行条件 | 任务 014；全部媒体输出 AC | 2026-12-11 的 **2156 文件、190 PE**暂存包为历史快照，不与最新重建包混用。当前候选包 `app/build/rfc006-runtime-review-candidate-current-20261214/manifest.json` 为 **2250 文件、190 PE、0 个未解析依赖、1,337,683,777 字节**；隔离 PATH 下 FFmpeg／FFprobe 启动检查通过。清单含 **42 个许可／通知文件（7,886,855 字节）**，包括 PDFium、Qt SPDX、FFmpeg、MLT 与 dlfcn 文本；FFmpeg 为 n8.1.4-6-gb017be31ff-20261209，禁用 libx264/libx265，启用 OpenH264 和多个硬件／外部编码接口；MLT GPL/GPL3 与 `MOD_PLUSGPL` 均关闭。包内 Windows QPA 5 秒启停复验退出码 0、QML TypeError 0 条，仍有 88 条 Windows 原生样式定制警告；报告在同目录 `app-startup-smoke/manifest.json`。状态明确 `cleanMachinePassed:false`、`releaseLicenseApproved:false`；**未完成**干净 Windows 安装、嵌入式组件对应源码／替换／重链接审查或最终许可批准。完整配置、逐文件 SHA-256、组件文本和审计待办均在该候选目录；详见续验记录。 | 固定最终二进制及来源／哈希／配置；逐组件核对 Qt、FFmpeg、MLT、OpenCV、编译运行库和实际启用编码器的许可证与义务；生成随包声明；在无开发工具／缓存的 Windows 虚拟机或干净实体机安装、启动、导入、预览、导出并检查缺库恢复。由具备资格的发行／法务负责人记录结论。 |
+
+2026-12-14 当前 R6 接收状态：用户已确认由其本人完成审核，但最新只读复查时权威 `final-r6/reviews/` 仍为 **0 个导出**；服务只绑定 `127.0.0.1:8765`，页面返回 HTTP 200。该事实不表示用户没有审核意图，只表示本次验收尚无可审计文件。最新清洁环境路径／命令复查同样未发现本地 VM 管理工具，Windows Sandbox 功能状态仍未知（查询需提升权限）；证据为 `app/build/external-media/rfc006-current-external-gates-recheck-20261214.json`。自然素材／设备／发行条件状态保持 pending。
 
 ## 2026-12-11 自然素材画面提示密度抽样
 
@@ -129,8 +131,45 @@ AC 分组用于索引，不消除各 AC 单独检查。任务 010–014 尚未�
 
 ## 2026-12-14 当前暂存包与人工审核负责人
 
-针对当前恢复构建重新暂存后，PE 静态依赖闭包为 **2250 个文件、190 个 PE、0 个缺失依赖**；隔离 PATH 下 FFmpeg／FFprobe 启动检查通过。生成式 `SceneForge` QML 模块已进入包。以包内 Windows QPA 插件启动 12 秒期间创建顶层窗口，关闭码 0；但启动日志记录 **1214 条 QML TypeError**。清单 `app/build/rfc006-runtime-review-shipped-qml-20261214/manifest.json` 和烟测 `app/build/rfc006-runtime-review-shipped-qml-20261214/app-startup-smoke/manifest.json` 均将 `cleanMachinePassed` 与 `releaseLicenseApproved` 保持为 false。此证据证明本机暂存包依赖闭包、CLI 与窗口生命周期，不证明干净机安装、界面无错或发行条件通过。此前记录的 2156 文件旧包数据仍作为历史审计，不与本次 2250 文件当前包混算。
+针对当前恢复构建重新暂存后，PE 静态依赖闭包为 **2250 个文件、190 个 PE、0 个缺失依赖**；隔离 PATH 下 FFmpeg／FFprobe 启动检查通过。生成式 `SceneForge` QML 模块已进入包。首次 12 秒启动日志中的 **1214 条 QML TypeError** 后经逐行时序核验，证实只在正常关闭时出现；原因是服务控制器先于 QML 引擎析构。该记录是修复前历史，最终修复及反向回归见下文[退出生命周期复核](#2026-12-14-产品退出生命周期修复后的复核)，不得再作为当前启动状态。清单 `app/build/rfc006-runtime-review-shipped-qml-20261214/manifest.json` 将 `cleanMachinePassed` 与 `releaseLicenseApproved` 保持为 false。静态依赖闭包和隔离 CLI 结果不证明干净机安装或发行条件通过；此前记录的 2156 文件旧包数据仍作为历史审计，不与本次 2250 文件包混算。
 
 自然素材人工审核由用户本人负责并将提供 R6 导出；截至本记录，`reviews/` 目录尚无导出。收到后按 R6 审计画面 576 行、声音 12 个窗口和进度 JSON。审核导出只覆盖标注样本，576 帧占全片 3.269%，样本外仍未知；导出本身也不能替代实际显示设备、耳机／扬声器、Windows 150%／Narrator、复杂独立机位性能、干净机安装或具资格负责人的发行许可审核。
 
-随后为排除构建目录残留，按当前源码重建并另存最终暂存包：`app/build/rfc006-runtime-review-final-source-20261214/manifest.json` 的 PE 依赖闭包为 **2250 文件、190 PE、0 缺失**，隔离 FFmpeg／FFprobe 检查通过。Windows QPA 12 秒窗口生命周期通过（6 个窗口、退出码 0），但日志仍有 **1214 条原始 TypeError 行、521 个不同告警**；其报告为同目录 `app-startup-smoke/manifest.json`。Qt `ComponentBehavior: Bound` 单点试验没有改变计数且已撤回；清洁安装和许可负责人签核仍明确为 false。
+以下为修复前的诊断记录，保留相关暂存清单和日志以便追溯：按 `rfc006-runtime-review-final-source-20261214`、`rfc006-runtime-review-clean-source-20261214` 与 `rfc006-runtime-review-followup-clean-20261214` 三次重建复查，曾观察到正常关闭时的 1214 条 TypeError；上下文对象探针、`ComponentBehavior: Bound` 与临时计时探针没有定位根因，试验代码均已撤回。后来逐行读取进程管道并发送 `WM_CLOSE`，才确认空闲 5 秒为 0 条、关闭阶段出现 1214 条；最终对象析构顺序修复及修复前后反向验证见下文。以上失败快照不代表当前修复版仍有启动／空闲期 TypeError。
+
+用户已确认由其本人完成 R6 画面／声音审核并提供导出；收到文件后按 R6 审计画面 576 行、声音 12 个窗口及进度 JSON。该导出仅覆盖抽样标注，576 帧占全片 3.269%，样本外仍未知；也不能替代实际显示设备、耳机／扬声器、Windows 150%／Narrator、复杂独立机位性能、干净机安装或具资格负责人的发行许可审核。
+
+## 2026-12-14 产品退出生命周期修复后的复核
+
+旧暂存包的 1214 条 QML TypeError 已定位为窗口关闭时控制器先于 QML 引擎析构造成的绑定告警；`main.cpp` 已调整局部对象顺序。修复后的新暂存清单为 `app/build/rfc006-runtime-review-shutdown-order-fix-20261214/manifest.json`：**2250 个文件、190 个 PE、0 个未解析依赖**，隔离 FFmpeg／FFprobe 通过。配套 Windows 启动／关闭烟测 `app/build/rfc006-runtime-review-shutdown-order-fix-20261214/app-startup-smoke-final-verified/manifest.json` 在 5 秒空闲后正常关闭，退出码 0，TypeError **0 条**；88 条 Windows 原生样式定制警告仍记录。该结果不是干净机安装，也不改变清单中的 `cleanMachinePassed:false`、`releaseLicenseApproved:false`。
+
+R6 审核仍由用户本人完成；截至本记录 `reviews/` 尚无画面 CSV、声音 CSV 或进度 JSON。原生 150%／Narrator、自然素材人工签核、耳机／扬声器与校准显示器验收、真实五机位及长素材复杂工程、干净机和具资格负责人的发行许可审查仍未通过。任务 010–014 保持开放。
+
+修复版结论由反向回归补强：以 SHA-256 `fe4a22798397700cdda99f0f2971473db63e2936a0787ad31cdfa6bf8c051c47` 标识的修复前程序在同一 5 秒空闲＋正常关闭条件下重现 1214 条 TypeError，修复版 SHA-256 `a831f7ad24f8b5ec022b6e1a6c12c83f895c271056dc96cd34d01497acd54c19` 为 0 条。旧版烟测清单见 `app/build/rfc006-runtime-review-shutdown-order-fix-20261214/app-startup-smoke-old-build-regression-check/manifest.json`；此因果证据仅关闭启动／退出生命周期风险，不改变人工与外部待验项。
+
+
+本轮再对修复版 SHA-256 `a831f7ad24f8b5ec022b6e1a6c12c83f895c271056dc96cd34d01497acd54c19` 执行 5 秒 Windows QPA 启停复验，5 个隐藏顶层窗口正常关闭，退出码 0、QML TypeError 0 条；报告 `app/build/rfc006-runtime-review-shutdown-order-fix-20261214/app-startup-smoke-continuation-20261214/manifest.json`。该结果仍只覆盖开发主机暂存包。
+
+为使用户能继续其负责的 R6 审核，最新复核包 `app/build/external-media/natural-review-pack-20261212-final-r6/` 已在 `http://127.0.0.1:8765/` 重新提供，页面返回 HTTP 200；服务仅绑定 127.0.0.1，审核导出保存在包内 `reviews/`。启动时导出目录为空，不构成已完成人工标注。
+
+最新只读设备复核仍为 Windows 11 Home build 26100、两台 1920×1080／96 DPI 显示器；没有 Narrator 进程，实际声音设备试听未做。i7-13700F／16 核、Radeon RX550 等主机配置已记录；虽检测到 hypervisor，常见 Sandbox／VirtualBox／VMware／QEMU 管理器未在 PATH。Sandbox 可选功能状态因 PowerShell 查询需要管理员权限而保持未知，干净机测试未执行。R6 页面 HTTP 200，但审核导出仍为 0。观察文件：`app/build/external-media/rfc006-windows-and-review-observation-followup-20261214.json`。
+
+本轮复查发现之前的 R6 loopback 服务已停止，因此重新以仅绑定 `127.0.0.1` 的方式启动服务，页面 HTTP 200／259129 字节，审核导出仍为 0。复核包来源清单摘要、当前进程和文件清单的机器证据保存为 `app/build/external-media/rfc006-natural-review-server-resumed-observation-20261214.json`；该状态快照不含审核标签，也不改变任何外部验收状态。
+
+2026-12-14 当前代码快照的完整串行自动化已通过 **151/151、0 失败、0 未运行，1,898.43 秒**；完整 `ProjectUiTests` 为 **467/467、0 失败／跳过，640.37 秒**。证据见 `app/build/rfc006-recovery-serial-20261211/rfc006-full-ctest-current-20261214-after-runtime-fix.txt` 和 `project-ui-results.txt`。它证明本机测试范围，不改变 R6 人工质量、系统可访问性、实体设备、代表性复杂工程、干净机或发行许可条件状态。
+
+R6 复核页资源冒烟进一步检查 **602 个** HTML／缩略图／声音和音画预览 URL，均返回有效资源；对 12 个 PCM WAV 和 12 个同步 A/V 预览文件重新核对大小及 SHA-256，**24/24 匹配、0 错误**。HTTP 请求与报告保存在 `app/build/external-media/rfc006-natural-review-server-smoke-20261214.json`。该项确认你审核时素材可读，不代表已有人完成标签；`reviews/` 仍待你导出。
+
+2026-12-14 当前快照还定向复验独立媒体处理核心 **1/1、3.92 秒**与产品 `MediaProcessingWorkflow` **3/3、0 失败／跳过、3.381 秒**。它们检查批处理成功／失败隔离与修复重试、实际尺寸／方向／帧率／声道、裁切边界、拼接／合声／换轨、来源授权清单、原件保持及质量确认。此证据不替代目标发行机的编解码器部署／许可检查或每种外部格式兼容验证；TASK-R006-012／014 仍保持开放。完整日志见[任务台账](tasks.md)。
+
+后续在同一恢复构建中另行执行七个产品 QML 工作流：效果／色键、声音自动化、媒体处理、多机位、序列编辑器、制作状态及成片导出，共 **66/66（含套件初始化／清理）、0 失败／跳过**；逐项日志见[任务台账](tasks.md)。此组本机 offscreen 自动化补强 UI／控制器集成，不替代实际 Windows 150%／Narrator、校准显示／声音设备、R6 审核或真实五机位长素材性能。
+
+## 2026-12-14 跨帧自然色键参数实验
+
+将候选评分阈值／软边宽度用两张静帧和连续运动帧 60–66 拟合，再对 source 00040 和运动帧 67–70 留出复验。产品风格 RGB 距离基线留出软边 alpha MAE 为 **0.462577**；sRGB RGB 距离、绿分量优势、对手色距离和色度距离候选分别为 **0.466658、0.473703、0.466424、0.463483**，均未改善软边。对手色候选的人物 ROI MAE 由 **0.091847** 降至 **0.089784**、强绿区不透明比例由 **0.060380** 降至 **0.026026**，但软边误差仍增加 **0.003847**。四类参数拟合没有找到可同时改善这些维度的方案，因此未替换产品算法。
+
+两次独立运行的报告 SHA-256 相同（`20F167CE9B6DA45272E1E99AFB4125A71BBF0DD81FE224DCB7AC57FA273DF290`），详见任务台账和 `app/build/external-media/mango-shot-04_1a/chromakey-crossframe-20261214.json`。该留出来自同一个镜头和照明，且每帧重采关键色；它不证明跨镜头或产品固定关键色表现。结果只能作为参数选择证据，不能替代自然画面质量阈值、独立镜头或合成审核人的逐帧签核；TASK-R006-010／AC-EDIT-020 仍开放。
+
+### 2026-12-14：隔离 Windows 验收环境能力复查
+
+再次检查 Windows Sandbox／虚拟机可用性：`WindowsSandbox.exe` 不存在于系统目录，`vmcompute` 服务正在运行；查询 `Containers-DisposableClientVM` 功能状态需要管理员提升权限，本机未取得该可选功能的真实启用状态。`wsl --list --quiet` 只列出 `docker-desktop` 内部发行版，不能承载干净 Windows 安装测试；Windows Sandbox、VirtualBox、VMware 与 QEMU 管理工具也未找到。只读证据 `app/build/external-media/rfc006-clean-environment-capability-observation-20261214.json` 明确将功能状态保留为 unknown、安装验收保留为未执行。本机候选包在开发主机上的暂存启动结果不能替代干净 Windows 部署；此门槛仍须在具备权限和有效 Windows VM／实体机的环境完成。

@@ -16,9 +16,9 @@ status: in_progress
 
 两台连接显示器为 1920×1080、有效 DPI 96（100%）；Narrator 未运行；声音设备枚举为 Realtek High Definition Audio 与 AMD High Definition Audio Device，未播放或试听。自然素材 R6 页面在本机 loopback 返回 HTTP 200，但审核包 `reviews/` 目录没有审核人导出。主机报告 hypervisor 存在，但没有可用 Sandbox／虚拟机管理器被找到，未启动干净系统。原始采集记录：`app/build/external-media/rfc006-windows-and-review-observation-20261214.json`。Windows 150%、Narrator 朗读、实际显示观感、物理听感与自然素材标签仍为“未执行”。
 
-用户已确认由其本人完成自然画面与声音审核并提供审核导出；本机尚未收到文件。收到后将用 [R6 审计器说明](../../app/prototypes/rfc006-natural-media-review/README.md) 校验画面 CSV、声音 CSV 和进度 JSON，再将审核人、素材来源、标签和样本范围写入本记录。2026-12-14 当前暂存包 Windows QPA 启动烟测运行 12 秒、创建顶层窗口且正常退出；启动日志仍有 1214 条 QML `TypeError`，故这仅是自动化运行检查，不是人工验收或界面无错结论。报告：`app/build/rfc006-runtime-review-shipped-qml-20261214/app-startup-smoke/manifest.json`。
+你已确认由你本人完成自然画面／声音审核并提供导出。当前复核页在 [http://127.0.0.1:8765/](http://127.0.0.1:8765/)；对应素材包为 `app/build/external-media/natural-review-pack-20261212-final-r6/`。完成后请从页面导出 576 帧画面 CSV、12 窗口声音 CSV 和进度 JSON；提交后将按 [R6 审计器说明](../../app/prototypes/rfc006-natural-media-review/README.md)核验文件来源、顺序和标签完整度。此前复核显示导出目录为空；样本以外的帧仍未知。
 
-2026-12-14 继续复查后的最终源码包烟测仍为 12 秒、6 个顶层窗口、退出码 0；日志有 1214 条原始 TypeError 行、521 个不同告警。Qt `ComponentBehavior: Bound` 单点试验无变化并已撤回。当前报告为 `app/build/rfc006-runtime-review-final-source-20261214/app-startup-smoke/manifest.json`；集成告警未通过，且该自动化不代替人工检查。
+用户已确认由其本人完成自然画面与声音审核并提供 R6 导出；当前尚未收到审核文件。此前记录的 1214 条关闭期 TypeError 属于修复前暂存版本，后续使用同一烟测器对修复前后版本进行反向回归，结果分别复现 1214 条与 0 条；详细日志和摘要见[本机验收索引](local-acceptance.md)。该自动化只核验产品关闭生命周期，不代替任何人工操作、视听判断或设备签核。
 
 2026-12-10 已有 Windows QPA 实体窗口、原生对话框和独立 UI Automation 自动化证据，并新增自然电影六秒正式导入／预览／成片独立解码及本机运行库暂存审计，详细结果和失败历史见 [任务台账](tasks.md)。这些记录用于减少重复准备；没有执行的物理听感、显示器观感、Windows 系统缩放切换、Narrator 朗读及干净机安装仍填写“未执行”。Qt scale 1／1.5 不能填作 Windows 系统缩放验收，静态依赖与隔离 CLI 成功不能填作干净机安装通过。
 
@@ -90,3 +90,20 @@ status: in_progress
 | 结果（通过／失败／未执行）及复现步骤 | 待填写 |
 | 截图／记录文件路径 | 待填写 |
 | 已知问题、负责人、复测版本 | 待填写 |
+
+## 2026-12-14 自动化退出生命周期复核（非人工签核）
+
+当前源码完整本机 CTest **151/151**，包含 `ProjectUiTests` **467/467**，均 0 失败／跳过；证据见 `app/build/rfc006-recovery-serial-20261211/rfc006-full-ctest-current-20261214-after-runtime-fix.txt` 和 `project-ui-results.txt`。这是自动化记录，不填写自然素材、实际设备或发行环境人工签核。
+
+修复控制器与 QML 引擎的 C++ 析构顺序后，暂存 Windows 程序空闲 5 秒、正常关闭：5 个顶层窗口、0 个可见窗口、进程退出码 0、关闭前后 **0 条 QML TypeError**。当前机器仍报告 88 条 Windows 原生样式自定义警告。可复现日志与清单见 `app/build/rfc006-runtime-review-shutdown-order-fix-20261214/app-startup-smoke-final-verified/`；此项仅证明本机自动化生命周期，不填写自然素材、显示／声音设备、Windows 150%／Narrator、干净机或许可负责人签核。用户仍负责 R6 画面／声音审核并提供导出；尚未收到审核文件。同一烟测器运行修复前二进制时在关闭阶段捕获 1214 条 TypeError／521 个位置并按预期判失败，清单位于 `app/build/rfc006-runtime-review-shutdown-order-fix-20261214/app-startup-smoke-old-build-regression-check/manifest.json`。
+
+
+为便于用户完成已确认的 R6 画面／声音审核，已按 README 将最新审核包 `app/build/external-media/natural-review-pack-20261212-final-r6/` 重新托管在 loopback `http://127.0.0.1:8765/`；页面 GET 返回 HTTP 200（259,129 字节）。服务会把画面 CSV、声音 CSV 和进度 JSON 写入该包的 `reviews/`，且避免覆盖先前导出；重启时该目录仍为空，因此尚无人工标签可审核。
+
+## 2026-12-14 复核条件与复核页复查（非人工签核）
+
+只读复查确认 Windows 11 Home build 26100、两台 1920×1080 显示器、系统 DPI 96（100%）；未发现 Narrator／其他读屏进程。Realtek 与 AMD 音频设备状态为 OK，但未进行试听。主机为 i7-13700F、16 核／24 逻辑处理器、约 32 GiB 内存、Radeon RX550；报告有 hypervisor，但 Sandbox／VirtualBox／VMware／QEMU 常见管理器命令不在 PATH。读取 Windows Sandbox 可选功能需要提升权限，本次没有取得该功能状态，也未启动干净系统。R6 页面仍以 HTTP 200 提供服务，导出目录有 0 个审核文件。原始只读观察为 `app/build/external-media/rfc006-windows-and-review-observation-followup-20261214.json`；这些事实不代替任何人工签核。
+
+R6 复核页资源冒烟进一步检查 **602 个** HTML／缩略图／声音和音画预览 URL，均返回有效资源；对 12 个 PCM WAV 和 12 个同步 A/V 预览文件重新核对大小及 SHA-256，**24/24 匹配、0 错误**。HTTP 请求与报告保存在 `app/build/external-media/rfc006-natural-review-server-smoke-20261214.json`。该项确认你审核时素材可读，不代表已有人完成标签；`reviews/` 仍待你导出。
+
+2026-12-14 UTC **09:33** 的当前接收复查再次发现正式 R6 `reviews/` 目录为 **0 个文件**；本机审核页 HTTP 200、259,129 字节，只绑定 `127.0.0.1`。你已确认由你本人完成画面／声音审核并导出；本记录尚未收到文件，因而不填写标签或质量结论。机器快照为 `app/build/external-media/rfc006-current-external-gates-recheck-20261214.json`。

@@ -12,11 +12,25 @@ status: verifying
 
 此表逐项索引 32 个 AC 的可重复本机检查，不代替 [规范](spec.md) 的完整验收，也不代替 [人工记录](manual-acceptance.md)。最终人工／外部条件集中在 [外部验收表](external-acceptance.md)。恢复构建全部默认目标 **751/751**、完整 CTest 基线 **150/150**、完整 QML 基线 **465/465** 均通过；其后混音版本 A/B 和画面空隙 UI 断言加入后，完整 `ProjectUiTests` 再通过 **467/467**。2026-12-12 当前工作区的 `SequencePreviewTests` CTest **1/1、148.34 秒**通过，覆盖可见轨道画面空隙并集、缺失／大小变化媒体提示及逐帧定位；缺失媒体 QML 回跳测试已在上述 467/467 中通过。完整 CTest 基线早于后续局部修改，相关目标已分别复跑。自然 8／10-bit 绿幕实材专项也有单独记录。当前 Windows 原生 100% 显示设置下序列编辑实体窗口 **20/20**、效果窗口 **14/14**通过。自然素材质量、声音听感、误报率、原生 150%／读屏设备、发行环境和人工 AC 签核仍未通过，因此 010–014 继续开放。
 
-2026-12-14 撤回临时 QML 根属性试验后的当前 `ProjectUiTests` 为 **467/467、0 失败／跳过，627.39 秒**，日志 `app/build/rfc006-recovery-serial-20261211/rfc006-project-ui-after-revert-ctest-20261214.txt`；这不是本轮完整 CTest 重跑。当前暂存运行库审计 **2250 文件、190 PE、0 缺失**且隔离 FFmpeg／FFprobe 通过；包内 `SceneForge` QML 模块已部署，12 秒 Windows QPA 启动窗口生命周期通过并正常退出。启动日志仍有 **1214 条 QML TypeError**，因此不把该冒烟记作 UI 无错或所有根窗口依赖集成通过。自然素材、声音、屏幕／读屏、干净机与许可人工条件仍未通过。
+2026-12-14 撤回临时 QML 根属性试验后的 `ProjectUiTests` 为 **467/467、0 失败／跳过，627.39 秒**；这不是本轮完整 CTest 重跑。随后定位并修复产品入口 QML 绑定在关闭期间的生命周期告警：当前暂存包 **2250 文件、190 PE、0 缺失依赖**，隔离 FFmpeg／FFprobe 通过；Windows QPA 启动 5 秒并正常关闭，**0 条 QML TypeError**。详细时序与复验见下方最新记录。仍有 88 条 Qt Windows 原生样式不支持自定义控件外观的警告；自然素材、声音、屏幕／读屏、干净机与许可人工条件仍未通过。
 
-临时入口诊断确认 C++ context 和 QML 根对象中的 28 个服务引用均非空，但显式根属性访问及根 ID 更名未减少启动 TypeError；试验已撤回，不能作为修复证据。日志为 `app/build/rfc006-runtime-review-shipped-qml-20261214/app-startup-controller-values/startup.log` 和 `app-startup-rootid-fix/startup.log`。原因仍未定位，需要在当前产品入口下继续检查 QML 初始化和组件创建顺序。
+随后当前源码快照的完整串行 CTest **151/151、0 失败、0 未运行，1,898.43 秒**通过；最后的 `ProjectUiTests` **467/467、0 失败／跳过，640.37 秒**。日志为 `app/build/rfc006-recovery-serial-20261211/rfc006-full-ctest-current-20261214-after-runtime-fix.txt` 和 `project-ui-results.txt`。
 
-随后对 `Main.qml` 单点试加 Qt 6.11 `ComponentBehavior: Bound` 后，12 秒暂存窗口烟测仍有 1214 条 TypeError 行、521 个不同告警，故已撤销。最终源码包报告 `app/build/rfc006-runtime-review-final-source-20261214/manifest.json` 显示 2250 文件／190 PE／0 缺失，隔离 FFmpeg／FFprobe 通过；`app-startup-smoke/manifest.json` 显示 6 个顶层窗口、正常关闭码 0，同时保留原始与去重后的告警数。当前 QML 入口风险未通过。
+以下暂存快照与探针记录的是关闭生命周期根因定位前的诊断过程，曾观察到 1214 条 TypeError／521 个位置，也曾无法确认错误发生时段；它们是有效历史证据，不再代表当前构建状态。最终因果复现与修复结果见下方“QML 关闭生命周期告警修复”。
+
+### 2026-12-14：QML 关闭生命周期告警修复
+
+先前 1214 条 `TypeError` 的时序用 Python 子进程逐行读取管道重新核验：空闲 5 秒为 **0 条**；发送正常 `WM_CLOSE` 后，**1214 条／521 个不同位置**集中在约 98 ms 内出现，进程退出码 0。根因是 `QQmlApplicationEngine` 声明在控制器之前，C++ 逆序析构会先销毁上下文控制器、再清理仍绑定这些对象的 QML 根对象。已将引擎构造移到所有控制器之后，使引擎和图像提供器先于其服务对象销毁。
+
+新增 [Windows 暂存包启动／关闭烟测器](../../app/prototypes/rfc006-natural-media-review/smoke-runtime-startup.py)，使用隐藏 Windows QPA 窗口、独立用户目录、逐行 stderr 采集及 `WM_CLOSE`，输出日志和机器可读清单。当前构建重做静态暂存审计 **2250 文件、190 PE、0 个未解析依赖、1,337,683,777 字节**，隔离 FFmpeg／FFprobe 通过；新烟测运行 5 秒，5 个顶层窗口均未显示，正常关闭码 **0**，关闭前及关闭后 QML TypeError 均为 **0**。最终清单与原始日志位于 `app/build/rfc006-runtime-review-shutdown-order-fix-20261214/app-startup-smoke-final-verified/`；88 条 Windows 原生样式定制警告仍在。针对关闭取消和嵌套声音检查的 `AudioSignalWorkflow` **4/4、0 失败／跳过，5.656 秒**通过，日志为同一构建目录的 `audio-signal-targeted.txt`。烟测清单继续将 `cleanMachinePassed` 和 `releaseLicenseApproved` 保持为 false。
+
+这修复并验证了本机产品入口的 QML 退出生命周期；不将其扩大为任务 010–014 或 RFC-006 通过。R6 人工审核导出仍待用户提供；自然合成质量、原生 150%／Narrator、真实设备听感／显示、复杂五路长素材性能、干净机和发行许可条件仍未签核。
+
+为验证烟测器能捕获回归，又用同一脚本运行修复前暂存程序 SHA-256 `fe4a22798397700cdda99f0f2971473db63e2936a0787ad31cdfa6bf8c051c47`：空闲 5 秒仍为 0 条错误，正常 `WM_CLOSE` 后重现 **1214 条 TypeError／521 个位置**，退出码 0，烟测按预期报告失败。修复版 SHA-256 `a831f7ad24f8b5ec022b6e1a6c12c83f895c271056dc96cd34d01497acd54c19` 在同条件下为 0 条，报告通过。旧版反向回归记录在 `app/build/rfc006-runtime-review-shutdown-order-fix-20261214/app-startup-smoke-old-build-regression-check/manifest.json` 与 `startup.log`。
+
+完整串行 CTest 已在本次源码快照完成：**151/151、0 失败、0 未运行，1,898.43 秒**；其中 `ProjectUiTests` **467/467、0 失败／跳过，640.37 秒**。日志见 `app/build/rfc006-recovery-serial-20261211/rfc006-full-ctest-current-20261214-after-runtime-fix.txt` 与同目录 `project-ui-results.txt`。 同一快照另行定向复验 `MediaProcessingTests` **1/1、3.92 秒**及 `MediaProcessingWorkflow` **3/3、0 失败／跳过，3.381 秒**；覆盖转换／批处理、失败隔离与重试、质量确认及输出原件保护，详细日志见[任务台账](tasks.md)。
+
+本轮对相同修复版 SHA-256 再执行一次 5 秒 Windows QPA 启停复验：仍观察到 5 个隐藏顶层窗口，正常关闭码 0，关闭前后 **0 条 QML TypeError**，88 条原生样式定制警告保持不变。新清单与日志为 `app/build/rfc006-runtime-review-shutdown-order-fix-20261214/app-startup-smoke-continuation-20261214/manifest.json`、`startup.log`；它仍是开发主机暂存包测试。
 
 ## 版本与证据
 
@@ -107,4 +121,20 @@ status: verifying
 
 R6 审计器当前源码下的 Python 合成测试另外 **6/6、0.093 秒**通过，日志 `app/build/external-media/rfc006-natural-review-audit-unittest-current-20261212.txt`；仅验证审核文件校验逻辑，不包含人工标注或听感结论。
 
-2026-12-14 重新检查外部设备与本机复核服务器：两台屏幕仍各为 1920×1080、96 DPI／100%；Narrator 未运行；音频仅枚举到 Realtek／AMD 输出。R6 服务仅绑定 `127.0.0.1:8768`，HTTP 200，`reviews/` 仍为空。机器观察保存在 `app/build/external-media/rfc006-windows-and-review-observation-20261214.json`，不替代显示／声音人工验收。
+2026-12-14 重新检查外部设备与本机复核服务器：两台屏幕仍各为 1920×1080、96 DPI／100%；Narrator 未运行；音频仅枚举到 Realtek／AMD 输出。较早记录中的 R6 服务绑定 `127.0.0.1:8768` 并返回 HTTP 200；机器观察保存在 `app/build/external-media/rfc006-windows-and-review-observation-20261214.json`，不替代显示／声音人工验收。后续审核页已恢复至 `127.0.0.1:8765`，当前页面 HTTP 200，包内 `reviews/` 仍为空。
+
+同一修复版暂存程序再次经 Windows QPA 空闲 5 秒并正常关闭：5 个顶层窗口均隐藏，退出码 0，关闭前后 **0 条 QML TypeError**；88 条 Windows 原生样式定制警告仍在。清单与日志为 `app/build/rfc006-runtime-review-shutdown-order-fix-20261214/app-startup-smoke-continuation-20261214/manifest.json`、`startup.log`。该结果仅覆盖开发主机暂存包。
+
+2026-12-14 又从当前恢复构建新建发行候选暂存目录 `app/build/rfc006-runtime-review-candidate-current-20261214/`。静态 PE 依赖闭包 **2250 文件／190 PE／0 缺失**、总计 **1,337,683,777 字节**；隔离 PATH 下 FFmpeg／FFprobe 启动通过。包内有 42 个许可／通知文件，共 7,886,855 字节。对这份新包进行 5 秒 Windows QPA 启停后，5 个窗口均隐藏、正常退出码 0、QML TypeError 0 条，88 条原生样式警告仍保留。逐文件摘要、组件配置及启动记录见候选目录；此本机暂存与 CLI 验证不代表干净 Windows 安装或许可审批。
+
+自然绿幕算法另有跨帧参数留出实验：9 帧拟合、5 帧留出；四个候选都未改善产品风格基线的留出软边 alpha MAE。对手色距离只在人物 ROI 与残绿比例上改善，软边仍退化，因此没有产品算法改动。脚本、精确指标及同哈希复跑记录见[任务台账](tasks.md)、[外部验收表](external-acceptance.md)与 [R6 复核工具说明](../../app/prototypes/rfc006-natural-media-review/README.md)。这些样本属于同一镜头，仍不构成自然素材质量通过。
+
+同一恢复构建下再将 `ProjectUiTests.exe` 分别指向七个相关 QML 文件运行：效果／色键 **14/14**、声音自动化 **8/8**、媒体处理 **3/3**、多机位 **6/6**、序列编辑器 **21/21**、制作状态 **4/4**、成片导出 **10/10**，合计 **66/66（含初始化／清理），0 失败／跳过**。逐项日志位于 `app/build/rfc006-recovery-serial-20261211/`，对应名称见[任务台账](tasks.md)。这组 QML offscreen 结果验证本机产品窗口／控制器链路，不替代 Narrator、实际 Windows 缩放、物理听感／显示或自然素材判断；完整 010–014 验收仍开放。
+
+## 2026-12-14 未关闭任务核心路径专项复验
+
+恢复构建目录当前串行 CTest 针对性复跑与 010–014 有关的七个目标：`MediaProcessingTests`、`SequenceMulticamRenderTests`、`SequencePreviewTests`、`SequenceEngineAudioTests`、`ChromaKeyFrameTests`、`SequenceChromaKeyTests` 和 `SequenceChromaKeyStorageTests`，**7/7、0 失败，495.43 秒**通过；日志为 `app/build/rfc006-recovery-serial-20261211/rfc006-open-task-core-focused-20261214.txt`。该批覆盖本机媒体处理、多机位渲染、序列预览／问题定位、音频引擎、色键处理与持久化核心；合成夹具结果不替代人工素材、设备或发行环境验收，任务 010–014 仍开放。
+
+本机补充核验未发现可用的 Windows Sandbox／虚拟机管理器，Sandbox 功能状态因读取需管理员提升权限而保持未知；不能在当前主机上完成干净 Windows 安装。R6 权威审核页资源可读且回环 HTTP 200，但最新复查时 `reviews/` 仍为空。状态及检查到的路径保存在 `app/build/external-media/rfc006-current-external-gates-recheck-20261214.json`。本项只记录验收依赖，不把缺少条件写成通过。
+
+另以当前 RFC 规范复核追踪完整性：68 条需求均映射至 32 条验收标准，32 条 AC 都出现在本机验收矩阵；矩阵引用的 24 个 QML 源和 9 个 CTest 名称均存在／已注册。读取现有验证记录摘要确认完整 CTest 151/151、开放任务核心 7/7、相关 QML 66/66；详见 `app/build/external-media/rfc006-completion-coverage-audit-current-20261214.json`。这是追踪和记录完整性检查，不能替代矩阵中列出的人工及外部验收。
