@@ -68,6 +68,25 @@ sample's paired cleaned-plate alpha is a useful technical reference, not an
 artistic acceptance threshold or independent camera sample. Neither experiment
 changes the product keyer; see the task log for exact results and limitations.
 
+The cross-frame follow-up fits four score families on still frames 00000 and
+00020 plus motion frames 60–66, then evaluates unchanged settings on still frame
+00040 and motion frames 67–70. The sparse fit omits feathering; the reported
+candidate metrics are recomputed at full resolution with the product-style
+3-pixel box feather. This tests whether a threshold/softness fit survives later
+frames in the same shot. It still does not test an independent shot or camera.
+
+```powershell
+$python = 'C:/Users/Admin/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe'
+$shot = 'app/build/external-media/mango-shot-04_1a'
+& $python -B app/prototypes/rfc006-natural-media-review/compare-chromakey-crossframe.py `
+  $shot "$shot/chromakey-crossframe-new.json"
+```
+
+The checked run and byte-identical rerun are recorded in `specs/006-editing-effects/tasks.md`.
+No candidate improved held-out soft-edge alpha MAE over the current product-style
+baseline, so none was adopted. The paired alpha remains a sample-specific
+technical reference and does not replace a compositor's visual sign-off.
+
 ## Natural audio scan
 
 Run `AudioNaturalMediaReview.exe input.wav` on a 48 kHz PCM decode. The tool probes the wave layout, scans the full file with the product analyzer and writes the normal JSON report to stdout. The 2026-12-10 reference scan and its limitations are recorded in `specs/006-editing-effects/tasks.md` and `specs/006-editing-effects/external-acceptance.md`.
