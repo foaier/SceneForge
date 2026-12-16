@@ -413,3 +413,5 @@ RFC-001 是产品总纲，RFC-002 至 RFC-008 是专题需求。需求编号在�
 | REQ-CHECK-001–008 | 内容检查、发布标识与合规提示 | RFC-001 AC-016、AC-023、AC-034；RFC-007 AC-DEL-029、AC-DEL-032–AC-DEL-033；RFC-008 AC-TRUST-007–AC-TRUST-009、AC-TRUST-014、AC-TRUST-027–AC-TRUST-028、AC-TRUST-032、AC-TRUST-041–AC-TRUST-042 |
 | NFR-UX、NFR-DATA、NFR-I18N、NFR-A11Y、NFR-PRIV | 全局质量与体验要求 | RFC-001 AC-019、AC-020、AC-022、AC-024–AC-032、AC-034；对应专题 RFC 验收标准 |
 
+2026-12-15 实施追踪：RFC-007 的字幕交换、译文候选与时长提示、独立画幅版本、通用/专业母版、范围化资料包及交付检查历史已接入，本机可验收范围通过，验证依据集中于 [RFC-007 本机验证](../007-subtitles-localization-delivery/local-acceptance.md)。这不关闭 OPEN-003，也不关闭真实自然素材/读屏、编解码发行许可或 RFC-008 的适用规则与必需文件标识写入验收；REQ-CHECK 的“无法判定/待复核”保护不等于已经完成规则引擎或文件标识写入。
+

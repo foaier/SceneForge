@@ -1,0 +1,70 @@
+[
+  {
+    "platform": "douyin",
+    "requestedUrl": "https://developer.open-douyin.com/docs/resource/zh-CN/dop/develop/openapi/video-management/upload-video",
+    "checkedAt": "2026-12-15T03:47:00.841709+00:00",
+    "status": 200,
+    "finalUrl": "https://developer.open-douyin.com/docs/resource/zh-CN/dop/develop/openapi/video-management/upload-video",
+    "bytes": 958615,
+    "sha256": "5d6e81c4390206eec889ce5c6f3cc446b357a8056517cfebd307465583f8d089",
+    "interpretation": "HTTP 200，但可见正文只有导航，没有可核实的交付参数；该入口为开发 API 文档，不能推及普通发布。",
+    "verifiedRuleFields": []
+  },
+  {
+    "platform": "kuaishou",
+    "requestedUrl": "https://open.kuaishou.com/platform/openApi?menu=13",
+    "checkedAt": "2026-12-15T03:47:00.842712+00:00",
+    "status": 200,
+    "finalUrl": "https://open.kuaishou.com/platform/openApi?menu=13",
+    "bytes": 46361,
+    "sha256": "37b81c6e93c1ce1ac7b466e5c46fc2d467336ce0edb78d5a85fc8068c63632ec",
+    "interpretation": "HTTP 200；页面要求 JavaScript，静态返回未含规则正文。",
+    "verifiedRuleFields": []
+  },
+  {
+    "platform": "wechat-channels",
+    "requestedUrl": "https://channels.weixin.qq.com/platform",
+    "checkedAt": "2026-12-15T03:47:00.843711+00:00",
+    "status": 200,
+    "finalUrl": "https://channels.weixin.qq.com/platform/",
+    "bytes": 4733,
+    "sha256": "1cf2140b6ef15a7c1c7bf5700a7f5e9f919b591eb9d3df0ff258475f25345441",
+    "interpretation": "HTTP 200；视频号助手需要 JavaScript/登录，静态返回未含规则正文。",
+    "verifiedRuleFields": []
+  },
+  {
+    "platform": "bilibili",
+    "requestedUrl": "https://member.bilibili.com/platform/home",
+    "checkedAt": "2026-12-15T03:47:00.844479+00:00",
+    "status": 200,
+    "finalUrl": "https://member.bilibili.com/platform/home",
+    "bytes": 8239,
+    "sha256": "da92312a767dc138919c2273da80831769cb008f85ab7619ac035930bf252df4",
+    "interpretation": "HTTP 200；创作中心页面静态返回未含可读规则正文。",
+    "verifiedRuleFields": []
+  },
+  {
+    "platform": "tiktok",
+    "requestedUrl": "https://support.tiktok.com/en/using-tiktok/creating-videos/camera-tools",
+    "checkedAt": "2026-12-15T03:47:00.844479+00:00",
+    "error": "<urlopen error [WinError 10054] 远程主机强迫关闭了一个现有的连接。>",
+    "interpretation": "远程连接被关闭，未取得规则正文。",
+    "verifiedRuleFields": []
+  },
+  {
+    "platform": "youtube-shorts",
+    "requestedUrl": "https://support.google.com/youtube/answer/15424877?hl=en",
+    "checkedAt": "2026-12-15T03:47:00.845488+00:00",
+    "error": "<urlopen error timed out>",
+    "interpretation": "读取超时，未取得规则正文。",
+    "verifiedRuleFields": []
+  },
+  {
+    "platform": "instagram-reels",
+    "requestedUrl": "https://www.facebook.com/help/instagram/1038071743007909",
+    "checkedAt": "2026-12-15T03:47:00.845488+00:00",
+    "error": "<urlopen error [WinError 10054] 远程主机强迫关闭了一个现有的连接。>",
+    "interpretation": "远程连接被关闭，未取得规则正文。",
+    "verifiedRuleFields": []
+  }
+]

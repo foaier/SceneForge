@@ -1,0 +1,195 @@
+{
+  "rfc": "RFC-007",
+  "recordedAt": "2026-12-15T04:46:42.021019+00:00",
+  "headCommit": "024d472e04300c34e2ad73c83bab80c0a23d0b22",
+  "uncommittedChanges": true,
+  "localAcceptancePassed": true,
+  "scope": "本机实现及自动化；核心基线后变更由最终受影响回归覆盖；Qt 缩放不代表 Windows 显示设置或人工读屏。",
+  "humanReviewPassed": false,
+  "officialPlatformRulesVerified": false,
+  "rfc008RequiredFileLabelWriterAccepted": false,
+  "releaseLicenseApproved": false,
+  "changedAppFilesSha256": {
+    "app/CMakeLists.txt": "1647b532599c0461de2ee7cff66cc69acf7b7c804b6ea387a008d27e9ba4e3fe",
+    "app/qml/DialogueEditorDialog.qml": "cb691fde5ad1d1a58a420964594e870b667925c2cbd6330dea4395ae5a8bb390",
+    "app/qml/DialogueManagerDialog.qml": "71ecfbd5260dd223a5253f55761946a98c8db64ee74058dabe5a389c0405af49",
+    "app/qml/ProjectPackageDialog.qml": "b248dc330f2feaf24ea560a36c468c7b915527d23928ac57a481d46742504af0",
+    "app/qml/SequenceExportDialog.qml": "f2869277009021ffb4316bc2b0c35eab1840813882bf13f9ee5b0c509d29ba70",
+    "app/qml/SequenceFormatDialog.qml": "1cded9e90874ecd3cd60b4fff2a70e4ccb59230c5d1019dc3af10e5ad4e93a83",
+    "app/qml/SequenceManagerDialog.qml": "61b2257dda224b6e073939999212514f2d91c68b557f0e73c5b7f1945b34405d",
+    "app/qml/ShotAssociationsPanel.qml": "edc80883b43d9f1d8fa42eedd5a3fed766407e9684653b7b78cfe6f6e7574520",
+    "app/qml/SubtitleSegmentDialog.qml": "5ea457a95c81a91d0c739a5bc63a36655ea41cc6cc6cb7aaae9f42b5551364bc",
+    "app/src/media/decodedmediaprobe.cpp": "736a65c71b06959f3931fe06615c3d4d4e57e6196a480042a0fb19911741043e",
+    "app/src/media/sequencedeliverycomparison.cpp": "32b78cdeb765393cf8ef881f324cf322e72cc3a77ce17e25c948dcf9f693f34e",
+    "app/src/media/sequenceexportcontroller.cpp": "7c58157342c0e2ced027d2308f56b48517f0e298680fb36f074c06f7cd10d079",
+    "app/src/media/sequenceexportcontroller.h": "22a0142fb51136c958feb3eae0a1033272b0e9bd5f10b018fc38adf41cd1a671",
+    "app/src/media/sequenceexportplan.cpp": "1076d2b65a034165400166430935ce0c6b151a3fb1d703091399b58bd2e9d23b",
+    "app/src/media/sequenceexportplan.h": "5c3800324e7b5cde2f6cf0b2bb74ec97cebff541ee5c2b73f914882b7ca6a0c0",
+    "app/src/media/sequenceexportrender.cpp": "32a3a25444669afdbdc75d99aaeb553b3c989a471eacf66a0af87b1d830154c6",
+    "app/src/media/sequenceexportrequest.cpp": "26e6c93b9e784a3e7dcd11b3488f175bc8c015660999f7ae74b052d112fb003c",
+    "app/src/media/sequenceformatinspector.h": "540d50f52e4cb7556f027da5acd4f9a579903c55438b45319a3c414427b6ef00",
+    "app/src/project/dialogueline.cpp": "f91cd028c270c3058802df2bf187c671fabed160de858cf0f77e154daf4a2918",
+    "app/src/project/dialogueline.h": "3d87c0d6d67d5f425a0ff7bd828d5e7a99c67d5a44b4882d383a84793aa88346",
+    "app/src/project/editsequencestore.cpp": "2738696cd34ffe265f8a658d76ac67990e430f412ce5c000c03b1f1bca1063d3",
+    "app/src/project/projectcontroller.h": "f9b35932631b9f97fc1156a4b6ba5253978cb860ffa236ab75a9211ab1039afe",
+    "app/src/project/projectcontrollerdelivery.cpp": "5edefad633aefa3b58ab96e292099dffd9f62216471a4dcc48cd9252ec9926f3",
+    "app/src/project/projectcontrollerdialogue.cpp": "de512c137f0362cf3e968df0175235319d26ae50ef4492c4ba685036a6478b2c",
+    "app/src/project/projectcontrollermediaassets.cpp": "44b28602afcd16516deb6c690be048c5cf958e3ab9b14ba116d7d18e8b22f9e1",
+    "app/src/project/projectcontrollerpackages.cpp": "2e6fa8183017bdc007c659cdaf978e4568a76f17cbf8a55fa047f8271eb8a234",
+    "app/src/project/projectcontrollersequenceformat.cpp": "83406ab34c37aade85100cff9f4d815090ec05e46eaf813fcc605682a6cf1e05",
+    "app/src/project/projectpackageinspection.cpp": "ce4bf8c48853b9206c3303f947a302face5fa1eeca3f101785cf8fbffa4bb645",
+    "app/src/project/projectpackagemanifest.cpp": "8691f29108d56e997ccdd83a4d68c8b24064ddaac7f54bde8b075cb32a19f6fd",
+    "app/src/project/projectpackageservice.cpp": "b648ca9aef58659540c6bf36389bae96b6c597a54a0f9c877ae45a7df90cbee0",
+    "app/src/project/projectpackageservice.h": "0734e2436b616fd97657faf1bf5a05768eaaf18cd792d56a519759b06b19845e",
+    "app/src/project/projectrepository.cpp": "ab8b4129d85f7c375e46b54784b9ac32d36c52971091c4c5addc64588650493b",
+    "app/src/project/projectrepository.h": "62a0d4feff4feb7ec348166e8f2f32fdaff438840d306ea676cbf975606365d7",
+    "app/tests/dialogueaudiotests.cpp": "f5762426d32c83aa0bc666fc9b1347df251e5d0b13f2b8feb66f1e163c1182fc",
+    "app/tests/dialoguelinetests.cpp": "4dedc45fad137f89c5445c0bf47bbcf75323458ab1996eb96bf76dbce6699d7c",
+    "app/tests/projectstoragetests.cpp": "f77a61c286a13b3261b3ce7bbc7f4973904d01fa92601b53d8a25128893b1c68",
+    "app/tests/projectuitests.cpp": "ad1db2d547ed5948e3bbd967d6834cda76ca166fed601b96b165afba42d45c20",
+    "app/tests/qml/tst_dialoguelines.qml": "02c2ad78cbd47b1f8ec1e80a72f1daae9bd0682e75ef6ef8cbb59e9a429c3b1b",
+    "app/tests/qml/tst_projectworkflow.qml": "8e1249025c1dc4665a66171fee416cf72c29afae00c1c3a40cfc51f9ab76014d",
+    "app/tests/qml/tst_sequenceexport.qml": "1e8744f81568600ded7ca25224b6ee7bf1603bf30bb08972e05206a5edf13bf7",
+    "app/tests/qml/tst_sequenceformat.qml": "801049980f6836af1e650ae1f22f7881cfff516dd324f5e19672197715fcf339",
+    "app/tests/qml/tst_subtitles.qml": "e2e9552f6c9e2dc120e9944aca93e230ca2e7257cbfa406f557e070c0b1f996a",
+    "app/tests/sequenceexportplantests.cpp": "939dcffc2875bb6bcae5a9317e4f1bccac60188511143bcdbe72c37c217788dc",
+    "app/tests/sequenceformatinspectortests.cpp": "9febce986eba509e8b77f4af14e05fa26ba2b7a3759c6037f8b840cacd5121b9",
+    "app/tests/sequenceformattests.cpp": "6aa6f1716fbf8009d3c725055769d284f53b1854214b54226005e444acb77df8",
+    "app/tests/shotmediaassettests.cpp": "3268bdfbe6fe961960e20cb82124c3dc9b6091c662ae043e1475b16e6532f664"
+  },
+  "evidence": {
+    "coreBaseline": {
+      "path": "app/build/rfc007-full/rfc007-ctest-core.txt",
+      "sha256": "dfc77ccdeebed70900b4d5483c77c005357ec4994e80daea3970d0d988ec9c20",
+      "passed": 150,
+      "failed": 0,
+      "skipped": 0
+    },
+    "finalAffectedCore": {
+      "path": "app/build/rfc007-full/rfc007-final-affected.txt",
+      "sha256": "3e9adaa125b709591b722d4bba1726f608785bf31f04154648eb3210faf60909",
+      "passed": 15,
+      "failed": 0,
+      "skipped": 0
+    },
+    "finalIntegration": {
+      "path": "app/build/rfc007-full/rfc007-final-integration.txt",
+      "sha256": "75132a222c2e867d07159efeef772857d797fd10af7d7438f410a15b360cff16",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    "fullQml": {
+      "path": "app/build/rfc007-full/rfc007-project-ui-final.txt",
+      "sha256": "3f8812986f9e74f05b1d813c2b4d9b69c5fd4ef865aa1db2ce26649159d95bd0",
+      "passed": 473,
+      "failed": 0,
+      "skipped": 0,
+      "durationMilliseconds": 654694
+    },
+    "deliveryScopeQml": {
+      "path": "app/build/rfc007-full/rfc007-final-scope-ui.txt",
+      "sha256": "79b429ca16efba63126a286fe3321e0eb1661f971c09e9b84999d87a21f3122f",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0,
+      "durationMilliseconds": 7722
+    },
+    "windowsQml": [
+      {
+        "path": "app/build/rfc007-full/rfc007-windows-100-tst_subtitles.txt",
+        "sha256": "ba9890e291ba65e5afdc660a01f231aab0e40bde1af53c6ae597e110b62e977f",
+        "passed": 11,
+        "failed": 0,
+        "skipped": 0,
+        "durationMilliseconds": 8960,
+        "qtScalePercent": 100
+      },
+      {
+        "path": "app/build/rfc007-full/rfc007-windows-100-tst_dialoguelines.txt",
+        "sha256": "80babb27d4e5372b191a60a3b6a23f0c3d14db43b996e12106d4a259db13286c",
+        "passed": 6,
+        "failed": 0,
+        "skipped": 0,
+        "durationMilliseconds": 3074,
+        "qtScalePercent": 100
+      },
+      {
+        "path": "app/build/rfc007-full/rfc007-windows-100-tst_sequenceformat.txt",
+        "sha256": "c2542895881bf547c52cbfee9ebf27dcf7df75dcc23b75ba14750acd3a5f12fb",
+        "passed": 6,
+        "failed": 0,
+        "skipped": 0,
+        "durationMilliseconds": 5894,
+        "qtScalePercent": 100
+      },
+      {
+        "path": "app/build/rfc007-full/rfc007-windows-100-tst_projectpackage.txt",
+        "sha256": "dce5937827bf3f8dda4b9eac4a3b7aa0f3766e88fb741e99850250ea55f50c17",
+        "passed": 8,
+        "failed": 0,
+        "skipped": 0,
+        "durationMilliseconds": 2954,
+        "qtScalePercent": 100
+      },
+      {
+        "path": "app/build/rfc007-full/rfc007-windows-100-tst_sequenceexport.txt",
+        "sha256": "49b9c2f177b26a56dfac60eed532d6050bffd30ec2b15f66c38dd2e1ef920282",
+        "passed": 13,
+        "failed": 0,
+        "skipped": 0,
+        "durationMilliseconds": 79555,
+        "qtScalePercent": 100
+      },
+      {
+        "path": "app/build/rfc007-full/rfc007-windows-150-tst_subtitles.txt",
+        "sha256": "29884059dca82db7d1cf77b1ef62d606d35788212a93221f745e315b255c1663",
+        "passed": 11,
+        "failed": 0,
+        "skipped": 0,
+        "durationMilliseconds": 8720,
+        "qtScalePercent": 150
+      },
+      {
+        "path": "app/build/rfc007-full/rfc007-windows-150-tst_dialoguelines.txt",
+        "sha256": "6ed80218832670aff3d28dbefb688d5cdf4b2cf5272d8fcf45b06784de35e19c",
+        "passed": 6,
+        "failed": 0,
+        "skipped": 0,
+        "durationMilliseconds": 2989,
+        "qtScalePercent": 150
+      },
+      {
+        "path": "app/build/rfc007-full/rfc007-windows-150-tst_sequenceformat.txt",
+        "sha256": "a58f4056826f4f1bf144a783865d08f29b27eea3c570dacca18be877351963fb",
+        "passed": 6,
+        "failed": 0,
+        "skipped": 0,
+        "durationMilliseconds": 5415,
+        "qtScalePercent": 150
+      },
+      {
+        "path": "app/build/rfc007-full/rfc007-windows-150-tst_projectpackage.txt",
+        "sha256": "b53eff640765c0e15a6206f35b9eccaca7c0b22dddb112fa3499fe908bc4df80",
+        "passed": 8,
+        "failed": 0,
+        "skipped": 0,
+        "durationMilliseconds": 2856,
+        "qtScalePercent": 150
+      },
+      {
+        "path": "app/build/rfc007-full/rfc007-windows-150-tst_sequenceexport.txt",
+        "sha256": "6759aaeb8ea5ec263a95414878c47516c8fd75ba1194e5298bccebd8b765567a",
+        "passed": 13,
+        "failed": 0,
+        "skipped": 0,
+        "durationMilliseconds": 79279,
+        "qtScalePercent": 150
+      }
+    ],
+    "build": {
+      "path": "app/build/rfc007-full/rfc007-build-with-motion.txt",
+      "sha256": "168f3f2d021536911e0ab41694d73a3d3fc8d4896aceb94b06f5d0c876cb123a"
+    }
+  }
+}
