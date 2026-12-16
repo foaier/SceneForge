@@ -1,4 +1,5 @@
 #include "../src/project/projectcontroller.h"
+#include "../src/project/dialogueline.h"
 #include "../src/project/projectpackageservice.h"
 
 #include <QCoreApplication>
@@ -99,6 +100,87 @@ void verifyEditingAndSources()
     require(c.removeDialogueLine(c.dialogueLineSnapshot(translation)) && c.removeDialogueLine(c.dialogueLineSnapshot(original)), c.errorMessage());
     save(c);
     require(c.closeProject() && c.openProject(path) && c.dialogueLines().isEmpty(), c.errorMessage());
+}
+
+void verifyTranslationCandidateDecisions()
+{
+    QTemporaryDir root;
+    ProjectController c;
+    require(c.setLibraryRoot(root.path()) && c.createProject("Translation candidates", {}, "series"), c.errorMessage());
+    require(c.updateScriptBlock(id(c.scriptBlocks()), "dialogue", "Original line"), c.errorMessage());
+    require(c.saveDialogueLine(c.newDialogueSnapshot(), values("原始台词", "中文")), c.errorMessage());
+    const auto originalId = id(c.dialogueLines());
+    const auto firstDraft = c.newDialogueSnapshot({}, {}, originalId);
+    require(firstDraft.value("line").toMap().value("translationStatus") == "candidate",
+        "New translation did not start as a candidate");
+    require(c.saveDialogueLine(firstDraft, values("First translation", "English")), c.errorMessage());
+    const auto firstId = id(c.dialogueLines(), 1);
+    require(c.setDialogueTranslationStatus(c.dialogueLineSnapshot(firstId), "accepted"), c.errorMessage());
+    require(view(c, firstId).value("translationStatus") == "accepted", "Translation was not accepted");
+
+    require(c.saveDialogueLine(c.newDialogueSnapshot({}, {}, originalId), values("Alternative translation", "English")), c.errorMessage());
+    const auto secondId = id(c.dialogueLines(), 2);
+    require(c.setDialogueTranslationStatus(c.dialogueLineSnapshot(secondId), "accepted"), c.errorMessage());
+    require(view(c, firstId).value("translationStatus") == "candidate"
+        && view(c, secondId).value("translationStatus") == "accepted",
+        "Accepting an alternative did not return the previous accepted candidate to review");
+    require(c.setDialogueTranslationStatus(c.dialogueLineSnapshot(secondId), "rejected"), c.errorMessage());
+    require(view(c, secondId).value("translationStatus") == "rejected"
+        && view(c, secondId).value("text") == "Alternative translation", "Rejecting a candidate discarded its text");
+
+    const auto retranslation = c.newDialogueSnapshot({}, {}, originalId);
+    require(retranslation.value("line").toMap().value("text").toString().isEmpty()
+        && retranslation.value("line").toMap().value("translationStatus") == "candidate",
+        "Retranslation did not start a separate blank candidate");
+    require(c.saveDialogueLine(retranslation, values("Revised translation", "English")), c.errorMessage());
+    const auto thirdId = id(c.dialogueLines(), 3);
+    require(c.saveDialogueLine(c.dialogueLineSnapshot(originalId), values("更新后的原句", "中文")), c.errorMessage());
+    require(view(c, thirdId).value("translationStale").toBool()
+        && view(c, thirdId).value("translationStatus") == "candidate"
+        && !c.setDialogueTranslationStatus(c.dialogueLineSnapshot(thirdId), "accepted"),
+        "Stale translation candidate was accepted");
+    require(c.saveDialogueLine(c.dialogueLineSnapshot(thirdId), values("Revised translation", "English"), true), c.errorMessage());
+    require(!view(c, thirdId).value("translationStale").toBool()
+        && view(c, thirdId).value("translationStatus") == "candidate", "Reviewed candidate did not return to pending review");
+    require(c.setDialogueTranslationStatus(c.dialogueLineSnapshot(thirdId), "accepted"), c.errorMessage());
+
+    const QVariantMap settings{{"purpose", "length_limited"}, {"characterLimit", 2}, {"targetDurationMilliseconds", 100}};
+    const auto fit = c.dialogueTranslationFit(c.dialogueLineSnapshot(thirdId), QString::fromUtf8("A👩‍💻中文"), settings);
+    require(fit.value("valid").toBool() && fit.value("characterCount").toInt() == 4
+        && fit.value("overflowUtf16Index").toInt() == 6 && fit.value("readingOverTarget").toBool()
+        && fit.value("recordedMilliseconds").toLongLong() == 0, "Translation fit lost grapheme boundaries or claimed actual voice duration");
+    auto translationValues = values("Revised translation", "English");
+    translationValues.insert("translationSettings", settings);
+    require(c.saveDialogueLine(c.dialogueLineSnapshot(thirdId), translationValues), c.errorMessage());
+    require(view(c, thirdId).value("translationSettings").toMap() == settings
+        && view(c, thirdId).value("translationStatus") == "candidate", "Translation purpose did not persist or invalidate acceptance");
+    auto badSettings = settings;
+    badSettings.insert("characterLimit", "2");
+    translationValues.insert("translationSettings", badSettings);
+    const auto preserved = c.dialogueLineSnapshot(thirdId);
+    require(!c.saveDialogueLine(preserved, translationValues) && c.dialogueLineSnapshot(thirdId) == preserved,
+        "Invalid translation settings mutated the candidate");
+    require(!c.dialogueTranslationFit(c.newDialogueSnapshot(), "original", settings).value("valid").toBool(),
+        "Original dialogue accepted translation fit settings");
+    require(c.setDialogueTranslationStatus(c.dialogueLineSnapshot(thirdId), "accepted"), c.errorMessage());
+
+    auto legacy = view(c, thirdId);
+    legacy.remove("translationStatus");
+    for (const auto& key : {"currentSource", "sourceStatus", "currentOriginalText", "translationStale",
+                            "characterMissing", "characterName", "voiceSettings"}) legacy.remove(key);
+    DialogueLineDraft decoded;
+    QString decodeError;
+    require(decodeDialogueLine(legacy, &decoded, &decodeError) && decoded.translationStatus == "accepted",
+        "Legacy translated dialogue did not retain its accepted behavior: " + decodeError);
+    const auto path = c.currentProjectPath();
+    save(c);
+    require(c.closeProject() && c.openProject(path), c.errorMessage());
+    require(view(c, firstId).value("translationStatus") == "candidate"
+        && view(c, secondId).value("translationStatus") == "rejected"
+        && view(c, thirdId).value("translationStatus") == "accepted",
+        "Translation decision states did not persist after reopening");
+    require(view(c, thirdId).value("translationSettings").toMap() == settings,
+        "Translation purpose and limits did not persist after reopening");
 }
 
 void verifyStructureAndPackages()
@@ -217,8 +299,8 @@ int main(int argc, char** argv)
     QCoreApplication::setOrganizationName("SceneForgeTests");
     QCoreApplication::setApplicationName("DialogueLineTests");
     try {
-        verifyEditingAndSources(); verifyStructureAndPackages(); verifyVersionScopedBlockIdentity(); verifyMigrationAndCorruption();
-        std::cout << "Dialogue editing, languages, stale sources, atomic saves, structure, packages and migration passed.\n";
+        verifyEditingAndSources(); verifyTranslationCandidateDecisions(); verifyStructureAndPackages(); verifyVersionScopedBlockIdentity(); verifyMigrationAndCorruption();
+        std::cout << "Dialogue editing, translation decisions, languages, stale sources, atomic saves, structure, packages and migration passed.\n";
         return 0;
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }

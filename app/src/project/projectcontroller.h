@@ -277,6 +277,8 @@ public:
     Q_INVOKABLE QVariantMap newDialogueSnapshot(const QString& blockId = QString(), const QString& versionId = QString(), const QString& originalId = QString()) const;
     Q_INVOKABLE QVariantMap dialogueLineSnapshot(const QString& lineId) const;
     Q_INVOKABLE bool saveDialogueLine(const QVariantMap& baseline, const QVariantMap& values, bool acknowledgeSource = false);
+    Q_INVOKABLE bool setDialogueTranslationStatus(const QVariantMap& baseline, const QString& status);
+    Q_INVOKABLE QVariantMap dialogueTranslationFit(const QVariantMap& baseline, const QString& text, const QVariantMap& settings) const;
     Q_INVOKABLE bool removeDialogueLine(const QVariantMap& baseline);
     Q_INVOKABLE QVariantMap dialogueSpeechPlanSnapshot(const QString& lineId) const;
     Q_INVOKABLE bool saveDialogueSpeechPlan(const QVariantMap& baseline, const QVariantMap& plan);

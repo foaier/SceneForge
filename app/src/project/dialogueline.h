@@ -23,6 +23,9 @@ struct DialogueLineDraft {
     QString originalText;
     QString language;
     QString text;
+    // 翻译候选经明确接受后才成为当前译稿；原始对白使用 not_applicable。
+    QString translationStatus = QStringLiteral("not_applicable");
+    QVariantMap translationSettings;
     QString speakerKind = QStringLiteral("unassigned");
     QString characterId;
     QVariantMap delivery;
@@ -33,6 +36,7 @@ struct DialogueLineDraft {
 
 QStringList dialogueDeliveryKeys();
 bool validateDialogueDelivery(const QVariantMap& delivery, QString* error);
+bool validateTranslationSettings(const QVariantMap& settings, QString* error);
 QVariantMap dialogueLineMap(const DialogueLineDraft& line);
 bool decodeDialogueLine(const QVariantMap& value, DialogueLineDraft* line, QString* error);
 const DialogueLineDraft* findDialogueLine(const ProjectDraft& draft, const QString& id);

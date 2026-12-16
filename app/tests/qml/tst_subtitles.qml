@@ -94,8 +94,9 @@ TestCase {
     }
     function test_keyboardAndSmallWindow() {
         var editor = openEditor()
-        appWindow.width = 800; appWindow.height = 600
-        var names = ["subtitleText", "subtitleStart", "subtitleEnd", "confirmSubtitle", "listenSubtitleDialogue", "previewSubtitlePicture"]
+        appWindow.width = appWindow.minimumWidth; appWindow.height = appWindow.minimumHeight
+        var names = ["subtitleText", "subtitleKind", "subtitleSpeaker", "subtitleStart", "subtitleEnd", "confirmSubtitle",
+                     "listenSubtitleDialogue", "subtitleSplitAt", "subtitleSplitSecondText", "subtitleMergedText", "previewSubtitlePicture"]
         for (var name of names) {
             var item = control(editor.contentItem, name)
             for (var i = 0; i < 20 && !item.activeFocus; ++i) keyClick(Qt.Key_Tab)

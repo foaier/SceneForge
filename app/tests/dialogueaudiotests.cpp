@@ -94,7 +94,20 @@ void verifyCandidatesAndPlayback()
         && c.editDialogueAudio(c.dialogueAudioSnapshot(first), secondCandidate, {{"status", "candidate"}})
         && c.editDialogueAudio(c.dialogueAudioSnapshot(first), firstCandidate, {{"status", "accepted"}}), c.errorMessage());
     require(c.saveDialogueLine(c.newDialogueSnapshot({}, {}, first), lineValues("English line", "English", character)), c.errorMessage());
-    require(candidates(c, id(c.dialogueLines(), 2)).isEmpty(), "Translation inherited original audio");
+    const auto translated = id(c.dialogueLines(), c.dialogueLines().size() - 1);
+    require(candidates(c, translated).isEmpty(), "Translation inherited original audio");
+    const QVariantMap fitSettings{{"purpose", "natural"}, {"characterLimit", 80}, {"targetDurationMilliseconds", 0}};
+    auto fit = c.dialogueTranslationFit(c.dialogueLineSnapshot(translated), "English line", fitSettings);
+    require(fit.value("valid").toBool() && fit.value("referenceMilliseconds").toLongLong() == 400
+        && fit.value("recordedMilliseconds").toLongLong() == 0, "Translation did not use accepted source trim duration");
+    const auto translatedAudio = imported(c, audio, translated, file);
+    require(c.editDialogueAudio(c.dialogueAudioSnapshot(translated), translatedAudio, {{"status", "accepted"}}), c.errorMessage());
+    fit = c.dialogueTranslationFit(c.dialogueLineSnapshot(translated), "English line", fitSettings);
+    require(fit.value("recordedMilliseconds").toLongLong() == 800 && fit.value("recordingOverTarget").toBool(),
+        "Actual translated recording overrun was not reported");
+    fit = c.dialogueTranslationFit(c.dialogueLineSnapshot(translated), "Edited translation", fitSettings);
+    require(fit.value("recordingNeedsReview").toBool(), "Unsaved translated text did not mark the old recording for review");
+    require(c.removeDialogueAudio(c.dialogueAudioSnapshot(translated), translatedAudio), c.errorMessage());
     require(c.saveVoiceProfile(c.voiceProfileSnapshot(character, "中文", false), {{"traits", "Low voice"}}), c.errorMessage());
     require(candidates(c, first).first().toMap().value("stale").toBool() && QFileInfo::exists(firstPath), "Voice change did not preserve stale audio");
     require(c.saveDialogueLine(c.dialogueLineSnapshot(first), lineValues("Changed", "中文", character)), c.errorMessage());

@@ -13,6 +13,13 @@ Dialog {
     property bool loading: false
     property var speakers: []
     readonly property var line: baseline.line || ({})
+    readonly property var translationSettings: ({
+        purpose: ["literal", "natural", "localized", "length_limited"][translationPurpose.currentIndex] || "natural",
+        characterLimit: translationLimit.value,
+        targetDurationMilliseconds: translationDuration.value
+    })
+    readonly property var translationFit: !loading && line.originalLineId
+        ? projects.dialogueTranslationFit(baseline, textEditor.text, translationSettings) : ({})
     readonly property string voiceSummary: {
         // 显式订阅设定列表，使其他窗口保存声音后对照内容也会更新。
         const profiles = projects.voiceProfiles
@@ -68,14 +75,19 @@ Dialog {
     palette.button: "#303338"
     palette.buttonText: "#ECEDEF"
     palette.highlight: "#C49A57"
+    palette.placeholderText: "#A5A8AE"
     background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     header: Label { text: dialog.title; color: "#ECEDEF"; padding: 12; font.pixelSize: 18; background: Rectangle { color: "#27292D" } }
-    function showSnapshot(snapshot) {
+    function showSnapshot(snapshot, targetLanguage, settings) {
         if (!snapshot.projectId) return
         loading = true
         baseline = snapshot
         delivery = Object.assign({}, line.delivery || {})
-        language.text = line.language || ""
+        language.text = targetLanguage || line.language || ""
+        var translation = settings || line.translationSettings || ({})
+        translationPurpose.currentIndex = Math.max(0, ["literal", "natural", "localized", "length_limited"].indexOf(translation.purpose || "natural"))
+        translationLimit.value = translation.characterLimit || 80
+        translationDuration.value = translation.targetDurationMilliseconds || 0
         textEditor.text = line.text || ""
         localError = ""
         acknowledge.checked = false
@@ -90,6 +102,7 @@ Dialog {
     function save() {
         var actor = speakers[speaker.currentIndex]
         var values = { text: textEditor.text, language: language.text, speakerKind: actor.kind, characterId: actor.id, delivery: delivery }
+        if (line.originalLineId) values.translationSettings = translationSettings
         if (projects.saveDialogueLine(baseline, values, acknowledge.checked)) close()
         else localError = projects.errorMessage
     }
@@ -139,6 +152,34 @@ Dialog {
                     textFormat: Text.PlainText; wrapMode: Text.Wrap
                 }
                 Label { text: qsTr("表演台词") }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    visible: !!dialog.line.originalLineId
+                    Label { text: qsTr("翻译目的") }
+                    ComboBox {
+                        id: translationPurpose
+                        objectName: "translationPurpose"
+                        Accessible.name: qsTr("翻译目的")
+                        Layout.fillWidth: true
+                        model: [qsTr("直译"), qsTr("自然口语"), qsTr("本地化表达"), qsTr("字数受限")]
+                    }
+                    Label { text: qsTr("字符上限（按可见字符计数）") }
+                    SpinBox {
+                        id: translationLimit
+                        objectName: "translationCharacterLimit"
+                        Accessible.name: qsTr("译文字符上限")
+                        from: 1; to: 100000; value: 80; editable: true
+                        Layout.fillWidth: true
+                    }
+                    Label { Layout.fillWidth: true; text: qsTr("目标时长（毫秒；0 表示参考原句已采用录音）"); wrapMode: Text.Wrap }
+                    SpinBox {
+                        id: translationDuration
+                        objectName: "translationTargetDuration"
+                        Accessible.name: qsTr("译文目标时长，毫秒")
+                        from: 0; to: 86400000; editable: true
+                        Layout.fillWidth: true
+                    }
+                }
                 Label {
                     Layout.fillWidth: true
                     visible: dialog.glossaryMatches.length > 0
@@ -183,6 +224,24 @@ Dialog {
                     onActiveFocusChanged: if (activeFocus) FocusNavigation.reveal(this)
                     Keys.onTabPressed: event => { nextItemInFocusChain().forceActiveFocus(Qt.TabFocusReason); event.accepted = true }
                     Keys.onBacktabPressed: event => { nextItemInFocusChain(false).forceActiveFocus(Qt.BacktabFocusReason); event.accepted = true }
+                }
+                Label {
+                    objectName: "translationFitMessage"
+                    Layout.fillWidth: true
+                    visible: !!dialog.line.originalLineId
+                    text: dialog.translationFit.message || ""
+                    textFormat: Text.PlainText; wrapMode: Text.Wrap
+                    color: "#D8B575"
+                }
+                Button {
+                    objectName: "locateTranslationOverflow"
+                    visible: !!dialog.line.originalLineId && dialog.translationFit.overflowUtf16Index >= 0
+                    text: qsTr("定位超出字符")
+                    onClicked: {
+                        textEditor.forceActiveFocus(Qt.OtherFocusReason)
+                        textEditor.select(dialog.translationFit.overflowUtf16Index, textEditor.length)
+                        FocusNavigation.reveal(textEditor)
+                    }
                 }
                 Label {
                     objectName: "dialogueVoiceReference"

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "FocusNavigation.js" as FocusNavigation
 
 pragma ComponentBehavior: Bound
 
@@ -45,8 +46,13 @@ Dialog {
     closePolicy: Popup.CloseOnEscape
     palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
     palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
+    palette.placeholderText: "#A5A8AE"
     background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     header: Label { text: dialog.title; color: "#ECEDEF"; padding: 12; font.pixelSize: 18 }
+    Connections {
+        target: dialog.parent ? dialog.parent.Window.window : null
+        function onActiveFocusItemChanged() { if (dialog.opened) FocusNavigation.reveal(target.activeFocusItem) }
+    }
     function showSegment(trackId, segmentId) {
         var snapshot = projects.subtitleTrackSnapshot(trackId)
         if (!snapshot.track) return
@@ -108,8 +114,8 @@ Dialog {
                 Label { text: qsTr("字幕正文") }
                 TextArea {
                     id: subtitleText; objectName: "subtitleText"; Accessible.name: qsTr("字幕正文")
-                    KeyNavigation.priority: KeyNavigation.BeforeItem
-                    KeyNavigation.tab: startTime
+                    Keys.onTabPressed: event => { FocusNavigation.advance(subtitleText, true); event.accepted = true }
+                    Keys.onBacktabPressed: event => { FocusNavigation.advance(subtitleText, false); event.accepted = true }
                     Layout.fillWidth: true; Layout.minimumHeight: 90; wrapMode: TextEdit.Wrap; selectByMouse: true
                     onActiveFocusChanged: if (activeFocus) scroll.contentItem.contentY = Math.max(0, y - 8)
                 }
@@ -175,7 +181,10 @@ Dialog {
                         TextField { id: splitSecondText; objectName: "subtitleSplitSecondText"; Layout.fillWidth: true; Accessible.name: qsTr("拆分后的第二段文字"); placeholderText: qsTr("第二段字幕文字") }
                         Button { objectName: "splitSubtitle"; text: qsTr("在指定位置拆分"); Accessible.name: text; enabled: /^[0-9]+$/.test(splitAt.text) && splitSecondText.text.trim().length > 0
                             onClicked: { if (dialog.projects.splitSubtitleSegment(dialog.baseline, dialog.segment.id, Number(splitAt.text), subtitleText.text, splitSecondText.text)) dialog.close(); else dialog.localError = dialog.projects.errorMessage } }
-                        TextArea { id: mergeText; objectName: "subtitleMergedText"; Layout.fillWidth: true; Layout.minimumHeight: 64; Accessible.name: qsTr("合并后的字幕文字") }
+                        TextArea { id: mergeText; objectName: "subtitleMergedText"; Layout.fillWidth: true; Layout.minimumHeight: 64; Accessible.name: qsTr("合并后的字幕文字")
+                            Keys.onTabPressed: event => { FocusNavigation.advance(mergeText, true); event.accepted = true }
+                            Keys.onBacktabPressed: event => { FocusNavigation.advance(mergeText, false); event.accepted = true }
+                        }
                         Button { objectName: "mergeSubtitleNext"; text: qsTr("与下一段合并"); Accessible.name: text
                             onClicked: { if (dialog.projects.mergeSubtitleWithNext(dialog.baseline, dialog.segment.id, mergeText.text)) dialog.close(); else dialog.localError = dialog.projects.errorMessage } }
                     }

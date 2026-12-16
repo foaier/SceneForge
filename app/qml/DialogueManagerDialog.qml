@@ -4,6 +4,10 @@ import QtQuick.Layouts
 
 Dialog {
     id: dialog
+    function decideTranslation(lineId, status) {
+        const success = projects.setDialogueTranslationStatus(projects.dialogueLineSnapshot(lineId), status)
+        localError = success ? "" : projects.errorMessage
+    }
     objectName: "dialogueManagerDialog"
     required property var projects
     required property var audio
@@ -78,6 +82,13 @@ Dialog {
                                 text: modelData.language + " · " + (modelData.speakerKind === "narration" ? qsTr("旁白") : modelData.characterName || qsTr("说话人待确认")) + (modelData.originalLineId ? qsTr(" · 译文") : "")
                                 textFormat: Text.PlainText; wrapMode: Text.Wrap
                             }
+                            Label {
+                                Layout.fillWidth: true
+                                visible: !!modelData.originalLineId
+                                text: modelData.translationStatus === "accepted" ? qsTr("已接受")
+                                    : modelData.translationStatus === "rejected" ? qsTr("已拒绝，保留候选记录") : qsTr("待复核候选")
+                                color: modelData.translationStatus === "accepted" ? "#91C9A1" : "#D8B575"
+                            }
                             Label { Layout.fillWidth: true; text: modelData.text; textFormat: Text.PlainText; wrapMode: Text.Wrap }
                             Label {
                                 Layout.fillWidth: true
@@ -85,10 +96,32 @@ Dialog {
                                 text: [modelData.sourceStatus === "changed" ? qsTr("剧本来源已变化") : "", modelData.sourceStatus === "missing" ? qsTr("原来源已不存在") : "", modelData.translationStale ? qsTr("译文需复核") : "", modelData.characterMissing ? qsTr("原角色已删除") : ""].filter(item => item.length > 0).join("；")
                                 wrapMode: Text.Wrap; color: "#D8B575"
                             }
-                            RowLayout {
+                            Flow {
+                                Layout.fillWidth: true
+                                spacing: 6
                                 Button { objectName: "editDialogue_" + modelData.id; text: qsTr("编辑与对照"); onClicked: editor.showSnapshot(dialog.projects.dialogueLineSnapshot(modelData.id)) }
                                 Button { objectName: "audioDialogue_" + modelData.id; text: qsTr("录音与候选"); onClicked: audioEditor.showLine(modelData.id) }
                                 Button { objectName: "translateDialogue_" + modelData.id; text: qsTr("添加译文"); visible: !modelData.originalLineId; onClicked: editor.showSnapshot(dialog.projects.newDialogueSnapshot("", "", modelData.id)) }
+                                Button {
+                                    objectName: "acceptTranslation_" + modelData.id
+                                    text: qsTr("接受译文")
+                                    visible: !!modelData.originalLineId && modelData.translationStatus !== "accepted"
+                                    enabled: !modelData.translationStale
+                                    onClicked: dialog.decideTranslation(modelData.id, "accepted")
+                                }
+                                Button {
+                                    objectName: "rejectTranslation_" + modelData.id
+                                    text: qsTr("拒绝候选")
+                                    visible: !!modelData.originalLineId && modelData.translationStatus !== "rejected"
+                                    onClicked: dialog.decideTranslation(modelData.id, "rejected")
+                                }
+                                Button {
+                                    objectName: "retranslateDialogue_" + modelData.id
+                                    text: qsTr("重新翻译")
+                                    visible: !!modelData.originalLineId
+                                    Accessible.name: qsTr("基于原句新建译文候选")
+                                    onClicked: editor.showSnapshot(dialog.projects.newDialogueSnapshot("", "", modelData.originalLineId), modelData.language, modelData.translationSettings)
+                                }
                                 Button { objectName: "createSubtitle_" + modelData.id; text: qsTr("创建字幕"); Accessible.name: qsTr("创建字幕：") + modelData.text.slice(0, 40); onClicked: {
                                     if (dialog.projects.createSubtitleFromDialogue(dialog.projects.dialogueAudioSnapshot(modelData.id))) { dialog.localError = ""; subtitles.open() }
                                     else dialog.localError = dialog.projects.errorMessage

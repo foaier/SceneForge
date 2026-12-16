@@ -40,6 +40,24 @@ bool validateDialogueDelivery(const QVariantMap& delivery, QString* error)
     return true;
 }
 
+bool validateTranslationSettings(const QVariantMap& settings, QString* error)
+{
+    if (settings.isEmpty()) return true;
+    const auto numeric = [](const QVariant& value, qint64 minimum, qint64 maximum) {
+        bool ok = false;
+        const double number = value.toDouble(&ok);
+        return value.metaType().id() != QMetaType::QString && value.metaType().id() != QMetaType::Bool
+            && ok && number >= minimum && number <= maximum && number == qint64(number);
+    };
+    if (settings.keys() != QStringList{"characterLimit", "purpose", "targetDurationMilliseconds"}
+        || settings.value("purpose").metaType().id() != QMetaType::QString
+        || !QStringList{"literal", "natural", "localized", "length_limited"}.contains(settings.value("purpose").toString())
+        || !numeric(settings.value("characterLimit"), 1, 100000)
+        || !numeric(settings.value("targetDurationMilliseconds"), 0, 86400000))
+        return fail(error, QStringLiteral("翻译目的、字符上限或目标时长无效，原内容已保留。"));
+    return true;
+}
+
 QVariantMap dialogueLineMap(const DialogueLineDraft& line)
 {
     QVariantMap result;
@@ -48,13 +66,18 @@ QVariantMap dialogueLineMap(const DialogueLineDraft& line)
     QVariantList audio;
     for (const auto& candidate : line.audioCandidates) audio.append(dialogueAudioMap(candidate));
     result.insert("audioCandidates", audio);
+    result.insert("translationStatus", line.translationStatus);
+    if (!line.translationSettings.isEmpty()) result.insert("translationSettings", line.translationSettings);
     if (!line.speechPlan.isEmpty()) result.insert("speechPlan", line.speechPlan);
     return result;
 }
 
 bool decodeDialogueLine(const QVariantMap& value, DialogueLineDraft* line, QString* error)
 {
-    if (value.size() != fields().size() + 2 + (value.contains("speechPlan") ? 1 : 0) || value.value("delivery").metaType().id() != QMetaType::QVariantMap
+    const bool hasTranslationStatus = value.contains("translationStatus");
+    if (value.size() != fields().size() + 2 + (value.contains("speechPlan") ? 1 : 0) + (hasTranslationStatus ? 1 : 0)
+        + (value.contains("translationSettings") ? 1 : 0)
+        || value.value("delivery").metaType().id() != QMetaType::QVariantMap
         || value.value("audioCandidates").metaType().id() != QMetaType::QVariantList)
         return fail(error, QStringLiteral("对白记录结构已损坏，原数据已保留。"));
     DialogueLineDraft decoded;
@@ -69,6 +92,16 @@ bool decodeDialogueLine(const QVariantMap& value, DialogueLineDraft* line, QStri
         decoded.*field = value.value(key).toString();
     }
     decoded.delivery = value.value("delivery").toMap();
+    if (value.contains("translationSettings")) {
+        if (value.value("translationSettings").metaType().id() != QMetaType::QVariantMap)
+            return fail(error, QStringLiteral("翻译目的记录已损坏，原数据已保留。"));
+        decoded.translationSettings = value.value("translationSettings").toMap();
+        if (!validateTranslationSettings(decoded.translationSettings, error)) return false;
+    }
+    decoded.translationStatus = hasTranslationStatus ? value.value("translationStatus").toString()
+        : decoded.originalLineId.isEmpty() ? QStringLiteral("not_applicable") : QStringLiteral("accepted");
+    if (hasTranslationStatus && value.value("translationStatus").metaType().id() != QMetaType::QString)
+        return fail(error, QStringLiteral("译文候选状态无效，原数据已保留。"));
     if (!validateDialogueDelivery(decoded.delivery, error)) return false;
     for (const auto& audioValue : value.value("audioCandidates").toList()) {
         DialogueAudioDraft audio;
@@ -141,6 +174,9 @@ bool validateDialogueLines(const ProjectDraft& draft, QString* error)
             || !QStringList{"unassigned", "narration", "character"}.contains(line.speakerKind)
             || (line.speakerKind == "character") != !line.characterId.isEmpty())
             return fail(error, QStringLiteral("对白的身份、语言、台词或说话人无效，原内容已保留。"));
+        if (line.originalLineId.isEmpty() ? line.translationStatus != QStringLiteral("not_applicable")
+            : !QStringList{QStringLiteral("candidate"), QStringLiteral("accepted"), QStringLiteral("rejected")}.contains(line.translationStatus))
+            return fail(error, QStringLiteral("原始对白或译文候选状态无效，原内容已保留。"));
         for (const auto& id : {line.sourceBlockId, line.sourceVersionId, line.sceneId, line.originalLineId, line.characterId})
             if (!id.isEmpty() && QUuid::fromString(id).isNull())
                 return fail(error, QStringLiteral("对白关联身份无效，原内容已保留。"));
@@ -157,7 +193,8 @@ bool validateDialogueLines(const ProjectDraft& draft, QString* error)
             if (!original || original->id == line.id || !original->originalLineId.isEmpty() || original->episodeId != line.episodeId)
                 return fail(error, QStringLiteral("译文必须关联本集的一条原始对白，不能形成循环或跨集关联。"));
         }
-        if (!validateDialogueDelivery(line.delivery, error) || !media::validateSpeechPlan(line.speechPlan, error)) return false;
+        if (!validateDialogueDelivery(line.delivery, error) || !validateTranslationSettings(line.translationSettings, error)
+            || !media::validateSpeechPlan(line.speechPlan, error)) return false;
         ids.insert(line.id);
     }
     return true;
