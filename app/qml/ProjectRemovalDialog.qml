@@ -124,6 +124,21 @@ Dialog {
                     wrapMode: Text.Wrap
                 }
                 Label {
+                    objectName: "removalPrivacyNotice"
+                    Layout.fillWidth: true; visible: !!dialog.preview.id; wrapMode: Text.Wrap; textFormat: Text.PlainText
+                    text: qsTr("外部服务本地记录：%1 条。%2").arg(dialog.preview.externalSendRecordCount || 0).arg(dialog.preview.privacyNotice || "")
+                }
+                Repeater {
+                    model: dialog.preview.externalSendRecords || []
+                    Label {
+                        required property var modelData
+                        Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; textFormat: Text.PlainText
+                        text: qsTr("%1 · %2 · %3 · %4\n服务端删除渠道：%5；限制：%6")
+                            .arg(modelData.service).arg(modelData.purpose).arg(modelData.target).arg(modelData.time)
+                            .arg(modelData.deletionChannel || qsTr("未知")).arg(modelData.deletionLimits || qsTr("未知"))
+                    }
+                }
+                Label {
                     objectName: "removalTaskPhase"
                     Layout.fillWidth: true
                     visible: dialog.running

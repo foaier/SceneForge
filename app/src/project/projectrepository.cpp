@@ -1,5 +1,6 @@
 #include "voiceauthorizationstore.h"
 #include "projectrepository.h"
+#include "trustprovenance.h"
 #include "audioformatmigration.h"
 #include "voiceselectionmigration.h"
 #include "dialoguemixmigration.h"
@@ -2714,6 +2715,7 @@ bool ProjectRepository::saveDraft(const ProjectDraft& inputDraft,
     }
 
     const QString revisionTime = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+    if (!recordTrustGeneration(m_database, m_currentProject, previousDraft, draft, errorMessage)) { rollback(); return false; }
     const auto insertHistory = [&](const QString& scopeType,
                                    const QString& scopeId,
                                    const QString& summary,
@@ -3215,6 +3217,80 @@ QVariantMap ProjectRepository::loadQualityFindingReviews(QString* errorMessage) 
         return {};
     }
     return loadQualityReviews(m_database, errorMessage);
+}
+
+bool ProjectRepository::appendDeliveryReview(const QVariantMap& report, QString* errorMessage)
+{
+    const auto json = QJsonDocument::fromVariant(report).toJson(QJsonDocument::Compact);
+    if (!hasOpenProject() || report.value("basisDigest").toString().size() != 64
+        || QUuid::fromString(report.value("versionId").toString()).isNull() || json.size() > 4 * 1024 * 1024) {
+        assignError(errorMessage, QStringLiteral("交付复核身份或大小无效。")); return false;
+    }
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral("INSERT INTO content_history(revision_id,scope_type,scope_id,created_at,summary,snapshot_json) "
+        "VALUES(?,'delivery_review',?,?,?,?)"));
+    query.addBindValue(QUuid::createUuid().toString(QUuid::WithoutBraces));
+    query.addBindValue(m_currentProject.id);
+    query.addBindValue(QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
+    query.addBindValue(QStringLiteral("交付检查与处理记录"));
+    query.addBindValue(QString::fromUtf8(json));
+    if (!query.exec()) { assignError(errorMessage, databaseFailure(QStringLiteral("无法保存交付复核"), query.lastError())); return false; }
+    if (errorMessage) errorMessage->clear();
+    return true;
+}
+
+QVariantMap ProjectRepository::deliveryPreferences(QString* errorMessage) const
+{
+    if (errorMessage) errorMessage->clear();
+    if (!hasOpenProject()) return {};
+    QSqlQuery query(m_database);
+    if (!query.exec(QStringLiteral("SELECT snapshot_json FROM content_history WHERE scope_type='delivery_preferences' ORDER BY rowid DESC LIMIT 1"))) {
+        assignError(errorMessage, query.lastError().text()); return {};
+    }
+    if (!query.next()) return {};
+    const auto json = QJsonDocument::fromJson(query.value(0).toByteArray());
+    if (!json.isObject()) { assignError(errorMessage, QStringLiteral("交付预设记录损坏。")); return {}; }
+    return json.object().toVariantMap();
+}
+
+bool ProjectRepository::saveDeliveryPreferences(const QVariantMap& preferences, QString* errorMessage)
+{
+    const auto json = QJsonDocument::fromVariant(preferences).toJson(QJsonDocument::Compact);
+    if (!hasOpenProject() || json.size() > 1024 * 1024 || preferences.size() > 2
+        || std::any_of(preferences.keyBegin(), preferences.keyEnd(), [](const auto& key) { return key != "customPresets" && key != "disabledPresets"; })
+        || (preferences.contains("customPresets") && preferences.value("customPresets").metaType().id() != QMetaType::QVariantList)
+        || (preferences.contains("disabledPresets") && preferences.value("disabledPresets").metaType().id() != QMetaType::QStringList)) {
+        assignError(errorMessage, QStringLiteral("交付预设记录格式或大小无效。")); return false;
+    }
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral("INSERT INTO content_history(revision_id,scope_type,scope_id,created_at,summary,snapshot_json) "
+        "VALUES(?,'delivery_preferences',?,?,?,?)"));
+    query.addBindValue(QUuid::createUuid().toString(QUuid::WithoutBraces)); query.addBindValue(m_currentProject.id);
+    query.addBindValue(QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
+    query.addBindValue(QStringLiteral("交付预设设置")); query.addBindValue(QString::fromUtf8(json));
+    if (!query.exec()) { assignError(errorMessage, query.lastError().text()); return false; }
+    if (errorMessage) errorMessage->clear(); return true;
+}
+
+QVariantList ProjectRepository::deliveryReviewHistory(QString* errorMessage) const
+{
+    if (!hasOpenProject()) { assignError(errorMessage, QStringLiteral("没有已打开的作品。")); return {}; }
+    QSqlQuery query(m_database);
+    // 不依赖旧作品身份，恢复为独立作品后仍可查看原检查依据。
+    if (!query.exec(QStringLiteral("SELECT revision_id,created_at,snapshot_json FROM content_history "
+                                  "WHERE scope_type='delivery_review' ORDER BY rowid DESC LIMIT 100"))) {
+        assignError(errorMessage, databaseFailure(QStringLiteral("无法读取交付复核历史"), query.lastError())); return {};
+    }
+    QVariantList result;
+    while (query.next()) {
+        const auto json = QJsonDocument::fromJson(query.value(2).toByteArray());
+        if (!json.isObject()) { assignError(errorMessage, QStringLiteral("交付检查历史损坏，不能视为通过。")); return {}; }
+        auto row = json.object().toVariantMap();
+        row.insert("recordId", query.value(0)); row.insert("recordedAt", query.value(1)); result.append(row);
+    }
+    if (query.lastError().isValid()) { assignError(errorMessage, query.lastError().text()); return {}; }
+    if (errorMessage) errorMessage->clear();
+    return result;
 }
 
 bool ProjectRepository::replaceSequenceReviewRun(const QString& versionId, const QString& revisionId, qint64 firstFrame, qint64 endFrame,

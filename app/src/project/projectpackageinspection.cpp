@@ -168,109 +168,6 @@ bool inspectMedia(const QString& root, bool includeScriptSources, bool includeVi
     return true;
 }
 
-bool languageSelected(const QString& language, const ProjectPackageContents& contents)
-{
-    if (!contents.restrictLanguages) return true;
-    const QString key = language.trimmed().toCaseFolded();
-    if (key.isEmpty()) return false;
-    for (const auto& selected : contents.languages)
-        if (!selected.trimmed().isEmpty() && selected.trimmed().toCaseFolded() == key) return true;
-    return false;
-}
-
-void collectAssetIds(const QJsonValue& value, QSet<QString>* ids)
-{
-    if (value.isArray()) {
-        for (const auto& child : value.toArray()) collectAssetIds(child, ids);
-        return;
-    }
-    if (!value.isObject()) return;
-    const auto object = value.toObject();
-    for (auto it = object.begin(); it != object.end(); ++it) {
-        if ((it.key() == QStringLiteral("assetId") || it.key() == QStringLiteral("audioAssetId")
-                || it.key() == QStringLiteral("mediaAssetId")) && it.value().isString())
-            ids->insert(it.value().toString());
-        collectAssetIds(it.value(), ids);
-    }
-}
-
-bool inspectLanguageMediaPaths(const QSqlDatabase& db, const ProjectPackageContents& contents,
-                               QSet<QString>* paths, QString* error)
-{
-    if (!contents.restrictLanguages) return true;
-    QSet<QString> audioIds;
-    if (contents.storyAndScript && db.tables().contains(QStringLiteral("dialogue_lines"))) {
-        QSqlQuery lines(db);
-        if (!lines.exec(QStringLiteral("SELECT data_json FROM dialogue_lines"))) { *error = QStringLiteral("无法检查所选语言的对白素材。") ; return false; }
-        while (lines.next()) {
-            const auto document = QJsonDocument::fromJson(lines.value(0).toString().toUtf8());
-            if (!document.isObject()) { *error = QStringLiteral("对白语言快照损坏，无法预览资料包。") ; return false; }
-            const auto line = document.object();
-            if (!languageSelected(line.value(QStringLiteral("language")).toString(), contents)) continue;
-            if (!contents.versions && !line.value(QStringLiteral("sourceVersionId")).toString().isEmpty()) continue;
-            for (const auto& candidate : line.value(QStringLiteral("audioCandidates")).toArray())
-                audioIds.insert(candidate.toObject().value(QStringLiteral("assetId")).toString());
-        }
-    }
-    if (contents.storyAndScript && db.tables().contains(QStringLiteral("sound_cues"))) {
-        QSqlQuery cues(db);
-        if (!cues.exec(QStringLiteral("SELECT data_json FROM sound_cues"))) { *error = QStringLiteral("无法检查所选语言的声音素材。") ; return false; }
-        while (cues.next()) {
-            const auto document = QJsonDocument::fromJson(cues.value(0).toString().toUtf8());
-            if (!document.isObject()) { *error = QStringLiteral("声音条目语言快照损坏，无法预览资料包。") ; return false; }
-            const auto cue = document.object();
-            const auto language = cue.value(QStringLiteral("language")).toString();
-            if (!language.isEmpty() && !languageSelected(language, contents)) continue;
-            for (const auto& candidate : cue.value(QStringLiteral("candidates")).toArray())
-                audioIds.insert(candidate.toObject().value(QStringLiteral("assetId")).toString());
-        }
-    }
-    if (contents.storyAndScript && contents.storyboard && contents.versions && contents.visualReferences
-        && db.tables().contains(QStringLiteral("edit_sequence_versions"))) {
-        QSqlQuery sequences(db);
-        if (!sequences.exec(QStringLiteral("SELECT data_json FROM edit_sequence_versions"))) { *error = QStringLiteral("无法检查语言剪辑媒体。") ; return false; }
-        while (sequences.next()) {
-            const auto document = QJsonDocument::fromJson(sequences.value(0).toString().toUtf8());
-            if (!document.isObject()) { *error = QStringLiteral("剪辑版本快照损坏，无法预览资料包。") ; return false; }
-            if (languageSelected(document.object().value(QStringLiteral("language")).toString(), contents))
-                collectAssetIds(document.object(), &audioIds);
-        }
-    }
-    if (contents.storyboard && db.tables().contains(QStringLiteral("shot_media_assets"))) {
-        QSqlQuery shots(db);
-        if (!shots.exec(QStringLiteral("SELECT asset_id,usage FROM shot_media_assets"))) { *error = QStringLiteral("无法检查镜头媒体关联。") ; return false; }
-        while (shots.next()) {
-            const auto usage = shots.value(1).toString();
-            if (usage != QStringLiteral("dialogue") && usage != QStringLiteral("narration"))
-                audioIds.insert(shots.value(0).toString());
-        }
-    }
-    if (db.tables().contains(QStringLiteral("media_assets"))) {
-        QSqlQuery assets(db);
-        if (!assets.exec(QStringLiteral("SELECT asset_id,media_type,relative_path FROM media_assets"))) { *error = QStringLiteral("无法检查语言范围媒体清单。") ; return false; }
-        while (assets.next()) {
-            const auto type = assets.value(1).toString();
-            if ((type == QStringLiteral("audio") || type == QStringLiteral("subtitle"))
-                && !audioIds.contains(assets.value(0).toString())) continue;
-            const auto path = assets.value(2).toString().replace(QLatin1Char('\\'), QLatin1Char('/'));
-            if (isSafePackageRelativePath(path, nullptr)) paths->insert(path);
-        }
-    }
-    if (contents.visualReferences && db.tables().contains(QStringLiteral("visual_references"))) {
-        QSqlQuery references(db);
-        if (!references.exec(QStringLiteral("SELECT assets_json FROM visual_references"))) { *error = QStringLiteral("无法检查图片来源媒体。") ; return false; }
-        while (references.next()) {
-            const auto document = QJsonDocument::fromJson(references.value(0).toString().toUtf8());
-            if (!document.isArray()) { *error = QStringLiteral("图片来源清单损坏，无法预览资料包。") ; return false; }
-            for (const auto& item : document.array()) {
-                const auto path = item.toObject().value(QStringLiteral("path")).toString().replace(QLatin1Char('\\'), QLatin1Char('/'));
-                if (isSafePackageRelativePath(path, nullptr)) paths->insert(path);
-            }
-        }
-    }
-    return true;
-}
-
 } // 匿名命名空间
 
 bool inspectPackageSources(const QString& root, bool includeMedia, QJsonArray* sources, QString* error,
@@ -385,9 +282,9 @@ QVariantMap inspectProjectPackage(const ProjectInfo& project, const ProjectPacka
     QJsonArray files;
     qint64 mediaBytes = 0;
     QSet<QString> languageMediaPaths;
-    if (contents.restrictLanguages && !inspectLanguageMediaPaths(db, contents, &languageMediaPaths, error)) return {};
+    if (contents.usesMediaAllowlist() && !inspectPackageMediaScope(project.path, contents, &languageMediaPaths, error)) return {};
     if (contents.media && !inspectMedia(project.path, contents.storyAndScript, contents.visualReferences, &files,
-        contents.restrictLanguages, languageMediaPaths, &mediaBytes, error, cancelled, progress)) return {};
+        contents.usesMediaAllowlist(), languageMediaPaths, &mediaBytes, error, cancelled, progress)) return {};
     if (progress) progress(QStringLiteral("汇总参考来源与范围"), -1);
     if (inspectionCancelled(cancelled, error)) return {};
     QStringList rows{QStringLiteral("剧集结构：%1 集（保留作品与集的基本身份）").arg(counts.value(QStringLiteral("episodes")).toInt())};
@@ -405,12 +302,24 @@ QVariantMap inspectProjectPackage(const ProjectInfo& project, const ProjectPacka
     rows.append(contents.versions && contents.storyAndScript
         ? QStringLiteral("纳入剧本版本：%1 份，以及所选范围的修改历史").arg(counts.value(QStringLiteral("versions")).toInt())
         : QStringLiteral("排除剧本版本与修改历史"));
+    rows.append(contents.subtitles && contents.storyAndScript ? QStringLiteral("纳入字幕轨与字幕文件") : QStringLiteral("排除字幕轨与字幕文件"));
+    rows.append(contents.sounds && contents.storyAndScript ? QStringLiteral("纳入独立声音、配音候选与剪辑声音轨") : QStringLiteral("排除独立声音、配音候选与剪辑声音轨；视频内嵌声音保留"));
+    rows.append(contents.notes ? QStringLiteral("纳入剪辑注释") : QStringLiteral("排除剪辑注释"));
+    rows.append(contents.sourceReport ? QStringLiteral("附加所选内容的来源清单报告") : QStringLiteral("不附加来源清单报告"));
+    rows.append(contents.rightsReport ? QStringLiteral("附加所选内容的授权汇总报告（用户声明与系统观察分开）") : QStringLiteral("不附加授权汇总报告"));
+    rows.append(contents.checkReport ? QStringLiteral("附加检查报告；范围包报告需重新检查") : QStringLiteral("不附加检查报告"));
+    rows.append(QStringLiteral("报告选项控制附加文档；保留对象的可编辑权利资料仍随作品数据库保存。限定内容范围时仅保留所选对象的当前权利与最小来源事实，排除混合范围的旧检查正文。"));
+    rows.append(!contents.editSequences || !contents.versions || !contents.storyAndScript || !contents.storyboard
+        ? QStringLiteral("排除实际剪辑版本") : contents.restrictSequenceVersions
+            ? QStringLiteral("实际剪辑版本范围：%1 份（再按语言与依赖筛选）").arg(contents.sequenceVersionIds.size())
+            : QStringLiteral("纳入符合范围的全部实际剪辑版本"));
+    if (contents.usesMediaAllowlist()) rows.append(QStringLiteral("范围包排除未登记旁车及旧打包提示文件；细分范围包清除混合类别修改历史，并为保留剪辑重建当前状态历史。"));
     if (contents.restrictLanguages) {
         QStringList selected = contents.languages;
         selected.removeDuplicates();
         rows.append(selected.isEmpty() ? QStringLiteral("语言范围：未选择语言，语言相关正文与媒体均排除")
             : QStringLiteral("语言范围：%1").arg(selected.join(QStringLiteral("、"))));
-        rows.append(QStringLiteral("语言范围包会清除混合语言的编辑历史、导入原件和未登记旁车；所选剪辑版本仅重建当前状态历史。"));
+        rows.append(QStringLiteral("语言范围包会清除混合语言编辑历史，排除导入原件、未登记旁车和上次打包提示文件；剪辑版本会移除无语言标记的图卡、注释、组、制作记录和同步标记，并重建当前状态历史。"));
     } else {
         rows.append(QStringLiteral("语言范围：全部语言"));
     }
@@ -438,18 +347,36 @@ QVariantMap inspectProjectPackage(const ProjectInfo& project, const ProjectPacka
             }
         }
     }
-    QJsonArray databaseStamps;
-    for (const auto& name : {QStringLiteral("project.sqlite"), QStringLiteral("project.sqlite-wal"), QStringLiteral("project.sqlite-journal")}) {
-        const QFileInfo info(QDir(project.path).filePath(name));
-        if (info.exists()) databaseStamps.append(fileStamp(info, name));
+    QSqlQuery revision(db);
+    if (!revision.exec(QStringLiteral("SELECT updated_at FROM project_info WHERE singleton=1")) || !revision.next()) {
+        *error = QStringLiteral("无法读取作品数据库修订标记，不能确认资料包预览。");
+        return {};
+    }
+    const QString databaseRevision = revision.value(0).toString();
+    QSqlQuery historyStamp(db);
+    if (!historyStamp.exec(QStringLiteral("SELECT COUNT(*),COALESCE(MAX(rowid),0) FROM content_history")) || !historyStamp.next()) {
+        *error = QStringLiteral("无法核验资料包历史与交付设置修订。"); return {};
+    }
+    QSqlQuery schemaVersion(db);
+    if (!schemaVersion.exec(QStringLiteral("PRAGMA user_version")) || !schemaVersion.next()) {
+        *error = QStringLiteral("无法读取作品数据库版本，不能确认资料包预览。");
+        return {};
     }
     const QJsonObject signature{{QStringLiteral("project"), project.id},
         {QStringLiteral("savedAt"), project.lastSavedAt.toMSecsSinceEpoch()},
         {QStringLiteral("rows"), QJsonArray::fromStringList(rows)},
         {QStringLiteral("restrictLanguages"), contents.restrictLanguages},
         {QStringLiteral("languages"), QJsonArray::fromStringList(contents.languages)},
+        {QStringLiteral("subtitles"), contents.subtitles}, {QStringLiteral("sounds"), contents.sounds},
+        {QStringLiteral("notes"), contents.notes}, {QStringLiteral("editSequences"), contents.editSequences},
+        {QStringLiteral("sourceReport"), contents.sourceReport}, {QStringLiteral("rightsReport"), contents.rightsReport}, {QStringLiteral("checkReport"), contents.checkReport},
+        {QStringLiteral("restrictSequenceVersions"), contents.restrictSequenceVersions},
+        {QStringLiteral("sequenceVersionIds"), QJsonArray::fromStringList(contents.sequenceVersionIds)},
         {QStringLiteral("sources"), sources}, {QStringLiteral("visualSources"), visualSources}, {QStringLiteral("files"), files},
-        {QStringLiteral("database"), databaseStamps}};
+        {QStringLiteral("databaseRevision"), databaseRevision},
+        {QStringLiteral("historyCount"), historyStamp.value(0).toLongLong()},
+        {QStringLiteral("historyRow"), historyStamp.value(1).toLongLong()},
+        {QStringLiteral("databaseSchemaVersion"), schemaVersion.value(0).toInt()}};
     const auto token = QString::fromLatin1(QCryptographicHash::hash(
         QJsonDocument(signature).toJson(QJsonDocument::Compact), QCryptographicHash::Sha256).toHex());
     if (inspectionCancelled(cancelled, error)) return {};

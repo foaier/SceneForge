@@ -19,7 +19,12 @@ ProjectPackageContents packageContents(const QVariantMap& options)
         selected(QStringLiteral("storyboard")), selected(QStringLiteral("visualReferences")),
         selected(QStringLiteral("versions")), selected(QStringLiteral("media")),
         options.value(QStringLiteral("restrictLanguages")).toBool(),
-        options.value(QStringLiteral("languages")).toStringList()};
+        options.value(QStringLiteral("languages")).toStringList(),
+        selected(QStringLiteral("subtitles")), selected(QStringLiteral("sounds")),
+        selected(QStringLiteral("notes")), selected(QStringLiteral("editSequences")),
+        options.value(QStringLiteral("restrictSequenceVersions")).toBool(),
+        options.value(QStringLiteral("sequenceVersionIds")).toStringList(),
+        selected(QStringLiteral("sourceReport")), selected(QStringLiteral("rightsReport")), selected(QStringLiteral("checkReport"))};
 }
 } // 匿名命名空间
 
@@ -50,6 +55,15 @@ QStringList ProjectController::projectPackageLanguages() const
         append(item.details.value(QStringLiteral("sourceLanguage")).toString());
         append(item.details.value(QStringLiteral("targetLanguage")).toString());
     }
+    return result;
+}
+
+QVariantList ProjectController::projectPackageSequences() const
+{
+    QVariantList result;
+    for (const auto& sequence : m_draft.editSequences)
+        result.append(QVariantMap{{"versionId", sequence.versionId}, {"name", sequence.name},
+            {"language", sequence.language}, {"episodeId", sequence.episodeId}});
     return result;
 }
 

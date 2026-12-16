@@ -4,6 +4,7 @@
 
 #include <QString>
 #include <QStringList>
+#include <QSet>
 #include <functional>
 
 namespace sceneforge::project {
@@ -21,7 +22,23 @@ struct ProjectPackageContents final {
     // 限定到明确选择的语言。false 保持旧调用的“全部语言”行为。
     bool restrictLanguages = false;
     QStringList languages;
+    bool subtitles = true;
+    bool sounds = true;
+    bool notes = true;
+    bool editSequences = true;
+    bool restrictSequenceVersions = false;
+    QStringList sequenceVersionIds;
+    bool sourceReport = true;
+    bool rightsReport = true;
+    bool checkReport = true;
+    bool usesMediaAllowlist() const {
+        return restrictLanguages || !subtitles || !sounds || !notes || !editSequences || restrictSequenceVersions;
+    }
 };
+
+// 预览在一致的临时数据库副本上执行与正式打包完全相同的范围筛选。
+bool inspectPackageMediaScope(const QString& root, const ProjectPackageContents& contents,
+    QSet<QString>* paths, QString* error);
 
 class ProjectPackageService final {
 public:

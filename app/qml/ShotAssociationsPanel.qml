@@ -273,9 +273,9 @@ ColumnLayout {
     FileDialog {
         id: mediaFileDialog
         objectName: "shotMediaFileDialog"
-        fileMode: FileDialog.OpenFile
+        fileMode: FileDialog.OpenFiles
         title: qsTr("选择媒体素材")
-        onAccepted: panel.projects.importShotMediaAsset(
-            panel.shot.id, panel.pendingMediaType, selectedFile, panel.pendingMediaUsage)
+        onAccepted: panel.projects.importShotMediaAssets(
+            panel.shot.id, panel.pendingMediaType, selectedFiles, panel.pendingMediaUsage)
     }
 }

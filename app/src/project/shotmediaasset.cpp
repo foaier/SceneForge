@@ -1,4 +1,5 @@
 #include "shotmediaasset.h"
+#include "trustderivation.h"
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -199,6 +200,9 @@ bool storeShotMediaAsset(const QString& projectRoot,
         return false;
     }
     *asset = stored;
+    if (!preserveTrustDerivation(sourcePath, destination.fileName(), stored.sha256, error)) {
+        QFile::remove(destination.fileName()); return false;
+    }
     if (error != nullptr) {
         error->clear();
     }

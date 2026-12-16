@@ -1,4 +1,5 @@
 #include "editsequencestore.h"
+#include "editsequencehistorystore.h"
 #include "projectpackageservice.h"
 #include "dialoguelinestore.h"
 #include "soundcuestore.h"
@@ -6,6 +7,8 @@
 #include "projectpackageinspection.h"
 #include "projectpackagemanifest.h"
 #include "projectpackagecontrol.h"
+#include "trustrecordstore.h"
+#include "trustpackage.h"
 #include "../platform/librarypathvalidator.h"
 
 #include <QCryptographicHash>
@@ -109,6 +112,7 @@ bool filterDialogueLanguages(QSqlDatabase& database, const ProjectPackageContent
     if (!database.tables().contains(QStringLiteral("dialogue_lines"))) return true;
     struct Row { QString id; QJsonObject data; };
     QList<Row> rows;
+    QStringList excludedLineIds;
     QSqlQuery select(database);
     if (!select.exec(QStringLiteral("SELECT line_id,data_json FROM dialogue_lines ORDER BY rowid"))) {
         assignError(error, QStringLiteral("无法读取资料包对白语言范围：") + select.lastError().text());
@@ -123,6 +127,8 @@ bool filterDialogueLanguages(QSqlDatabase& database, const ProjectPackageContent
         const auto object = document.object();
         if (languageSelected(object.value(QStringLiteral("language")).toString(), contents))
             rows.append({select.value(0).toString(), object});
+        else
+            excludedLineIds.append(select.value(0).toString());
     }
     if (select.lastError().isValid()) {
         assignError(error, QStringLiteral("读取资料包对白语言范围失败：") + select.lastError().text());
@@ -152,6 +158,7 @@ bool filterDialogueLanguages(QSqlDatabase& database, const ProjectPackageContent
         if (!originalId.isEmpty() && !retainedLineIds.contains(originalId)) {
             row.data.insert(QStringLiteral("originalLineId"), QString{});
             row.data.insert(QStringLiteral("originalText"), QString{});
+            row.data.insert(QStringLiteral("translationStatus"), QStringLiteral("not_applicable"));
         }
         const QString sourceLanguage = row.data.value(QStringLiteral("sourceLanguage")).toString();
         const QString sourceVersion = row.data.value(QStringLiteral("sourceVersionId")).toString();
@@ -193,8 +200,7 @@ bool filterDialogueLanguages(QSqlDatabase& database, const ProjectPackageContent
         }
         retainedIds.insert(row.id);
     }
-    for (const auto& id : retainedLineIds) {
-        if (retainedIds.contains(id)) continue;
+    for (const auto& id : excludedLineIds) {
         remove.bindValue(0, id);
         if (!remove.exec()) {
             assignError(error, QStringLiteral("无法排除未选择语言的对白：") + remove.lastError().text());
@@ -603,6 +609,7 @@ bool copyPersistentFiles(const QString& sourceRoot, const QString& packageRoot,
             || relative.startsWith(QStringLiteral("project.sqlite-"))
             || relative == QStringLiteral(".sceneforge.lock")
             || relative == kPackageNoticeFile
+            || relative.startsWith(QStringLiteral("trust-reports/"))
             || relative.startsWith(QStringLiteral("temp/"))
             || relative.startsWith(QStringLiteral("thumbnails/"))) {
             continue;
@@ -658,6 +665,66 @@ bool snapshotDatabase(const QString& sourceDatabasePath,
     return success;
 }
 
+bool filterDeliveryContents(QSqlDatabase& database, const ProjectPackageContents& contents, QString* error)
+{
+    const bool filtered = !contents.subtitles || !contents.sounds || !contents.notes
+        || !contents.editSequences || contents.restrictSequenceVersions;
+    if (!filtered) return true;
+    const auto execute = [&](const QString& sql) {
+        QSqlQuery query(database);
+        if (query.exec(sql)) return true;
+        assignError(error, QStringLiteral("无法筛选交付资料范围：") + query.lastError().text());
+        return false;
+    };
+    if (!contents.sounds) {
+        if (!execute(QStringLiteral("UPDATE dialogue_lines SET data_json=json_remove(json_set(data_json,'$.audioCandidates',json('[]')),'$.speechPlan')"))
+            || !execute(QStringLiteral("DELETE FROM sound_cues"))
+            || !execute(QStringLiteral("DELETE FROM voice_profiles"))
+            || !execute(QStringLiteral("DELETE FROM voice_authorizations"))
+            || !execute(QStringLiteral("DELETE FROM shot_media_assets WHERE asset_id IN (SELECT asset_id FROM media_assets WHERE media_type='audio')"))
+            || !execute(QStringLiteral("DELETE FROM media_assets WHERE media_type='audio'"))) return false;
+    }
+    if (!contents.subtitles && (!execute(QStringLiteral("DELETE FROM subtitle_tracks"))
+        || !execute(QStringLiteral("DELETE FROM media_assets WHERE media_type='subtitle'")))) return false;
+    if (contents.subtitles && !contents.sounds) {
+        QList<SubtitleTrackDraft> tracks;
+        if (!loadSubtitleTracks(database, &tracks, error)) return false;
+        for (auto& track : tracks) {
+            for (auto& segment : track.segments) {
+                segment.dialogueId.clear(); segment.candidateId.clear(); segment.sourceSnapshot.clear(); segment.confirmedRevisionId.clear();
+            }
+            track.revisionId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        }
+        if (!saveSubtitleTracks(database, tracks, error)) return false;
+    }
+    QList<EditSequenceDraft> sequences;
+    if (!loadEditSequences(database, &sequences, error)) return false;
+    sequences.removeIf([&](const auto& sequence) {
+        return !contents.editSequences || (contents.restrictSequenceVersions
+            && !contents.sequenceVersionIds.contains(sequence.versionId));
+    });
+    QSet<QString> retained;
+    for (const auto& sequence : sequences) retained.insert(sequence.versionId);
+    for (auto& sequence : sequences) {
+        if (!retained.contains(sequence.parentVersionId)) sequence.parentVersionId.clear();
+        if (!contents.subtitles) sequence.subtitleBindings.clear();
+        if (!contents.notes) sequence.annotations.clear();
+        if (!contents.sounds) {
+            sequence.audioTracks.clear();
+            // 这些关系可能引用被移除的声音片段；不保留失效的锁定或同步关系。
+            sequence.groups.clear(); sequence.syncGroups.clear(); sequence.multicamGroups.clear();
+            sequence.productionRecords.clear(); sequence.lockedIds.clear();
+        }
+    }
+    // 项目历史没有逐类别的独立正文索引；精细范围包只保留筛选后的当前剪辑历史。
+    return saveEditSequences(database, sequences, error)
+        && resetSequenceHistoriesForPackage(database, sequences, error)
+        && execute(QStringLiteral("DELETE FROM content_history"))
+        && execute(QStringLiteral("DELETE FROM ai_generation_tasks"))
+        && execute(QStringLiteral("DELETE FROM quality_finding_reviews"))
+        && execute(QStringLiteral("DELETE FROM sequence_review_runs"));
+}
+
 bool applyPackageContents(const QString& databasePath,
                           const ProjectPackageContents& contents,
                           QString* errorMessage,
@@ -689,6 +756,8 @@ bool applyPackageContents(const QString& databasePath,
                     return false;
                 };
                 QString failure;
+                QVariantList trustRecords;
+                if (!captureTrustPackageRecords(database, &trustRecords, &failure)) { }
                 if (database.tables().contains(QStringLiteral("dialogue_lines"))) {
                     // 对白含来源快照和译文，必须与排除的剧本/版本一并清除。
                     if (!contents.storyAndScript && !execute(QStringLiteral("DELETE FROM dialogue_lines")))
@@ -834,6 +903,33 @@ bool applyPackageContents(const QString& databasePath,
                         contents.storyboard, contents.versions, &failure, true, contents.languages)) {
                     // 白名单对白确定后，再移除引用未选语言对白的字幕段。
                 }
+                if (failure.isEmpty() && !filterDeliveryContents(database, contents, &failure)) {
+                    // 细分范围与大类、语言筛选处于同一事务。
+                }
+                if (failure.isEmpty() && !restoreFilteredTrustRecords(database, contents, trustRecords, &failure)) { }
+                if (failure.isEmpty() && contents.usesMediaAllowlist()) {
+                    languageMediaPaths->clear();
+                    QSqlQuery assets(database);
+                    if (!assets.exec(QStringLiteral("SELECT relative_path FROM media_assets"))) failure = assets.lastError().text();
+                    while (failure.isEmpty() && assets.next()) {
+                        const auto path = assets.value(0).toString().replace(QLatin1Char('\\'), QLatin1Char('/'));
+                        if (isSafePackageRelativePath(path, nullptr)) languageMediaPaths->insert(path);
+                    }
+                    if (assets.lastError().isValid()) failure = assets.lastError().text();
+                    if (failure.isEmpty() && contents.visualReferences) {
+                        QSqlQuery references(database);
+                        if (!references.exec(QStringLiteral("SELECT assets_json FROM visual_references"))) failure = references.lastError().text();
+                        while (failure.isEmpty() && references.next()) {
+                            const auto document = QJsonDocument::fromJson(references.value(0).toString().toUtf8());
+                            if (!document.isArray()) { failure = QStringLiteral("图片来源清单损坏。"); break; }
+                            for (const auto& item : document.array()) {
+                                const auto path = item.toObject().value(QStringLiteral("path")).toString().replace(QLatin1Char('\\'), QLatin1Char('/'));
+                                if (isSafePackageRelativePath(path, nullptr)) languageMediaPaths->insert(path);
+                            }
+                        }
+                        if (references.lastError().isValid()) failure = references.lastError().text();
+                    }
+                }
                 const bool includesAllContent = contents.storyAndScript
                     && contents.creativeBible && contents.storyboard
                     && contents.visualReferences && includeVersions;
@@ -963,7 +1059,7 @@ bool rewriteRestoredIdentity(const QString& databasePath,
             const bool consentReady = !database.tables().contains(QStringLiteral("voice_authorizations"))
                 || resetVoiceConsent.exec(QStringLiteral("UPDATE voice_authorizations SET data_json=json_set(data_json,'$.confirmedDigest','','$.confirmedAt','')"));
             if (updateInfo.exec() && updateInfo.numRowsAffected() == 1
-                && updateHistory.exec() && consentReady) {
+                && updateHistory.exec() && consentReady && rebindTrustProject(database, sourceProjectId, projectId, errorMessage)) {
                 updateInfo.finish();
                 updateHistory.finish();
                 resetVoiceConsent.finish();
@@ -996,6 +1092,19 @@ bool rewriteRestoredIdentity(const QString& databasePath,
 }
 
 } // namespace
+
+bool inspectPackageMediaScope(const QString& root, const ProjectPackageContents& contents,
+    QSet<QString>* paths, QString* error)
+{
+    QTemporaryDir temporary;
+    if (!temporary.isValid()) {
+        assignError(error, QStringLiteral("无法创建资料包范围检查的临时目录。"));
+        return false;
+    }
+    const auto snapshot = QDir(temporary.path()).filePath(QStringLiteral("scope.sqlite"));
+    return snapshotDatabase(QDir(root).filePath(QStringLiteral("project.sqlite")), snapshot, error)
+        && applyPackageContents(snapshot, contents, error, paths);
+}
 
 static bool createPackageInternal(const ProjectInfo& project,
                                   const QString& packagePath,
@@ -1051,13 +1160,20 @@ static bool createPackageInternal(const ProjectInfo& project,
         if (expectedToken.isEmpty() && !control) return true;
         const auto inspected = inspectProjectPackage(project, contents, errorMessage,
             control ? control->cancelled : std::function<bool()>{});
-        if (cancelled() || inspected.isEmpty()) return false;
+        if (cancelled()) return false;
+        if (inspected.isEmpty()) {
+            if (errorMessage->isEmpty()) *errorMessage = QStringLiteral("无法完成资料包范围预览核验。");
+            return false;
+        }
         mediaBytes = inspected.value(QStringLiteral("mediaBytes")).toLongLong();
         if (expectedToken.isEmpty() || inspected.value(QStringLiteral("token")).toString() == expectedToken) return true;
         assignError(errorMessage, QStringLiteral("作品内容或媒体范围已变化，请重新预览资料包后确认。"));
         return false;
     };
-    if (!previewMatches()) return false;
+    if (!previewMatches()) {
+        if (errorMessage->isEmpty()) *errorMessage = QStringLiteral("资料包范围预览核验失败。");
+        return false;
+    }
     QTemporaryDir stage(targetPath + QStringLiteral(".partial-XXXXXX"));
     if (!stage.isValid()) {
         assignError(errorMessage, QStringLiteral("无法创建资料包临时目录。"));
@@ -1066,6 +1182,7 @@ static bool createPackageInternal(const ProjectInfo& project,
     const QString stagePath = stage.path();
     const auto fail = [&](QString message) {
         if (cancelled()) message = *errorMessage;
+        if (message.isEmpty()) message = QStringLiteral("资料包在“%1”阶段失败，未发布。").arg(phase);
         if (!stage.remove()) message += QStringLiteral(" 临时资料包清理失败，请检查：") + stagePath;
         assignError(errorMessage, message);
         return false;
@@ -1087,6 +1204,10 @@ static bool createPackageInternal(const ProjectInfo& project,
     }
     if (!appendFileRecord(databasePath, QStringLiteral("project.sqlite"), &files, errorMessage, checkpoint))
         return fail(*errorMessage);
+    QStringList trustReportFiles;
+    if (!writeTrustPackageReports(databasePath, stagePath, contents, &trustReportFiles, errorMessage)) return fail(*errorMessage);
+    for (const auto& relative : trustReportFiles)
+        if (!appendFileRecord(QDir(stagePath).filePath(relative), relative, &files, errorMessage, checkpoint)) return fail(*errorMessage);
     phase = includePersistentFiles ? QStringLiteral("复制并校验持久文件") : QStringLiteral("复制并校验媒体");
     processedBytes = 0;
     report(!includePersistentFiles && mediaBytes > 0 ? 0 : -1);
@@ -1094,13 +1215,13 @@ static bool createPackageInternal(const ProjectInfo& project,
     if ((includePersistentFiles && !copyPersistentFiles(sourceRoot, stagePath, &files, errorMessage, checkpoint))
         || (!includePersistentFiles && contents.media
             && !copyMediaDirectory(sourceRoot, stagePath, &files, errorMessage, contents.storyAndScript, contents.visualReferences,
-                contents.restrictLanguages, languageMediaPaths, checkpoint)))
+                contents.usesMediaAllowlist(), languageMediaPaths, checkpoint)))
         return fail(*errorMessage);
     phase = QStringLiteral("核验来源与打包范围");
     report(-1);
     if (cancelled()) return fail(*errorMessage);
     const QString existingNoticePath = QDir(sourceRoot).filePath(kPackageNoticeFile);
-    if (QFileInfo::exists(existingNoticePath)) {
+    if (QFileInfo::exists(existingNoticePath) && !contents.usesMediaAllowlist()) {
         const QString packageNoticePath = QDir(stagePath).filePath(kPackageNoticeFile);
         if (!QFileInfo(existingNoticePath).isFile() || QFileInfo(existingNoticePath).isSymLink()
             || !copyPackageFile(existingNoticePath, packageNoticePath, checkpoint, errorMessage)
@@ -1134,13 +1255,22 @@ static bool createPackageInternal(const ProjectInfo& project,
             {QStringLiteral("storyboard"), contents.storyboard},
             {QStringLiteral("visualReferences"), contents.visualReferences},
             {QStringLiteral("versions"), includeVersions},
+            {QStringLiteral("subtitles"), contents.storyAndScript && contents.subtitles},
+            {QStringLiteral("sounds"), contents.storyAndScript && contents.sounds},
+            {QStringLiteral("notes"), contents.notes},
+            {QStringLiteral("editSequences"), includeVersions && contents.storyboard && contents.editSequences},
             {QStringLiteral("media"), contents.media || includePersistentFiles},
             {QStringLiteral("persistentFiles"), includePersistentFiles}
+            ,{QStringLiteral("sourceReport"), contents.sourceReport}, {QStringLiteral("rightsReport"), contents.rightsReport}, {QStringLiteral("checkReport"), contents.checkReport}
         }},
         {QStringLiteral("languageScope"), QJsonObject{
             {QStringLiteral("restricted"), contents.restrictLanguages},
             {QStringLiteral("languages"), QJsonArray::fromStringList(contents.languages)},
-            {QStringLiteral("mixedLanguageHistoryIncluded"), !contents.restrictLanguages}
+            {QStringLiteral("mixedLanguageHistoryIncluded"), !contents.usesMediaAllowlist()}
+        }},
+        {QStringLiteral("sequenceScope"), QJsonObject{
+            {QStringLiteral("restricted"), contents.restrictSequenceVersions},
+            {QStringLiteral("versionIds"), QJsonArray::fromStringList(contents.sequenceVersionIds)}
         }},
         {QStringLiteral("files"), files},
         {QStringLiteral("sourceDocuments"), sourceDocuments},
@@ -1270,6 +1400,13 @@ bool ProjectPackageService::restorePackage(const QString& packagePath,
         omittedContents.append(QStringLiteral("媒体文件"));
     }
     const auto languageScope = manifest.value(QStringLiteral("languageScope")).toObject();
+    for (const auto& item : {qMakePair(QStringLiteral("subtitles"), QStringLiteral("字幕")),
+                            qMakePair(QStringLiteral("sounds"), QStringLiteral("独立声音与剪辑声音轨")),
+                            qMakePair(QStringLiteral("notes"), QStringLiteral("剪辑注释")),
+                            qMakePair(QStringLiteral("editSequences"), QStringLiteral("实际剪辑版本"))})
+        if (!wasIncluded(item.first)) omittedContents.append(item.second);
+    if (manifest.value(QStringLiteral("sequenceScope")).toObject().value(QStringLiteral("restricted")).toBool())
+        omittedContents.append(QStringLiteral("未选择的剪辑版本与混合类别修改历史"));
     if (languageScope.value(QStringLiteral("restricted")).toBool()) {
         const auto selectedLanguages = languageScope.value(QStringLiteral("languages")).toArray();
         omittedContents.append(selectedLanguages.isEmpty()

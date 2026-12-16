@@ -40,6 +40,7 @@ public:
                      QString* errorMessage);
     bool renameProject(const QString& name, QString* errorMessage);
     bool loadDraft(ProjectDraft* draft, QString* errorMessage) const;
+    QVariantMap trustCatalog(const ProjectDraft& draft, QString* error) const;
     bool setArchived(bool archived, QString* errorMessage);
     bool moveToTrash(QString* errorMessage, const platform::TrashOperation& operation = {});
     bool saveDraft(const ProjectDraft& draft,
@@ -54,6 +55,14 @@ public:
                                  const QJsonObject& snapshot,
                                  QString* errorMessage);
     QVariantMap loadQualityFindingReviews(QString* errorMessage) const;
+    QVariantMap trustRecords(const QString& scope, QString* error) const;
+    QVariantList trustRecordHistory(const QString& key, int offset, QString* error) const;
+    bool appendTrustRecord(const QString& scope, const QString& key, const QVariantMap& data,
+        const QString& expectedRecordId, QString* error);
+    bool appendDeliveryReview(const QVariantMap& report, QString* errorMessage);
+    QVariantList deliveryReviewHistory(QString* errorMessage) const;
+    QVariantMap deliveryPreferences(QString* errorMessage) const;
+    bool saveDeliveryPreferences(const QVariantMap& preferences, QString* errorMessage);
     bool replaceSequenceReviewRun(const QString& versionId, const QString& revisionId, qint64 firstFrame, qint64 endFrame,
         const QVariantList& findings, const QVariantMap& analysis, QString* errorMessage);
     QVariantMap loadSequenceReviewWorkspace(const QString& versionId, const QString& revisionId, QString* errorMessage) const;

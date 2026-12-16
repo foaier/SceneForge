@@ -55,6 +55,13 @@ bool decodeMediaFrames(const DecodedProbeRequest& request, const std::atomic_boo
         result.decoderId = probeRuntimeIdentity();
         result.attributes = {{"codec", QString::fromUtf8(implementation->name)}, {"decoderThreads", 2},
             {"container", QString::fromUtf8(format->iformat->name)}};
+        if (const auto* entry = av_dict_get(format->metadata, "sceneforge_provenance", nullptr, 0)) {
+            const QByteArray metadata(entry->value);
+            requireProbe(metadata.size() <= 65536, QStringLiteral("文件内来源标识超过可读取上限。"));
+            result.attributes.insert("sceneForgeProvenance", QString::fromUtf8(metadata));
+        }
+        if (const auto* profile = avcodec_profile_name(parameters->codec_id, parameters->profile))
+            result.attributes.insert("codecProfile", QString::fromUtf8(profile));
         AvProbeFrameFacts facts(stream, &result, request.trimAudioPadding);
         const auto receive = [&] {
             while (true) {

@@ -3,14 +3,17 @@
 #include "sequencemltaudiograph.h"
 #include "sequencemltvideograph.h"
 #include "sequenceexportplan.h"
+#include "sequenceexportprogress.h"
 #include "sequencerendersnapshot.h"
 #include "../platform/mediatemporarydirectory.h"
 
 #include <QFile>
 #include <QCryptographicHash>
 #include <QFileInfo>
-#include <QSaveFile>
 #include <QStorageInfo>
+#include <QImage>
+#include <QPainter>
+#include <QFontMetrics>
 #include <QtEndian>
 #include <algorithm>
 #include <array>
@@ -90,16 +93,20 @@ struct AvResources {
     }
 };
 
-class Mp4Writer final {
+class SequenceFileWriter final {
 public:
-    Mp4Writer(const QString& path, const SequenceExportPlan& plan, const SequenceExportOptions& options,
+    SequenceFileWriter(const QString& path, const SequenceExportPlan& plan, const SequenceExportOptions& options,
         QSize sequenceSize, const std::atomic_bool& cancelled)
         : m_path(path), m_plan(plan), m_cancelled(cancelled)
     {
-        const auto* videoCodec = avcodec_find_encoder_by_name("libopenh264");
-        const auto* audioCodec = avcodec_find_encoder(AV_CODEC_ID_AAC);
-        require(videoCodec && audioCodec, QStringLiteral("固定 FFmpeg 运行库缺少 OpenH264 或 AAC 编码器。"));
-        checkAv(avformat_alloc_output_context2(&m_av.format, nullptr, "mp4", path.toUtf8().constData()),
+        m_master = options.profile != QStringLiteral("mp4_h264");
+        const auto* encoder = options.profile == QStringLiteral("prores_422_hq") ? "prores_ks"
+            : options.profile == QStringLiteral("dnxhr_hqx") ? "dnxhd" : "libopenh264";
+        const auto* videoCodec = avcodec_find_encoder_by_name(encoder);
+        const auto* audioCodec = avcodec_find_encoder(m_master ? AV_CODEC_ID_PCM_S24LE : AV_CODEC_ID_AAC);
+        require(videoCodec && audioCodec, QStringLiteral("固定 FFmpeg 运行库缺少所选视频或声音编码器。"));
+        const auto container = sequenceExportContainer(options.profile).toUtf8();
+        checkAv(avformat_alloc_output_context2(&m_av.format, nullptr, container.constData(), path.toUtf8().constData()),
             QStringLiteral("无法建立 MP4 封装器。"));
         require(m_av.format != nullptr, QStringLiteral("无法分配 MP4 封装器。"));
 
@@ -108,7 +115,7 @@ public:
         require(m_av.video && m_av.videoStream, QStringLiteral("无法分配 H.264 输出流。"));
         auto* video = m_av.video;
         video->width = plan.encodedSize.width(); video->height = plan.encodedSize.height();
-        video->pix_fmt = AV_PIX_FMT_YUV420P;
+        video->pix_fmt = m_master ? AV_PIX_FMT_YUV422P10LE : AV_PIX_FMT_YUV420P;
         video->time_base = AVRational{plan.frameRate.denominator, plan.frameRate.numerator};
         video->framerate = AVRational{plan.frameRate.numerator, plan.frameRate.denominator};
         video->bit_rate = options.videoBitrate; video->thread_count = 2; video->gop_size = 50; video->max_b_frames = 0;
@@ -118,12 +125,16 @@ public:
         const auto sarDenominator = qint64(sequenceSize.height()) * plan.encodedSize.width();
         const auto divisor = std::gcd(sarNumerator, sarDenominator);
         video->sample_aspect_ratio = AVRational{int(sarNumerator / divisor), int(sarDenominator / divisor)};
-        video->profile = AV_PROFILE_H264_HIGH;
+        video->profile = options.profile == QStringLiteral("prores_422_hq") ? AV_PROFILE_PRORES_HQ
+            : options.profile == QStringLiteral("dnxhr_hqx") ? AV_PROFILE_DNXHR_HQX : AV_PROFILE_H264_HIGH;
         AVDictionary* videoOptions = nullptr;
-        av_dict_set(&videoOptions, "rc_mode", "bitrate", 0);
+        if (m_master) {
+            av_dict_set(&videoOptions, "profile", options.profile == QStringLiteral("prores_422_hq") ? "3" : "4", 0);
+            video->bit_rate = 0;
+        } else av_dict_set(&videoOptions, "rc_mode", "bitrate", 0);
         const int videoOpen = avcodec_open2(video, videoCodec, &videoOptions);
         av_dict_free(&videoOptions);
-        checkAv(videoOpen, QStringLiteral("无法启动 OpenH264 编码器。"));
+        checkAv(videoOpen, QStringLiteral("无法启动所选视频编码器。"));
         m_av.videoStream->time_base = video->time_base;
         m_av.videoStream->avg_frame_rate = video->framerate;
         m_av.videoStream->sample_aspect_ratio = video->sample_aspect_ratio;
@@ -134,10 +145,11 @@ public:
         m_av.audioStream = avformat_new_stream(m_av.format, nullptr);
         require(m_av.audio && m_av.audioStream, QStringLiteral("无法分配 AAC 输出流。"));
         auto* audio = m_av.audio;
-        audio->sample_rate = 48000; audio->sample_fmt = AV_SAMPLE_FMT_FLTP;
+        audio->sample_rate = 48000; audio->sample_fmt = m_master ? AV_SAMPLE_FMT_S32 : AV_SAMPLE_FMT_FLTP;
         audio->time_base = AVRational{1, 48000}; audio->bit_rate = 192000; audio->thread_count = 1;
         av_channel_layout_default(&audio->ch_layout, options.audioChannels);
-        AVDictionary* audioOptions = nullptr; av_dict_set(&audioOptions, "profile", "aac_low", 0);
+        AVDictionary* audioOptions = nullptr;
+        if (!m_master) av_dict_set(&audioOptions, "profile", "aac_low", 0);
         const int audioOpen = avcodec_open2(audio, audioCodec, &audioOptions);
         av_dict_free(&audioOptions);
         checkAv(audioOpen, QStringLiteral("无法启动 AAC 编码器。"));
@@ -146,6 +158,7 @@ public:
         checkAv(avcodec_parameters_from_context(m_av.audioStream->codecpar, audio), QStringLiteral("无法设置 AAC 输出参数。"));
         m_av.audioStream->codecpar->codec_tag = 0;
         m_av.audioStream->codecpar->initial_padding = audio->initial_padding;
+        if (!m_master) {
         require(audio->frame_size > 0 && audio->initial_padding >= 0,
             QStringLiteral("AAC 编码器没有提供可核验的帧与起始填充规格。"));
         const qint64 codedSamples = ((plan.audioSampleCount + audio->initial_padding + audio->frame_size - 1)
@@ -155,6 +168,7 @@ public:
             QStringLiteral("AAC 输出末帧填充无法按编码帧精确计算。"));
         m_audioTrailingPadding = int(trailingPadding);
         m_av.audioStream->codecpar->trailing_padding = m_audioTrailingPadding;
+        }
 
         m_av.videoFrame = av_frame_alloc(); m_av.audioFrame = av_frame_alloc(); m_av.packet = av_packet_alloc();
         require(m_av.videoFrame && m_av.audioFrame && m_av.packet, QStringLiteral("无法分配有界的成片编码缓冲。"));
@@ -172,13 +186,16 @@ public:
         require(m_av.scaler, QStringLiteral("无法建立 SDR Rec.709 编码转换。"));
         if (!(m_av.format->oformat->flags & AVFMT_NOFILE))
             checkAv(avio_open(&m_av.format->pb, path.toUtf8().constData(), AVIO_FLAG_WRITE), QStringLiteral("无法打开成片暂存文件。"));
-        AVDictionary* muxOptions = nullptr; av_dict_set(&muxOptions, "movflags", "+faststart", 0);
+        AVDictionary* muxOptions = nullptr;
+        av_dict_set(&muxOptions, "movflags", options.fileMetadata.isEmpty() ? "+faststart" : "+faststart+use_metadata_tags", 0);
+        if (!options.fileMetadata.isEmpty())
+            av_dict_set(&m_av.format->metadata, "sceneforge_provenance", options.fileMetadata.toUtf8().constData(), 0);
         const int header = avformat_write_header(m_av.format, &muxOptions); av_dict_free(&muxOptions);
         checkAv(header, QStringLiteral("无法写入 MP4 文件头。"));
         m_av.headerWritten = true;
     }
 
-    ~Mp4Writer()
+    ~SequenceFileWriter()
     {
         if (!m_keepOutput) QFile::remove(m_path);
     }
@@ -247,14 +264,14 @@ public:
             QStringLiteral("音画样本数量与导出计划不一致。"));
         if (m_audioBuffered > 0) {
             const int valid = m_audioBuffered;
-            if (!(m_audioCodec->capabilities & AV_CODEC_CAP_SMALL_LAST_FRAME))
+            if (!m_master && !(m_audioCodec->capabilities & AV_CODEC_CAP_SMALL_LAST_FRAME))
                 raise(QStringLiteral("当前 AAC 编码器不支持精确末帧长度，已取消成片。"));
             flushAudioFrame(valid);
         }
         checkAv(avcodec_send_frame(m_av.video, nullptr), QStringLiteral("无法结束 H.264 视频编码。"));
         drain(m_av.video, m_av.videoStream);
         checkAv(avcodec_send_frame(m_av.audio, nullptr), QStringLiteral("无法结束 AAC 声音编码。"));
-        drain(m_av.audio, m_av.audioStream, true);
+        drain(m_av.audio, m_av.audioStream, !m_master);
         m_av.audio->trailing_padding = m_audioTrailingPadding;
         m_av.audioStream->codecpar->trailing_padding = m_audioTrailingPadding;
         m_av.audioStream->duration = av_rescale_q(m_audioSamples, AVRational{1, 48000}, m_av.audioStream->time_base);
@@ -278,7 +295,15 @@ private:
     {
         checkAv(av_frame_make_writable(m_av.audioFrame), QStringLiteral("AAC 帧缓冲不可写。"));
         m_av.audioFrame->nb_samples = count;
-        for (int channel = 0; channel < m_av.audio->ch_layout.nb_channels; ++channel)
+        const int channels = m_av.audio->ch_layout.nb_channels;
+        if (m_master) {
+            // PCM_S24LE consumes packed signed 32-bit samples and writes the high 24 bits.
+            for (int sample = 0; sample < count; ++sample) for (int channel = 0; channel < channels; ++channel) {
+                const auto value = std::clamp(double(m_audioPlanes[channel][sample]), -1.0, 1.0);
+                const qint32 converted = qint32(std::clamp(std::llround(value * 2147483648.0), -2147483648LL, 2147483647LL));
+                std::memcpy(m_av.audioFrame->data[0] + (sample * channels + channel) * 4, &converted, 4);
+            }
+        } else for (int channel = 0; channel < channels; ++channel)
             std::memcpy(m_av.audioFrame->data[channel], m_audioPlanes[channel].data(), size_t(count) * sizeof(float));
         m_av.audioFrame->pts = m_audioSamples - count;
         checkAv(avcodec_send_frame(m_av.audio, m_av.audioFrame), QStringLiteral("AAC 声音编码失败。"));
@@ -356,6 +381,7 @@ private:
     qint64 m_audioSamples = 0, m_videoFrames = 0;
     int m_audioTrailingPadding = 0;
     bool m_keepOutput = false;
+    bool m_master = false;
 };
 
 std::array<float, 2> sampleAt(const SequenceAudioBlock& block, qint64 offset, int channels)
@@ -370,12 +396,6 @@ std::array<float, 2> sampleAt(const SequenceAudioBlock& block, qint64 offset, in
     return sample;
 }
 
-bool writeProgress(const QString& path, qint64 done, qint64 total)
-{
-    QSaveFile file(path);
-    const auto bytes = QJsonDocument(QJsonObject{{"formatVersion", 1}, {"done", done}, {"total", total}}).toJson(QJsonDocument::Compact);
-    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit();
-}
 }
 
 bool renderSequenceExport(const SequenceExportRequest& request, const QByteArray& requestBytes,
@@ -392,7 +412,7 @@ bool renderSequenceExport(const SequenceExportRequest& request, const QByteArray
         if (!makeSequenceExportPlan(request.snapshot.sequence, request.options, &plan, &failure)) return fail(failure);
         require(!QFileInfo::exists(QDir(taskDirectory).filePath("output.mp4"))
             && !QFileInfo::exists(QDir(taskDirectory).filePath("output.mp4.part")), QStringLiteral("成片任务目标已存在，未覆盖。"));
-        require(writeProgress(QDir(taskDirectory).filePath("progress.json"), 0, plan.outputFrameCount),
+        require(writeSequenceExportProgress(QDir(taskDirectory).filePath("progress.json"), 0, plan.outputFrameCount, cancelled),
             QStringLiteral("无法创建成片进度记录。"));
 
         // The media graphs need a shared flag, while the controller owns its lifetime.
@@ -406,7 +426,7 @@ bool renderSequenceExport(const SequenceExportRequest& request, const QByteArray
         require(video.frameCount() == plan.sourceFrameCount && audio.contentSamples() == plan.audioSampleCount,
             QStringLiteral("序列引擎的实际音画范围与导出计划不一致。"));
 
-        Mp4Writer writer(QDir(taskDirectory).filePath("output.mp4.part"), plan, request.options,
+        SequenceFileWriter writer(QDir(taskDirectory).filePath("output.mp4.part"), plan, request.options,
             {request.snapshot.sequence.width, request.snapshot.sequence.height}, cancelled);
         const FrameTime audioClock(request.snapshot.sequence.frameRate);
         const FrameTime outputClock(plan.frameRate);
@@ -436,11 +456,31 @@ bool renderSequenceExport(const SequenceExportRequest& request, const QByteArray
             const auto sourceFrame = sequenceExportSourceFrame(plan, request.snapshot.sequence.frameRate, frame);
             require(sourceFrame >= 0 && video.readFrame(sourceFrame, &picture, &failure),
                 failure.isEmpty() ? QStringLiteral("无法读取计划中的序列画面。") : failure);
+            if (!request.options.visibleLabel.isEmpty()) {
+                // 标识直接画入最终帧，独立于可关闭的图卡/字幕轨；所有输出帧均保留。
+                QImage image(reinterpret_cast<uchar*>(picture.rgba64.data()), picture.width, picture.height,
+                    picture.width * 8, QImage::Format_RGBA64);
+                QPainter painter(&image); require(painter.isActive(), QStringLiteral("无法写入必需的画面来源提示。"));
+                QFont font(QStringLiteral("Microsoft YaHei")); font.setPixelSize(std::max(12, picture.height / 30)); font.setBold(true);
+                const int margin = std::max(2, picture.width / 60);
+                // 保留完整文字；不能以截断必需标识的方式交付过小画面。
+                while (font.pixelSize() > 8 && (QFontMetrics(font).horizontalAdvance(request.options.visibleLabel) > picture.width - margin * 4
+                    || QFontMetrics(font).height() + margin * 3 > picture.height)) font.setPixelSize(font.pixelSize() - 1);
+                painter.setFont(font); const QFontMetrics metrics(font);
+                require(metrics.horizontalAdvance(request.options.visibleLabel) <= picture.width - margin * 4
+                    && metrics.height() + margin * 3 <= picture.height, QStringLiteral("输出画面过小，无法完整呈现来源提示；请提高输出尺寸。"));
+                const int height = metrics.height() + margin;
+                const int width = metrics.horizontalAdvance(request.options.visibleLabel) + margin * 2;
+                const int y = request.options.labelPosition == "bottom" ? picture.height - height - margin : margin;
+                const QRect rect(margin, y, width, height);
+                painter.fillRect(rect, QColor(0, 0, 0, 230)); painter.setPen(Qt::white);
+                painter.drawText(rect, Qt::AlignCenter, request.options.visibleLabel); painter.end();
+            }
             writer.writeVideo(picture, frame);
             const auto audioBoundary = outputClock.sampleAt(frame + 1, 48000);
             consumeUntil(audioBoundary);
             if ((frame + 1) % 8 == 0 || frame + 1 == plan.outputFrameCount) {
-                require(writeProgress(QDir(taskDirectory).filePath("progress.json"), frame + 1, plan.outputFrameCount),
+                require(writeSequenceExportProgress(QDir(taskDirectory).filePath("progress.json"), frame + 1, plan.outputFrameCount, cancelled),
                     QStringLiteral("无法更新成片进度记录。"));
             }
         }
@@ -472,8 +512,9 @@ bool renderSequenceExport(const SequenceExportRequest& request, const QByteArray
             {"frameCount", plan.outputFrameCount}, {"width", plan.encodedSize.width()}, {"height", plan.encodedSize.height()},
             {"rateNumerator", plan.frameRate.numerator}, {"rateDenominator", plan.frameRate.denominator},
             {"audioSampleCount", plan.audioSampleCount}, {"audioSampleRate", 48000}, {"audioChannels", plan.outputAudioChannels},
-            {"colorSpace", "bt709"}, {"container", "mp4"}, {"videoCodec", "h264"}, {"audioCodec", "aac"}};
-        require(writeProgress(QDir(taskDirectory).filePath("progress.json"), plan.outputFrameCount, plan.outputFrameCount),
+            {"colorSpace", "bt709"}, {"container", sequenceExportContainer(plan.profile)},
+            {"videoCodec", sequenceExportVideoCodec(plan.profile)}, {"audioCodec", sequenceExportAudioCodec(plan.profile)}};
+        require(writeSequenceExportProgress(QDir(taskDirectory).filePath("progress.json"), plan.outputFrameCount, plan.outputFrameCount, cancelled),
             QStringLiteral("无法完成成片进度记录。"));
         *receipt = std::move(result);
         return true;

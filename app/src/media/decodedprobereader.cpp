@@ -8,7 +8,7 @@ bool readDecodedProbe(const QJsonObject& json, DecodedStreamProbe* output, QStri
 {
     if (error) error->clear();
     const auto fail = [&] { if (error) *error = QStringLiteral("媒体探测回执的字段、数值或修订不一致。"); return false; };
-    if (!output || QJsonDocument(json).toJson(QJsonDocument::Compact).size() > 16384) return fail();
+    if (!output || QJsonDocument(json).toJson(QJsonDocument::Compact).size() > 256 * 1024) return fail();
     DecodedStreamProbe p;
     p.sha256 = json["sha256"].toString(); p.revisionId = json["revisionId"].toString();
     p.decoderId = json["decoderId"].toString(); p.mediaType = json["mediaType"].toString();

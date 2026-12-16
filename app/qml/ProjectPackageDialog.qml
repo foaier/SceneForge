@@ -17,6 +17,8 @@ Dialog {
     property bool submitted: false
     property var packageLanguages: []
     property var languageSelections: ({})
+    property var packageSequences: []
+    property var sequenceSelections: ({})
     readonly property var hostWindow: contentItem.Window.window
     title: inspecting ? qsTr("正在检查资料包范围") : running ? qsTr("正在创建资料包")
         : hasPreview ? qsTr("确认资料包范围") : qsTr("选择资料包内容")
@@ -38,6 +40,10 @@ Dialog {
 
     function options() {
         var selectedLanguages = []
+        var selectedVersions = []
+        for (var v = 0; v < packageSequences.length; ++v)
+            if (sequenceSelections[packageSequences[v].versionId] !== false)
+                selectedVersions.push(packageSequences[v].versionId)
         for (var i = 0; i < packageLanguages.length; ++i) {
             var language = packageLanguages[i]
             if (languageSelections[language] !== false) selectedLanguages.push(language)
@@ -45,7 +51,10 @@ Dialog {
         return { storyAndScript: story.checked, creativeBible: bible.checked,
             storyboard: storyboard.checked, visualReferences: references.checked,
             versions: versions.checked && story.checked, media: media.checked,
-            restrictLanguages: true, languages: selectedLanguages }
+            subtitles: subtitles.checked, sounds: sounds.checked, notes: notes.checked,
+            sourceReport: sourceReport.checked, rightsReport: rightsReport.checked, checkReport: checkReport.checked,
+            editSequences: sequences.checked, restrictSequenceVersions: selectedVersions.length !== packageSequences.length, sequenceVersionIds: selectedVersions,
+            restrictLanguages: !allLanguages.checked, languages: allLanguages.checked ? [] : selectedLanguages }
     }
     function invalidate() {
         if (acknowledged) acknowledged.checked = false
@@ -86,6 +95,8 @@ Dialog {
         for (var i = 0; i < packageLanguages.length; ++i)
             selections[packageLanguages[i]] = true
         languageSelections = selections
+        packageSequences = projects.projectPackageSequences()
+        sequenceSelections = ({})
         story.forceActiveFocus(Qt.PopupFocusReason)
     }
     onAboutToHide: { if (projects.packageCreateBusy) projects.cancelProjectPackage(); invalidate() }
@@ -133,7 +144,7 @@ Dialog {
                     CheckBox {
                         id: story
                         objectName: "packageStoryCheck"
-                        text: qsTr("故事与剧本（含简报、场次、正文、对白、字幕与声音记录）")
+                        text: qsTr("故事与剧本（含简报、场次、正文、对白）")
                         checked: true
                         onCheckedChanged: {
                             if (!checked) versions.checked = false
@@ -176,6 +187,56 @@ Dialog {
                         wrapMode: Text.Wrap
                     }
                     CheckBox {
+                        id: subtitles
+                        objectName: "packageSubtitlesCheck"
+                        text: qsTr("字幕轨与字幕文件")
+                        checked: true
+                        enabled: story.checked
+                        onCheckedChanged: dialog.invalidate()
+                    }
+                    CheckBox {
+                        id: sounds
+                        objectName: "packageSoundsCheck"
+                        text: qsTr("独立声音、配音候选与剪辑声音轨（视频内嵌声音保留）")
+                        checked: true
+                        enabled: story.checked
+                        onCheckedChanged: dialog.invalidate()
+                    }
+                    CheckBox { id: sourceReport; objectName: "packageSourceReportCheck"; text: qsTr("附加来源清单报告"); checked: true; onCheckedChanged: dialog.invalidate() }
+                    CheckBox { id: rightsReport; objectName: "packageRightsReportCheck"; text: qsTr("附加授权汇总报告"); checked: true; onCheckedChanged: dialog.invalidate() }
+                    CheckBox { id: checkReport; objectName: "packageCheckReportCheck"; text: qsTr("附加检查报告"); checked: true; onCheckedChanged: dialog.invalidate() }
+                    CheckBox {
+                        id: notes
+                        objectName: "packageNotesCheck"
+                        text: qsTr("剪辑注释")
+                        checked: true
+                        onCheckedChanged: dialog.invalidate()
+                    }
+                    CheckBox {
+                        id: sequences
+                        objectName: "packageSequencesCheck"
+                        text: qsTr("实际剪辑版本（逐版本选择，再按语言筛选）")
+                        checked: true
+                        enabled: story.checked && storyboard.checked && versions.checked
+                        onCheckedChanged: dialog.invalidate()
+                    }
+                    Repeater {
+                        model: dialog.packageSequences
+                        delegate: CheckBox {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            text: modelData.name + " · " + modelData.language + " · " + modelData.episodeId
+                            checked: dialog.sequenceSelections[modelData.versionId] !== false
+                            enabled: sequences.checked && sequences.enabled
+                            onToggled: {
+                                var next = Object.assign({}, dialog.sequenceSelections)
+                                next[modelData.versionId] = checked
+                                dialog.sequenceSelections = next
+                                dialog.invalidate()
+                            }
+                        }
+                    }
+                    CheckBox {
                         id: media
                         objectName: "packageMediaCheck"
                         text: qsTr("媒体文件（原始、生成和派生素材）")
@@ -187,9 +248,13 @@ Dialog {
                         text: qsTr("语言范围（对白、剧本版本、字幕、声音设定、配音候选、剪辑版本与本地化词条）")
                         wrapMode: Text.Wrap
                     }
+                    CheckBox { id: allLanguages; objectName: "packageAllLanguagesCheck"
+                        text: qsTr("全部语言（保留跨语言来源和历史）"); checked: true
+                        onCheckedChanged: dialog.invalidate() }
                     Flow {
                         Layout.fillWidth: true
                         spacing: 10
+                        enabled: !allLanguages.checked
                         Repeater {
                             model: dialog.packageLanguages
                             CheckBox {

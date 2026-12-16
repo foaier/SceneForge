@@ -7,6 +7,7 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
+#include <QJsonDocument>
 #include <QProcess>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -124,10 +125,31 @@ void inspect(const QString& worker, const QString& encoder)
     require(custom != customPresets.cend() && custom->toMap().value("status").toString() == "user_custom",
         "custom preset did not persist as user-defined");
     QVariantMap revisedTarget = target(); revisedTarget.insert("width", 1920); revisedTarget.insert("height", 1080);
+    revisedTarget.insert("duration", "60 秒"); revisedTarget.insert("fileSize", "100 MiB");
+    revisedTarget.insert("subtitleSafeArea", "底部 10%"); revisedTarget.insert("aiLabel", "客户交付标识说明");
     require(i.saveCustomDeliveryPreset(customId, QStringLiteral("客户审片修订"), revisedTarget,
         QStringLiteral("海外"), QStringLiteral("客户交付"), QStringLiteral("成片")) == customId,
         "could not update a custom delivery preset");
     customPresets = i.deliveryPresets();
+    bool foundLimit = false;
+    for (const auto& item : customPresets) if (item.toMap().value("id") == customId)
+        for (const auto& field : item.toMap().value("fields").toList())
+            foundLimit |= field.toMap().value("key") == "duration" && field.toMap().value("value") == "60 秒"
+                && field.toMap().value("category") == "user_custom";
+    require(foundLimit, "custom delivery limits were discarded or mislabeled as platform rules");
+    QSettings legacySettings;
+    QVariantMap legacyPreset = customPresets.last().toMap();
+    legacyPreset.insert("id", "custom-legacy"); legacyPreset.insert("label", "Legacy local preset");
+    QVariantMap conflictingPreset = legacyPreset; conflictingPreset.insert("id", customId);
+    legacySettings.setValue("delivery/customPresets", QJsonDocument::fromVariant(QVariantList{legacyPreset, conflictingPreset}).toJson());
+    require(i.importLegacyDeliveryPresets() && i.importLegacyDeliveryPresets(), "legacy preset migration failed");
+    int legacyCount = 0;
+    for (const auto& value : i.deliveryPresets()) {
+        const auto item = value.toMap();
+        if (item.value("id") == "custom-legacy") ++legacyCount;
+        if (item.value("id") == customId) require(item.value("label") == QStringLiteral("客户审片修订"), "legacy import overwrote project preset");
+    }
+    require(legacyCount == 1 && legacySettings.contains("delivery/customPresets"), "migration duplicated preset or removed legacy settings");
     int customCount = 0;
     for (const auto& item : customPresets) if (item.toMap().value("id") == customId) ++customCount;
     require(customCount == 1 && i.setDeliveryPresetEnabled(customId, false), "custom preset update or deactivation failed");

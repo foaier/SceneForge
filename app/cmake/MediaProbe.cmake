@@ -18,7 +18,8 @@ add_library(sceneforge_sequence_probe STATIC src/platform/mediaworkerprocessguar
     src/media/sequencerendersnapshot.cpp src/media/sequencerendercodec.cpp
     src/media/sequencerenderrequest.cpp src/media/sequencemixsnapshot.cpp
     src/media/sequencepicture.cpp src/media/sequenceexportplan.cpp src/media/sequencepicturesnapshot.cpp src/media/sequencemulticamview.cpp
-    src/media/sequencepicturecache.cpp src/media/sequencecacheidentity.cpp src/media/sequenceexportrequest.cpp)
+    src/media/sequencepicturecache.cpp src/media/sequencecacheidentity.cpp src/media/sequenceexportrequest.cpp
+    src/media/sequenceexportprogress.cpp)
 set_target_properties(sceneforge_sequence_probe PROPERTIES AUTOMOC OFF)
 target_link_libraries(sceneforge_sequence_probe PUBLIC sceneforge_core sceneforge_probe_contract sceneforge_proxy_store)
 add_library(sceneforge_sequence_ui STATIC src/media/sequencesourcecontroller.h src/media/sequencesourcecontroller.cpp

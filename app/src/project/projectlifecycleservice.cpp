@@ -3,6 +3,9 @@
 #include "projectpackageservice.h"
 #include "projectpackagecontrol.h"
 #include "projectrepository.h"
+#include "../ai/aiserviceprofile.h"
+#include <QJsonDocument>
+#include <QJsonObject>
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -327,7 +330,25 @@ QVariantMap ProjectLifecycleService::removalPreview(const QString& libraryRoot,
     if (!openClosedProject(&repository, libraryRoot, projectPath, &project, errorMessage)) {
         return {};
     }
-    return inspectProject(project, errorMessage, cancelled, progress);
+    auto preview = inspectProject(project, errorMessage, cancelled, progress);
+    if (preview.isEmpty()) return {};
+    ProjectDraft draft;
+    if (!repository.loadDraft(&draft, errorMessage)) return {};
+    QVariantList sends;
+    for (const auto& task : draft.aiGenerationTasks) {
+        ai::AiServiceProfile service; service.endpoint = task.endpoint;
+        if (service.usesLoopbackEndpoint()) continue;
+        const auto manifest = QJsonDocument::fromJson(task.contextManifestJson.toUtf8()).object();
+        const auto disclosure = manifest.value("serviceDisclosure").toObject();
+        sends.append(QVariantMap{{"id", task.id}, {"service", task.serviceName}, {"purpose", task.operation},
+            {"target", task.targetTitle}, {"time", manifest.value("sendAttemptedAt").toString(task.createdAt)},
+            {"deletionChannel", disclosure.value("deletionChannel").toString(QStringLiteral("未知"))},
+            {"deletionLimits", disclosure.value("deletionLimits").toString(QStringLiteral("未知"))}});
+    }
+    preview.insert("externalSendRecords", sends);
+    preview.insert("externalSendRecordCount", sends.size());
+    preview.insert("privacyNotice", QStringLiteral("将一并移除作品内全部本地发送记录、请求正文、范围快照、候选及来源/授权历史。已有备份和其他资料包不变。移到回收站不保证安全擦除；不会自动删除第三方已接收的数据，也不会替您向服务方提交删除申请。"));
+    return preview;
 }
 
 bool ProjectLifecycleService::backupBeforeRemoval(const QString& libraryRoot,

@@ -13,11 +13,13 @@ Dialog {
     property bool stale: false
     property string localError: ""
     signal saved()
+    signal copied(string versionId)
     title: qsTr("剪辑版本规格")
     parent: Overlay.overlay; anchors.centerIn: parent; modal: true; focus: true
     width: Math.min(880, parent.width - 32); height: Math.min(850, parent.height - 32)
     palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
     palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
+    palette.placeholderText: "#A5A8AE"
     background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     function invalidate() {
         review = {}; delivery = {}; if (confirm) confirm.checked = false; localError = ""
@@ -43,7 +45,8 @@ Dialog {
         widthField.text = String(sequence.width); heightField.text = String(sequence.height)
         numerator.text = String(sequence.frameRate.numerator); denominator.text = String(sequence.frameRate.denominator)
         channels.currentIndex = (sequence.channels || 2) - 1; presets.currentIndex = 0; viewMode.currentIndex = 0
-        invalidate(); open()
+        copyFormat.checked = false; copyName.text = sequence.name + qsTr(" · 画幅副本")
+        invalidate(); refreshDeliveryPresets(""); open()
     }
     onClosed: inspector.reset()
     Connections {
@@ -63,12 +66,16 @@ Dialog {
         ColumnLayout {
             width: scroll.availableWidth; spacing: 8
             Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
-                text: qsTr("只修改当前版本，可撤销。需要独立改编时，可先返回并“复制为新版本”。尺寸与帧率不代表平台强制要求。") }
+                text: qsTr("可修改当前版本，或建立独立画幅副本。先预览规格变化，建立后播放检查主体、字幕和图卡；可在“画面效果”中逐片段调整变换和裁切。尺寸与帧率不代表平台强制要求。") }
+            CheckBox { id: copyFormat; objectName: "copySequenceWithFormat"; text: qsTr("建立独立画幅副本"); onCheckedChanged: dialog.invalidate() }
+            TextField { id: copyName; objectName: "sequenceFormatCopyName"; visible: copyFormat.checked; Layout.fillWidth: true
+                Accessible.name: qsTr("画幅副本名称"); placeholderText: Accessible.name; onTextEdited: dialog.invalidate() }
             ComboBox { id: presets; objectName: "sequenceFormatPreset"; Layout.fillWidth: true; textRole: "label"
                 Accessible.name: qsTr("常用画面尺寸")
                 model: [{label:qsTr("自定义尺寸"),w:0,h:0}, {label:qsTr("横屏 1920×1080"),w:1920,h:1080},
                     {label:qsTr("竖屏 1080×1920"),w:1080,h:1920}, {label:qsTr("方形 1080×1080"),w:1080,h:1080},
-                    {label:qsTr("横屏 UHD 3840×2160"),w:3840,h:2160}]
+                    {label:qsTr("横屏 UHD 3840×2160"),w:3840,h:2160},
+                    {label:qsTr("竖屏 2160×3840"),w:2160,h:3840}, {label:qsTr("方形 2160×2160"),w:2160,h:2160}]
                 onActivated: { if (currentIndex) { widthField.text = String(model[currentIndex].w); heightField.text = String(model[currentIndex].h) }; dialog.invalidate() }
             }
             RowLayout {
@@ -114,7 +121,20 @@ Dialog {
                     : qsTr("目标交付参考：仅用于规格对照，不修改当前设置，也不代表平台强制要求。") }
             ComboBox { id: deliveryPreset; objectName: "sequenceDeliveryPreset"; Layout.fillWidth: true; visible: Boolean(dialog.review.ready)
                 model: dialog.inspector.deliveryPresets(); textRole: "label"; valueRole: "id"; Accessible.name: qsTr("目标交付参考规格")
-                onActivated: { dialog.compareDelivery(); viewMode.currentIndex = 2 } }
+                onActivated: {
+                    dialog.compareDelivery(); viewMode.currentIndex = 2
+                    var item = model[currentIndex] || ({})
+                    customPresetName.text = item.status === "user_custom" ? item.label : ""
+                    customPresetRegion.text = item.region || ""; customPresetScene.text = item.scene || ""
+                    customPresetContentType.text = item.contentType || ""
+                    customDuration.text = ""; customFileSize.text = ""; customSafeArea.text = ""; customLabel.text = ""
+                    for (var field of (item.fields || [])) if (field.category === "user_custom") {
+                        if (field.key === "duration") customDuration.text = field.value
+                        if (field.key === "fileSize") customFileSize.text = field.value
+                        if (field.key === "subtitleSafeArea") customSafeArea.text = field.value
+                        if (field.key === "aiLabel") customLabel.text = field.value
+                    }
+                } }
             GroupBox {
                 Layout.fillWidth: true; visible: Boolean(dialog.review.ready)
                 title: qsTr("自定义发布参考（不会伪装成平台要求）")
@@ -128,6 +148,22 @@ Dialog {
                         Accessible.name: qsTr("适用场景"); placeholderText: qsTr("适用场景，例如：内部审片") }
                     TextField { id: customPresetContentType; objectName: "customDeliveryPresetContentType"; Layout.fillWidth: true
                         Accessible.name: qsTr("适用内容类型"); placeholderText: qsTr("适用内容类型") }
+                    TextField { id: customDuration; objectName: "customDeliveryDuration"; Layout.fillWidth: true; maximumLength: 1000
+                        Accessible.name: qsTr("自定义目标时长"); placeholderText: qsTr("目标时长，例如：不超过 60 秒（自定义）") }
+                    TextField { id: customFileSize; objectName: "customDeliveryFileSize"; Layout.fillWidth: true; maximumLength: 1000
+                        Accessible.name: qsTr("自定义文件大小"); placeholderText: qsTr("文件大小，例如：不超过 100 MiB（自定义）") }
+                    TextField { id: customSafeArea; objectName: "customDeliverySafeArea"; Layout.fillWidth: true; maximumLength: 1000
+                        Accessible.name: qsTr("自定义字幕安全区"); placeholderText: qsTr("字幕安全区，例如：底部留出 10%（自定义）") }
+                    TextField { id: customLabel; objectName: "customDeliveryLabel"; Layout.fillWidth: true; maximumLength: 1000
+                        Accessible.name: qsTr("自定义文件标识说明"); placeholderText: qsTr("文件标识说明（不改变规则适用性判断）") }
+                    Button {
+                        objectName: "importLegacyDeliveryPresets"; text: qsTr("导入旧版本机预设到当前作品")
+                        Accessible.description: qsTr("合并旧版应用保存的预设，保留当前作品中同名标识的已有设置。")
+                        onClicked: {
+                            if (dialog.inspector.importLegacyDeliveryPresets()) dialog.refreshDeliveryPresets("")
+                            else dialog.localError = qsTr("无法导入旧版预设，请确认作品可写。")
+                        }
+                    }
                     RowLayout {
                         Button {
                             objectName: "saveCustomDeliveryPreset"; text: qsTr("保存当前规格为自定义预设")
@@ -135,8 +171,11 @@ Dialog {
                                 && customPresetScene.text.trim().length > 0 && customPresetContentType.text.trim().length > 0
                             onClicked: {
                                 var currentId = String(deliveryPreset.currentValue || "")
+                                var format = dialog.values()
+                                format.duration = customDuration.text; format.fileSize = customFileSize.text
+                                format.subtitleSafeArea = customSafeArea.text; format.aiLabel = customLabel.text
                                 var id = dialog.inspector.saveCustomDeliveryPreset(currentId.indexOf("custom-") === 0 ? currentId : "",
-                                    customPresetName.text, dialog.values(), customPresetRegion.text, customPresetScene.text, customPresetContentType.text)
+                                    customPresetName.text, format, customPresetRegion.text, customPresetScene.text, customPresetContentType.text)
                                 if (!id) dialog.localError = qsTr("预设字段无效或无法保存，请检查尺寸、帧率、声道和适用信息。")
                                 else { dialog.localError = ""; dialog.refreshDeliveryPresets(id); viewMode.currentIndex = 2 }
                             }
@@ -175,14 +214,18 @@ Dialog {
                 }
             }
             CheckBox { id: confirm; objectName: "confirmSequenceFormat"; Layout.fillWidth: true
-                text: qsTr("已核对变化，确认修改当前版本"); Accessible.name: text
-                enabled: !dialog.stale && Boolean(dialog.review.ready) && (dialog.review.changes || []).length > 0 }
+                text: copyFormat.checked ? qsTr("已核对变化，确认建立独立画幅副本") : qsTr("已核对变化，确认修改当前版本"); Accessible.name: text
+                enabled: !dialog.stale && Boolean(dialog.review.ready) && (copyFormat.checked || (dialog.review.changes || []).length > 0) }
         }
     }
     footer: DialogButtonBox {
         Button { objectName: "saveSequenceFormat"; text: qsTr("应用规格"); enabled: confirm.enabled && confirm.checked && !dialog.projects.audioIoBusy
             onClicked: {
-                if (dialog.projects.changeEditSequenceFormat(dialog.baseline, dialog.values(), true)) { dialog.saved(); dialog.close() }
+                if (copyFormat.checked) {
+                    const version = dialog.projects.copyEditSequenceWithFormat(dialog.baseline, copyName.text, dialog.values(), true)
+                    if (version) { dialog.copied(version); dialog.close() }
+                    else dialog.localError = dialog.projects.errorMessage
+                } else if (dialog.projects.changeEditSequenceFormat(dialog.baseline, dialog.values(), true)) { dialog.saved(); dialog.close() }
                 else dialog.localError = dialog.projects.errorMessage
             } }
         Button { text: qsTr("取消"); onClicked: dialog.close() }

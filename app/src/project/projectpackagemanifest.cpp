@@ -98,6 +98,18 @@ bool readProjectPackageManifest(const QString& packageRoot,
     }
 
     QSet<QString> paths;
+    if (object.contains(QStringLiteral("sequenceScope"))) {
+        const auto scope = object.value(QStringLiteral("sequenceScope"));
+        if (!scope.isObject() || !scope.toObject().value(QStringLiteral("restricted")).isBool()
+            || !scope.toObject().value(QStringLiteral("versionIds")).isArray())
+            return fail(QStringLiteral("资料包剪辑版本范围无效。"));
+        QSet<QString> versions;
+        for (const auto& id : scope.toObject().value(QStringLiteral("versionIds")).toArray()) {
+            if (!id.isString() || QUuid::fromString(id.toString()).isNull() || versions.contains(id.toString()))
+                return fail(QStringLiteral("资料包剪辑版本范围包含无效或重复身份。"));
+            versions.insert(id.toString());
+        }
+    }
     qint64 total = 0;
     const QRegularExpression digestPattern(QStringLiteral("^[0-9a-f]{64}$"));
     qsizetype checked = 0;

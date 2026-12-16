@@ -61,6 +61,18 @@
 #include <cstring>
 #include <memory>
 
+// Deployed validation uses the bundled media tools rather than a developer SDK.
+static QString fixtureFfmpegExecutable()
+{
+    const auto bundled = QDir(QCoreApplication::applicationDirPath()).filePath("media-processing/ffmpeg.exe");
+    if (QFileInfo::exists(bundled)) return bundled;
+#ifdef SCENEFORGE_TEST_FFMPEG_EXECUTABLE
+    return QStringLiteral(SCENEFORGE_TEST_FFMPEG_EXECUTABLE);
+#else
+    return {};
+#endif
+}
+
 class ProjectUiTestCredentialStore final : public sceneforge::ai::AiCredentialStore {
 public:
     bool store(const QString& profileId, const QString& secret,
@@ -134,15 +146,15 @@ public:
             || qFromLittleEndian<quint16>(header.constData() + 20) != 1 || (channels != 1 && channels != 2)
             || rate != 48000 || qFromLittleEndian<quint16>(header.constData() + 34) != 16
             || bytes != quint32(info.size() - 44) || bytes % quint32(channels * 2)) return {{"ok", false}};
+        quint64 nonZeroSamples = 0; quint16 peakSample = 0; long double squareSum = 0;
 #ifdef SCENEFORGE_TEST_FFMPEG_EXECUTABLE
         QProcess decoder;
-        decoder.start(QStringLiteral(SCENEFORGE_TEST_FFMPEG_EXECUTABLE), {"-nostdin", "-hide_banner", "-v", "error", "-i", path,
+        decoder.start(fixtureFfmpegExecutable(), {"-nostdin", "-hide_banner", "-v", "error", "-i", path,
             "-map", "0:a:0", "-c:a", "pcm_s16le", "-f", "s16le", "pipe:1"});
         if (!decoder.waitForStarted(5000) || !decoder.waitForFinished(60000) || decoder.exitStatus() != QProcess::NormalExit
             || decoder.exitCode() != 0) return {{"ok", false}};
         const auto decoded = decoder.readAllStandardOutput();
         if (decoded.size() != int(bytes)) return {{"ok", false}};
-        quint64 nonZeroSamples = 0; quint16 peakSample = 0; long double squareSum = 0;
         for (qsizetype offset = 0; offset + 1 < decoded.size(); offset += 2)
         {
             const auto sample = qFromLittleEndian<qint16>(decoded.constData() + offset);
@@ -173,11 +185,26 @@ public:
             ? QVariantMap{{"ok", true}, {"object", document.object().toVariantMap()}} : QVariantMap{{"ok", false}};
     }
 
+    Q_INVOKABLE QVariantMap inspectEncodedAudio(const QString& path) const
+    {
+#ifdef SCENEFORGE_TEST_FFMPEG_EXECUTABLE
+        QProcess decoder;
+        decoder.start(fixtureFfmpegExecutable(), {"-nostdin", "-v", "error", "-i", path,
+            "-map", "0:a:0", "-t", "10", "-c:a", "pcm_s16le", "-f", "s16le", "pipe:1"});
+        if (!decoder.waitForStarted(5000) || !decoder.waitForFinished(30000) || decoder.exitCode() != 0) return {{"ok", false}};
+        const auto pcm = decoder.readAllStandardOutput(); int peak = 0;
+        for (qsizetype i = 0; i + 1 < pcm.size(); i += 2) peak = std::max(peak, std::abs(int(qFromLittleEndian<qint16>(pcm.constData() + i))));
+        return {{"ok", !pcm.isEmpty()}, {"peak", peak / 32768.0}};
+#else
+        return {{"ok", false}};
+#endif
+    }
+
     Q_INVOKABLE QVariantMap decodeVideoFramePng(const QString& path, const QString& imagePath) const
     {
 #ifdef SCENEFORGE_TEST_FFMPEG_EXECUTABLE
         QProcess decoder;
-        decoder.start(QStringLiteral(SCENEFORGE_TEST_FFMPEG_EXECUTABLE), {
+        decoder.start(fixtureFfmpegExecutable(), {
             QStringLiteral("-nostdin"), QStringLiteral("-hide_banner"), QStringLiteral("-v"), QStringLiteral("error"),
             QStringLiteral("-i"), path, QStringLiteral("-map"), QStringLiteral("0:v:0"), QStringLiteral("-frames:v"),
             QStringLiteral("1"), QStringLiteral("-f"), QStringLiteral("image2pipe"), QStringLiteral("-vcodec"),
@@ -266,7 +293,7 @@ public:
 #ifdef SCENEFORGE_TEST_FFMPEG_EXECUTABLE
         m_hdrVideoFixture = m_libraryDirectory->filePath(QStringLiteral("hdr-pq-fixture.mkv"));
         QProcess ffmpeg;
-        ffmpeg.start(QStringLiteral(SCENEFORGE_TEST_FFMPEG_EXECUTABLE), {
+        ffmpeg.start(fixtureFfmpegExecutable(), {
             QStringLiteral("-nostdin"), QStringLiteral("-hide_banner"), QStringLiteral("-v"), QStringLiteral("error"),
             QStringLiteral("-y"), QStringLiteral("-filter_threads"), QStringLiteral("1"), QStringLiteral("-threads"), QStringLiteral("2"),
             QStringLiteral("-f"), QStringLiteral("lavfi"), QStringLiteral("-i"), QStringLiteral("testsrc2=size=160x120:rate=25:duration=1"),
@@ -340,7 +367,7 @@ public:
         m_mediaExtractionController = std::make_unique<sceneforge::media::MediaExtractionController>(m_controller.get());
 #ifdef SCENEFORGE_TEST_FFMPEG_EXECUTABLE
         m_mediaProcessingController = std::make_unique<sceneforge::media::MediaProcessingController>(nullptr,
-            QStringLiteral(SCENEFORGE_TEST_FFMPEG_EXECUTABLE));
+            fixtureFfmpegExecutable());
 #else
         m_mediaProcessingController = std::make_unique<sceneforge::media::MediaProcessingController>();
 #endif

@@ -32,6 +32,7 @@ public:
     Q_INVOKABLE QString saveCustomDeliveryPreset(const QString& presetId, const QString& label,
         const QVariantMap& format, const QString& region, const QString& scene, const QString& contentType);
     Q_INVOKABLE void restoreDeliveryPresets();
+    Q_INVOKABLE bool importLegacyDeliveryPresets();
     Q_INVOKABLE QVariantMap compareDelivery(const QVariantMap& baseline, const QVariantMap& values, const QString& presetId) const;
 signals:
     void changed();

@@ -677,7 +677,8 @@ TestCase {
         var nameField = findChild(appWindow, "bibleItemNameField")
         verify(typeCombo !== null)
         verify(nameField !== null)
-        compare(typeCombo.count, 9)
+        compare(typeCombo.count, 10)
+        compare(appWindow.bibleTypeLabel("localization_term"), "本地化词条")
         compare(appWindow.bibleCertaintyStatuses.length, 4)
         typeCombo.currentIndex = 3
         typeCombo.activated(3)
@@ -1067,9 +1068,15 @@ TestCase {
         capabilityBox.currentIndex = 1
         endpointField.text = "https://images.example/v1"
         modelField.text = "test-image-model"
+        var retention = findChild(dialog.contentItem, "serviceDisclosure_retention")
+        verify(retention !== null)
+        retention.text = "用户记录：保存 30 天"; retention.textEdited()
+        var training = findChild(dialog.contentItem, "serviceDisclosure_training")
+        training.text = "未知"; training.textEdited()
         saveButton.clicked()
         var imageServiceId = aiSettingsController.lastProfileId
         verify(imageServiceId.length > 0 && imageServiceId !== textServiceId)
+        compare(aiSettingsController.profiles.find(profile => profile.id === imageServiceId).disclosure.retention, "用户记录：保存 30 天")
         compare(aiSettingsController.profiles.find(function(profile) {
             return profile.id === imageServiceId
         }).networkScope, "external")

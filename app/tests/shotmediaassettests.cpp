@@ -227,6 +227,21 @@ void verifyImportReorderAndRestore()
             QStringLiteral("排除媒体文件的资料包未保留关系并呈现缺失状态。"));
 }
 
+void verifyBatchContinuesAfterFailure()
+{
+    QTemporaryDir root; ProjectController c;
+    require(c.setLibraryRoot(root.path()) && c.createProject("Batch", {}, "single_short") && c.createScene(), c.errorMessage());
+    require(c.createShot(c.scenes().first().toMap().value("id").toString()), c.errorMessage());
+    const auto shot = c.shots().first().toMap().value("id").toString();
+    QFile subtitle(root.filePath("valid.srt"));
+    require(subtitle.open(QIODevice::WriteOnly) && subtitle.write("1\n00:00:00,000 --> 00:00:01,000\n字幕\n") > 0, "fixture"); subtitle.close();
+    const auto result = c.importShotMediaAssets(shot, "subtitle", {QUrl::fromLocalFile(root.filePath("missing.srt")),
+        QUrl::fromLocalFile(subtitle.fileName()), QUrl::fromLocalFile(root.filePath("unsupported.exe"))}, "subtitle_reference");
+    require(result.size() == 3 && !result[0].toMap().value("success").toBool()
+        && result[1].toMap().value("success").toBool() && !result[2].toMap().value("success").toBool()
+        && c.mediaAssets().size() == 1 && !result[0].toMap().value("message").toString().isEmpty(), "batch did not retain per-file outcomes");
+}
+
 void verifyAudioUsageCanBeChangedAndRestored()
 {
     QTemporaryDir temporary;
@@ -392,6 +407,7 @@ int main(int argc, char* argv[])
     QCoreApplication application(argc, argv);
     try {
         verifyImportReorderAndRestore();
+        verifyBatchContinuesAfterFailure();
         verifyAudioUsageCanBeChangedAndRestored();
         verifySchemaMigration(QStringLiteral("迁移库21"), 21);
         verifySchemaMigration(QStringLiteral("迁移库20"), 20);

@@ -110,7 +110,7 @@ TestCase {
         addKnownVideo()
         var before = JSON.stringify(snapshot()), dialog = openExport()
         verify(dialog.planReady)
-        compare(dialog.planView.frameCount, 25); compare(dialog.planView.audioSampleCount, 48000)
+        compare(dialog.planView.frameCount, 30); compare(dialog.planView.audioSampleCount, 48000)
         compare(dialog.planView.width, 320); compare(dialog.planView.height, 180)
         prepareAndAcknowledge(dialog)
         compare(JSON.stringify(snapshot()), before)
@@ -121,11 +121,13 @@ TestCase {
         compare(sequenceExportController.status, "completed", sequenceExportController.message)
         var result = sequenceExportController.report
         var outputDigest = result.outputSha256
-        compare(result.encodedMedia.videoFrameCount, 25)
+        compare(result.encodedMedia.videoFrameCount, 30)
         compare(result.encodedMedia.width, 320); compare(result.encodedMedia.height, 180)
-        compare(result.encodedMedia.frameRateNumerator, 25); compare(result.encodedMedia.frameRateDenominator, 1)
+        compare(result.encodedMedia.frameRateNumerator, 30); compare(result.encodedMedia.frameRateDenominator, 1)
         compare(result.encodedMedia.audioSampleCount, 48000); compare(result.encodedMedia.audioSampleRate, 48000)
         compare(result.encodedMedia.audioChannels, 2); compare(result.encodedMedia.colorSpace, "bt709")
+        compare(result.encodedMedia.fileLabel || "", "")
+        compare(result.visibleLabelStatus, "optional_omitted")
         compare(result.encodedMedia.colorPrimaries, "bt709"); compare(result.encodedMedia.colorTransfer, "bt709")
         var outputPath = stem + ".mp4"
         verify(accessibilityTestProbe.localFileSize(outputPath) > 0)
@@ -145,6 +147,82 @@ TestCase {
         compare(accessibilityTestProbe.localFileSize(outputPath), exportedBytes)
     }
 
+    function test_requiredFileLabelsWrittenAndReadBack() {
+        addKnownVideo()
+        var asset = projectController.trustAssets.find(item => item.kind === "media")
+        var source = projectController.trustAssetSnapshot(asset.key)
+        verify(projectController.saveTrustRights(source, Object.assign({}, source.asset.userDeclaration, {origin: "ai_generated"})), projectController.errorMessage)
+        var before = JSON.stringify(snapshot()), dialog = openExport()
+        control(dialog.contentItem, "exportRequiredFileLabel").checked = true
+        control(dialog.contentItem, "exportRequiredVisibleLabel").checked = true
+        control(dialog.contentItem, "exportLabelRequirementSource").text = "测试交付约定 v1"
+        control(dialog.contentItem, "exportIncludeGraphics").checked = false
+        control(dialog.contentItem, "exportIncludeSubtitles").checked = false
+        dialog.updatePlan()
+        verify(dialog.deliveryWorkspace.labels.requiredFileLabel)
+        verify(!control(dialog.contentItem, "exportIncludeFileLabel").enabled)
+        prepareAndAcknowledge(dialog)
+        var mandatory = sequenceExportController.report.deliveryReview.findings.find(row => row.code === "file_label_unknown")
+        verify(mandatory && !mandatory.canIgnore)
+        verify(!sequenceExportController.reviewDeliveryFinding(mandatory.id, "ignored", "不得绕过"))
+        var stem = documentExportDirectory + "/required-label-" + Date.now()
+        verify(sequenceExportController.exportTo(localUrl(stem)))
+        tryCompare(sequenceExportController, "busy", false, 120000)
+        compare(sequenceExportController.status, "completed", sequenceExportController.message)
+        var result = sequenceExportController.report
+        compare(result.encodedMedia.fileLabelStatus, "read_back_matched")
+        compare(JSON.parse(result.encodedMedia.fileLabel).format, "sceneforge.provenance.v1")
+        compare(JSON.parse(result.encodedMedia.fileLabel).classification, "contains_ai_generated_or_assisted")
+        compare(result.visibleLabelStatus, "rendered_all_frames")
+        compare(result.contentCredentialStatus, "not_preserved_by_reencoding")
+        var framePath = documentImportScreenshotPath + ".required-label-frame.png"
+        verify(accessibilityTestProbe.decodeVideoFramePng(stem + ".mp4", framePath).ok)
+        compare(JSON.stringify(snapshot()), before)
+        control(dialog.contentItem, "exportRequiredFileLabel").checked = false
+        control(dialog.contentItem, "exportRequiredVisibleLabel").checked = false
+    }
+
+    function test_deliveryScopeSubtitleExchangeAndReviewReasons() {
+        addKnownVideo(); addKnownAudio()
+        verify(projectController.createSubtitleTrack("中文"))
+        var track = projectController.subtitleTracks[0].id
+        verify(projectController.createSubtitleSegment(projectController.subtitleTrackSnapshot(track),
+            {text: "交付字幕", speakerLabel: "旁白", kind: "dialogue", startMilliseconds: 100, endMilliseconds: 900}))
+        verify(projectController.bindEditSequenceSubtitles(snapshot(), "", track, 100, 900, 4800), projectController.errorMessage)
+        var before = JSON.stringify(snapshot().sequence), dialog = openExport()
+        control(dialog.contentItem, "exportIncludeSubtitles").checked = false
+        control(dialog.contentItem, "exportIncludeAudio").checked = false
+        control(dialog.contentItem, "exportIncludeGraphics").checked = false
+        control(dialog.contentItem, "exportIncludeCheckSummary").checked = false
+        prepareAndAcknowledge(dialog)
+        var check = sequenceExportController.report.deliveryReview
+        verify(check.current)
+        var ordinary = check.findings.find(row => row.canIgnore)
+        verify(ordinary)
+        verify(!sequenceExportController.reviewDeliveryFinding(ordinary.id, "ignored", ""))
+        verify(sequenceExportController.reviewDeliveryFinding(ordinary.id, "ignored", "已在自然素材外另行复核此合成测试"))
+        verify(!sequenceExportController.acknowledged)
+        sequenceExportController.setAcknowledged(true)
+        var stem = documentExportDirectory + "/delivery-scope-" + Date.now()
+        verify(sequenceExportController.exportSubtitlesTo(localUrl(stem + ".srt"), "srt"), sequenceExportController.message)
+        verify(sequenceExportController.exportSubtitlesTo(localUrl(stem + ".vtt"), "vtt"), sequenceExportController.message)
+        verify(!sequenceExportController.exportSubtitlesTo(localUrl(stem + ".srt"), "srt"))
+        verify(sequenceExportController.exportTo(localUrl(stem)))
+        tryCompare(sequenceExportController, "busy", false, 120000)
+        compare(sequenceExportController.status, "completed", sequenceExportController.message)
+        compare(JSON.stringify(snapshot().sequence), before)
+        var manifest = accessibilityTestProbe.readLocalJsonObject(stem + ".sceneforge.json")
+        verify(manifest.ok); verify(!manifest.object.deliveryReview)
+        compare(manifest.object.deliveryScope.subtitles, false)
+        compare(manifest.object.deliveryScope.audio, false)
+        compare(manifest.object.encodedMedia.audioSampleCount, 48000)
+        var sound = accessibilityTestProbe.inspectEncodedAudio(stem + ".mp4")
+        verify(sound.ok); verify(sound.peak < 0.0001, "排除声音后仍有可听信号")
+        verify(projectController.importSubtitleTrack(stem + ".vtt", "中文", "vtt"), projectController.errorMessage)
+        var imported = projectController.subtitleTracks[1].segments[0]
+        compare(imported.text, "交付字幕"); compare(imported.startMilliseconds, 100); compare(imported.endMilliseconds, 900)
+    }
+
     function test_cancelDoesNotPublishAnyPart() {
         addKnownVideo()
         var dialog = openExport(); prepareAndAcknowledge(dialog)
@@ -157,6 +235,40 @@ TestCase {
         compare(accessibilityTestProbe.localFileSize(stem + ".mp4"), -1)
         compare(accessibilityTestProbe.localFileSize(stem + ".sceneforge.json"), -1)
         compare(snapshot().sequence.videoTracks[0].clips.length, 1)
+    }
+
+    function test_professionalMasters_data() {
+        return [{tag: "ProRes422HQ", profile: "prores_422_hq", codec: "prores"},
+            {tag: "DNxHRHQX", profile: "dnxhr_hqx", codec: "dnxhd"}]
+    }
+    function test_professionalMasters(data) {
+        addKnownVideo(); addKnownAudio()
+        var before = JSON.stringify(snapshot()), dialog = openExport()
+        dialog.outputProfile = data.profile
+        control(dialog.contentItem, "exportIncludeFileLabel").checked = true
+        control(dialog.contentItem, "exportIncludeVisibleLabel").checked = true
+        dialog.updatePlan()
+        compare(dialog.planView.container, "mov")
+        compare(dialog.planView.audioCodec, "PCM 24-bit")
+        prepareAndAcknowledge(dialog)
+        var stem = documentExportDirectory + "/master-" + data.profile + "-" + Date.now()
+        verify(sequenceExportController.exportTo(localUrl(stem)))
+        tryCompare(sequenceExportController, "busy", false, 120000)
+        compare(sequenceExportController.status, "completed", sequenceExportController.message)
+        var result = sequenceExportController.report
+        compare(result.container, "mov"); compare(result.videoCodec, data.codec)
+        compare(result.audioCodec, "pcm_s24le")
+        compare(result.encodedMedia.fileLabelStatus, "read_back_matched")
+        compare(JSON.parse(result.encodedMedia.fileLabel).format, "sceneforge.provenance.v1")
+        compare(result.visibleLabelStatus, "rendered_all_frames")
+        compare(result.encodedMedia.audioSampleCount, 48000)
+        compare(result.encodedMedia.videoFrameCount, result.frameCount)
+        verify(accessibilityTestProbe.localFileSize(stem + ".mov") > 0)
+        compare(JSON.stringify(snapshot()), before)
+        verify(projectController.importShotMediaAsset(projectController.shots[0].id, "video", localUrl(stem + ".mov"), "video_reference"),
+            projectController.errorMessage)
+        var choices = sequenceSourceController.choices(snapshot(), "video")
+        verify(choices.length >= 2, "Professional master did not remain available for editing")
     }
 
     function test_extractedAudioProvenanceFlowsIntoSequenceExport() {
@@ -198,6 +310,9 @@ TestCase {
             return asset.mediaType === "audio" && asset.sha256 === extractionManifest.object.outputSha256
         })
         verify(extractedAudio)
+        var traced = projectController.trustAssetSnapshot("media:" + extractedAudio.id)
+        verify(traced.ready)
+        verify(traced.asset.sourceAssets.some(item => item.key === "media:" + originalAudio.id))
         var extractedChoice = sequenceSourceController.choices(snapshot(), "audio").find(function(choice) { return choice.assetId === extractedAudio.id })
         verify(extractedChoice)
         var audioTrack = snapshot().sequence.audioTracks[0]
@@ -366,7 +481,7 @@ TestCase {
         tryCompare(sequenceExportController, "busy", false, 120000)
         compare(sequenceExportController.status, "completed", sequenceExportController.message)
         var result = sequenceExportController.report
-        compare(result.encodedMedia.videoFrameCount, 25)
+        compare(result.encodedMedia.videoFrameCount, 30)
         compare(result.encodedMedia.colorSpace, "bt709")
         compare(result.encodedMedia.colorPrimaries, "bt709")
         compare(result.encodedMedia.colorTransfer, "bt709")

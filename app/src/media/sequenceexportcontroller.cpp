@@ -1,4 +1,6 @@
 #include "sequenceexportcontroller.h"
+#include "sequenceformatinspector.h"
+#include "subtitlecues.h"
 
 #include "decodedmediaprobeclient.h"
 #include "mediastreaminventory.h"
@@ -120,8 +122,9 @@ bool readWorkerReceipt(const QJsonObject& object, const QByteArray& requestBytes
         || object["rateNumerator"] != QJsonValue(plan.frameRate.numerator) || object["rateDenominator"] != QJsonValue(plan.frameRate.denominator)
         || object["audioSampleCount"] != QJsonValue(plan.audioSampleCount) || object["audioSampleRate"] != QJsonValue(48000)
         || object["audioChannels"] != QJsonValue(outputChannels) || object["colorSpace"] != QJsonValue("bt709")
-        || object["container"] != QJsonValue("mp4") || object["videoCodec"] != QJsonValue("h264")
-        || object["audioCodec"] != QJsonValue("aac") || !object["fileSha256"].isString()
+        || object["container"] != QJsonValue(sequenceExportContainer(plan.profile))
+        || object["videoCodec"] != QJsonValue(sequenceExportVideoCodec(plan.profile))
+        || object["audioCodec"] != QJsonValue(sequenceExportAudioCodec(plan.profile)) || !object["fileSha256"].isString()
         || !validDigest(object["fileSha256"].toString())) return failReceipt();
     *byteCount = bytes; *digest = object["fileSha256"].toString();
     return true;
@@ -129,7 +132,7 @@ bool readWorkerReceipt(const QJsonObject& object, const QByteArray& requestBytes
 
 bool verifyEncodedMedia(const QString& worker, const QString& path, const QByteArray& sha,
     qint64 size, const SequenceExportPlan& plan, int channels, const std::atomic_bool& cancelled,
-    QVariantMap* output, QString* error)
+    const QString& expectedFileMetadata, QVariantMap* output, QString* error)
 {
     DecodedProbeRequest request{path, QString::fromLatin1(sha.toHex()), size, 0, maximumOutputValidationMilliseconds, true};
     MediaStreamInventory inventory;
@@ -137,9 +140,13 @@ bool verifyEncodedMedia(const QString& worker, const QString& path, const QByteA
     int videoIndex = -1, audioIndex = -1;
     for (const auto& stream : inventory.streams) {
         if (stream.type == "video" && !stream.attachedPicture) {
+            if (stream.codec != sequenceExportVideoCodec(plan.profile))
+                return fail(error, QStringLiteral("成片视频编码与所选交付格式不符，未发布。"));
             if (videoIndex >= 0) return fail(error, QStringLiteral("成片包含多条视频流，未发布。"));
             videoIndex = stream.index;
         } else if (stream.type == "audio") {
+            if (stream.codec != sequenceExportAudioCodec(plan.profile))
+                return fail(error, QStringLiteral("成片声音编码与所选交付格式不符，未发布。"));
             if (audioIndex >= 0) return fail(error, QStringLiteral("成片包含多条声音流，未发布。"));
             audioIndex = stream.index;
         }
@@ -152,11 +159,17 @@ bool verifyEncodedMedia(const QString& worker, const QString& path, const QByteA
     request.streamIndex = audioIndex;
     request.trimAudioPadding = true;
     if (!probeMediaInWorker(worker, request, cancelled, &audio, error)) return false;
+    if (video.attributes.value("sceneForgeProvenance").toString() != expectedFileMetadata)
+        return fail(error, QStringLiteral("独立读取的文件内来源标识与交付要求不符，未发布成片。"));
     const auto attributes = video.attributes["video"].toObject();
+    if ((plan.profile == "prores_422_hq" && video.attributes["codecProfile"] != QJsonValue("HQ"))
+        || (plan.profile == "dnxhr_hqx" && video.attributes["codecProfile"] != QJsonValue("DNXHR HQX")))
+        return fail(error, QStringLiteral("成片的实际母版编码档次与所选 HQ/HQX 不符，未发布。"));
     if (video.mediaType != "video" || video.frameCount != plan.outputFrameCount
         || video.width != plan.encodedSize.width() || video.height != plan.encodedSize.height()
         || video.frameRate != plan.frameRate || !video.progressive || !video.constantFrameRate
-        || attributes["pixelFormat"] != QJsonValue("yuv420p") || attributes["colorSpace"] != QJsonValue("bt709")
+        || attributes["pixelFormat"] != QJsonValue(plan.profile == "mp4_h264" ? "yuv420p" : "yuv422p10le")
+        || attributes["colorSpace"] != QJsonValue("bt709")
         || attributes["colorPrimaries"] != QJsonValue("bt709") || attributes["colorTransfer"] != QJsonValue("bt709")
         || attributes["colorRange"] != QJsonValue("tv"))
         return fail(error, QStringLiteral("成片视频流的完整解码帧数、帧率、尺寸或 Rec.709 属性与计划不符。"));
@@ -169,7 +182,10 @@ bool verifyEncodedMedia(const QString& worker, const QString& path, const QByteA
         {"audioSampleCount", audio.sampleCount}, {"audioSampleRate", audio.sampleRate}, {"audioChannels", audio.channels},
         {"colorSpace", attributes["colorSpace"].toString()}, {"colorPrimaries", attributes["colorPrimaries"].toString()},
         {"colorTransfer", attributes["colorTransfer"].toString()}, {"colorRange", attributes["colorRange"].toString()},
-        {"videoSha256", video.sha256}, {"audioSha256", audio.sha256}};
+        {"pixelFormat", attributes["pixelFormat"].toString()}, {"codecProfile", video.attributes["codecProfile"].toString()},
+        {"videoSha256", video.sha256}, {"audioSha256", audio.sha256},
+        {"fileLabelStatus", expectedFileMetadata.isEmpty() ? "optional_omitted" : "read_back_matched"},
+        {"fileLabel", video.attributes.value("sceneForgeProvenance").toString()}};
     return true;
 }
 
@@ -237,7 +253,8 @@ struct SequenceExportController::Prepared {
     QVariantMap baseline;
     SequenceExportRequest request;
     SequenceExportPlan plan;
-    QVariantMap compatibility, report;
+    QVariantMap compatibility, report, deliveryTarget, deliveryReview, scope;
+    QList<SequenceSubtitleOverlay> deliverySubtitles;
     std::shared_ptr<SequenceMediaSession> session;
     bool requiresLimitedConfirmation = false, limitedConfirmed = false;
 };
@@ -291,6 +308,11 @@ bool SequenceExportController::parseOptions(const QVariantMap& values, SequenceE
     if (!ok) return fail(error, QStringLiteral("输出声道数无效。"));
     result.videoBitrate = values.value("videoBitrate", result.videoBitrate).toInt(&ok);
     if (!ok) return fail(error, QStringLiteral("H.264 目标码率无效。"));
+    if (values.contains("profile")) {
+        if (values.value("profile").metaType().id() != QMetaType::QString)
+            return fail(error, QStringLiteral("成片输出格式无效。"));
+        result.profile = values.value("profile").toString();
+    }
     *output = result;
     return true;
 }
@@ -312,6 +334,48 @@ QVariantMap SequenceExportController::plan(const QVariantMap& baseline, const QV
     return {{"ready", false}, {"error", QStringLiteral("请选择一个仍存在的剪辑版本。")}};
 }
 
+QVariantList SequenceExportController::deliveryPresets() const
+{
+    SequenceFormatInspector inspector(m_projects);
+    return inspector.deliveryPresets();
+}
+
+QVariantMap SequenceExportController::deliveryTarget(const QVariantMap& baseline, const QVariantMap& options) const
+{
+    const auto output = plan(baseline, options);
+    QVariantMap preset;
+    for (const auto& value : deliveryPresets()) if (value.toMap().value("id") == options.value("deliveryPresetId")) { preset = value.toMap(); break; }
+    return {{"preset", preset}, {"region", options.value("deliveryRegion", QStringLiteral("未指定"))},
+        {"requiredFileLabel", options.value("requiredFileLabel", false).toBool()},
+        {"requiredVisibleLabel", options.value("requiredVisibleLabel", false).toBool()},
+        {"includeFileLabel", options.value("includeFileLabel", false).toBool()},
+        {"includeVisibleLabel", options.value("includeVisibleLabel", false).toBool()},
+        {"labelPosition", options.value("labelPosition", "top")}, {"labelRequirementSource", options.value("labelRequirementSource", "")},
+        {"platform", preset.value("platform", preset.value("label", QStringLiteral("通用交付")))},
+        {"contentType", options.value("deliveryContentType", QStringLiteral("一般短视频"))},
+        {"scope", QVariantMap{{"subtitles", options.value("includeSubtitles", true)}, {"audio", options.value("includeAudio", true)},
+            {"graphics", options.value("includeGraphics", true)}, {"checkSummary", options.value("includeCheckSummary", true)}}},
+        {"output", QVariantMap{{"width", output.value("width")}, {"height", output.value("height")},
+            {"rateNumerator", output.value("frameRateNumerator")}, {"rateDenominator", output.value("frameRateDenominator")},
+            {"profile", options.value("profile", QStringLiteral("mp4_h264"))}, {"audioChannels", options.value("audioChannels")}}}};
+}
+
+QVariantMap SequenceExportController::deliveryHistory(const QVariantMap& baseline, const QVariantMap& options) const
+{
+    return m_projects->deliveryReviewWorkspace(baseline, deliveryTarget(baseline, options));
+}
+
+bool SequenceExportController::reviewDeliveryFinding(const QString& findingId, const QString& status, const QString& reason)
+{
+    if (busy() || !m_prepared || (m_status != "preview" && m_status != "confirmation_required")) return false;
+    if (!m_projects->reviewDeliveryFinding(m_prepared->baseline, m_prepared->deliveryTarget,
+        m_prepared->deliveryReview.value("recordId").toString(), findingId, status, reason)) return false;
+    auto review = m_projects->deliveryReviewWorkspace(m_prepared->baseline, m_prepared->deliveryTarget);
+    review.remove("history");
+    m_prepared->deliveryReview = review; m_prepared->report.insert("deliveryReview", review);
+    m_report.insert("deliveryReview", review); m_acknowledged = false; emit changed(); return true;
+}
+
 bool SequenceExportController::prepare(const QVariantMap& baseline, const QVariantMap& values)
 {
     if (busy()) return false;
@@ -328,6 +392,16 @@ bool SequenceExportController::prepare(const QVariantMap& baseline, const QVaria
     if (!makeSequenceExportPlan(*selected, options, &prepared->plan, &error)) return reject(error);
     prepared->baseline = baseline;
     prepared->request.options = options;
+    prepared->deliveryTarget = deliveryTarget(baseline, values);
+    prepared->scope = prepared->deliveryTarget.value("scope").toMap();
+    prepared->deliveryReview = m_projects->runDeliveryReview(baseline, prepared->deliveryTarget);
+    if (!prepared->deliveryReview.value("ready").toBool()) return reject(prepared->deliveryReview.value("error").toString());
+    if (prepared->deliveryReview.value("blocked").toBool()) return reject(QStringLiteral("交付预检查存在缺失素材或未满足的必需文件标识，请查看检查历史并修复。"));
+    const auto labels = prepared->deliveryReview.value("labels").toMap();
+    prepared->request.options.fileMetadata = labels.value("fileMetadata").toString();
+    prepared->request.options.visibleLabel = labels.value("visibleText").toString();
+    prepared->request.options.labelPosition = labels.value("position", "top").toString();
+    prepared->deliveryReview.remove("history");
     m_baseline = baseline; m_invalidated = false; m_timedOut = false;
     if (!m_projects->beginAudioIo()) return reject(m_projects->errorMessage());
     m_cancelled = std::make_shared<std::atomic_bool>(false);
@@ -340,6 +414,16 @@ bool SequenceExportController::prepare(const QVariantMap& baseline, const QVaria
                     workers.probe, *cancelled, &outcome->error)) return;
             prepared->session = session;
             if (!makeSequenceRenderSnapshot(*session, &prepared->request.snapshot, &outcome->error)) return;
+            prepared->deliverySubtitles = prepared->request.snapshot.subtitles;
+            // 仅改变本次渲染副本的可见/静音状态，保留时间范围及源版本。
+            if (!prepared->scope.value("subtitles").toBool()) {
+                prepared->request.snapshot.subtitles.clear();
+                for (auto& binding : prepared->request.snapshot.sequence.subtitleBindings) binding.visible = false;
+            }
+            if (!prepared->scope.value("audio").toBool())
+                for (auto& track : prepared->request.snapshot.sequence.audioTracks) track.muted = true;
+            if (!prepared->scope.value("graphics").toBool())
+                for (auto& track : prepared->request.snapshot.sequence.graphicTracks) track.visible = false;
             SequenceExportPlan actualPlan;
             if (!makeSequenceExportPlan(prepared->request.snapshot.sequence, prepared->request.options, &actualPlan, &outcome->error)
                 || actualPlan != prepared->plan) {
@@ -373,6 +457,8 @@ bool SequenceExportController::prepare(const QVariantMap& baseline, const QVaria
                     {"sourceMode", "original"}, {"rightsStatus", image.value("rightsStatus").toString()}});
             }
             report.insert("sources", sources);
+            report.insert("deliveryReview", prepared->deliveryReview);
+            report.insert("deliveryScope", prepared->scope);
             report.insert("provenanceNotice", QStringLiteral("随成片保存的 JSON 记录包含版本修订、来源摘要、所用原素材和登记的授权状态；授权状态沿用作品登记，不由导出推断。"));
             report.insert("workerReady", true);
             prepared->report = report;
@@ -402,7 +488,7 @@ bool SequenceExportController::canExport() const
 
 bool SequenceExportController::canExportAudio() const
 {
-    return !busy() && m_status == "preview" && m_prepared
+    return !busy() && m_status == "preview" && m_prepared && m_prepared->scope.value("audio").toBool()
         && (!m_prepared->requiresLimitedConfirmation || m_prepared->limitedConfirmed);
 }
 
@@ -417,17 +503,21 @@ bool SequenceExportController::exportTo(const QUrl& destination)
     if (!canExport()) { m_message = QStringLiteral("请先核验全部来源、确认有限支持提示并检查输出规格。 "); emit changed(); return false; }
     if (!destination.isLocalFile()) { m_message = QStringLiteral("成片只能保存到本机普通文件路径。 "); emit changed(); return false; }
     QFileInfo target(destination.toLocalFile());
-    if (target.suffix().isEmpty()) target.setFile(destination.toLocalFile() + QStringLiteral(".mp4"));
+    const auto extension = sequenceExportContainer(m_prepared->plan.profile);
+    if (target.suffix().isEmpty()) target.setFile(destination.toLocalFile() + QLatin1Char('.') + extension);
     const auto directory = QFileInfo(target.absolutePath()).canonicalFilePath();
     const auto manifestPath = QDir(target.absolutePath()).filePath(target.completeBaseName() + QStringLiteral(".sceneforge.json"));
     const QFileInfo manifest(manifestPath);
-    if (target.suffix().compare("mp4", Qt::CaseInsensitive) != 0 || target.exists() || target.isSymLink() || target.isJunction()
+    if (target.suffix().compare(extension, Qt::CaseInsensitive) != 0 || target.exists() || target.isSymLink() || target.isJunction()
         || directory.isEmpty() || QDir::cleanPath(target.absolutePath()) != QDir::cleanPath(directory)
         || manifest.exists() || manifest.isSymLink() || manifest.isJunction()) {
-        m_message = QStringLiteral("请选择已有本机目录中的新 .mp4 文件名；成片或同名来源记录均不会覆盖。 "); emit changed(); return false;
+        m_message = QStringLiteral("请选择已有本机目录中的新 .%1 文件名；成片或同名来源记录均不会覆盖。").arg(extension); emit changed(); return false;
     }
     project::ProjectInfo currentInfo; project::ProjectDraft currentDraft; QString error;
-    if (!m_projects->captureEditSequence(m_baseline, &currentInfo, &currentDraft, &error)
+    const auto review = m_projects->deliveryReviewWorkspace(m_baseline, m_prepared->deliveryTarget);
+    if (!review.value("current").toBool() || review.value("blocked").toBool()
+        || review.value("recordId") != m_prepared->deliveryReview.value("recordId")
+        || !m_projects->captureEditSequence(m_baseline, &currentInfo, &currentDraft, &error)
         || !m_prepared->session->matchesContext(currentInfo, currentDraft)) {
         m_status = "stale"; m_prepared.reset(); m_acknowledged = false;
         m_message = QStringLiteral("作品、版本或来源在预览后发生变化，请重新核验成片计划。 "); emit changed(); return false;
@@ -517,16 +607,21 @@ bool SequenceExportController::exportTo(const QUrl& destination)
             QVariantMap encodedMedia;
             const auto digestBytes = QByteArray::fromHex(outputDigest.toLatin1());
             if (!verifyEncodedMedia(workers.probe, filePath, digestBytes, outputBytes, prepared->plan,
-                prepared->request.options.audioChannels, *cancelled, &encodedMedia, &outcome->error)) return;
+                prepared->request.options.audioChannels, *cancelled, prepared->request.options.fileMetadata, &encodedMedia, &outcome->error)) return;
             if (!prepared->session->verifySources(*cancelled, &outcome->error) || cancelled->load()) {
                 if (cancelled->load()) outcome->cancelled = true;
                 return;
             }
             update(96, QStringLiteral("音画、原件和摘要已复核，正在写入来源记录并发布完整文件…"));
             QVariantMap report = prepared->report;
+            if (!prepared->scope.value("checkSummary").toBool()) report.remove("deliveryReview");
             report.insert("outputSha256", outputDigest); report.insert("outputBytes", outputBytes);
-            report.insert("encodedMedia", encodedMedia); report.insert("container", "mp4");
-            report.insert("videoCodec", "h264/openh264"); report.insert("audioCodec", "aac");
+            report.insert("encodedMedia", encodedMedia); report.insert("container", sequenceExportContainer(prepared->plan.profile));
+            report.insert("visibleLabelStatus", prepared->request.options.visibleLabel.isEmpty() ? "optional_omitted" : "rendered_all_frames");
+            report.insert("visibleLabelText", prepared->request.options.visibleLabel);
+            report.insert("contentCredentialStatus", "not_preserved_by_reencoding");
+            report.insert("videoCodec", sequenceExportVideoCodec(prepared->plan.profile));
+            report.insert("audioCodec", sequenceExportAudioCodec(prepared->plan.profile));
             report.insert("outputPath", outputPath);
             const auto manifestPath = QFileInfo(outputPath).absolutePath() + QLatin1Char('/')
                 + QFileInfo(outputPath).completeBaseName() + QStringLiteral(".sceneforge.json");
@@ -547,6 +642,34 @@ bool SequenceExportController::exportTo(const QUrl& destination)
     m_thread->start(); emit changed(); return true;
 }
 
+bool SequenceExportController::exportSubtitlesTo(const QUrl& destination, const QString& format)
+{
+    const auto reject = [&](const QString& message) { m_message = message; emit changed(); return false; };
+    if (busy() || !m_prepared || (m_status != "preview" && m_status != "completed")) return false;
+    if (!destination.isLocalFile() || (format != "srt" && format != "vtt")) return reject(QStringLiteral("请选择本机 SRT/VTT 输出路径。"));
+    project::ProjectInfo info; project::ProjectDraft draft; QString error;
+    if (!m_projects->captureEditSequence(m_baseline, &info, &draft, &error)
+        || !m_prepared->session->matchesContext(info, draft)) return reject(QStringLiteral("字幕或剪辑版本已变化，请重新预检查。"));
+    QList<SubtitleCue> cues;
+    for (const auto& overlay : m_prepared->deliverySubtitles) for (const auto& cue : overlay.cues)
+        cues.append({0, {}, cue.firstSample / 48, (cue.endSample + 47) / 48, cue.text});
+    std::stable_sort(cues.begin(), cues.end(), [](const auto& a, const auto& b) { return a.startMilliseconds < b.startMilliseconds; });
+    for (qsizetype i = 0; i < cues.size(); ++i) cues[i].index = int(i + 1);
+    if (cues.isEmpty()) return reject(QStringLiteral("该剪辑版本没有可交付的已确认字幕。"));
+    QByteArray bytes;
+    if (!writeSubtitleCues(cues, format, &bytes, &error)) return reject(error);
+    QFileInfo target(destination.toLocalFile());
+    if (target.suffix().isEmpty()) target.setFile(destination.toLocalFile() + '.' + format);
+    if (target.suffix().compare(format, Qt::CaseInsensitive) != 0 || target.exists() || target.isSymLink() || target.isJunction()
+        || QFileInfo(target.absolutePath()).canonicalFilePath() != target.absolutePath()) return reject(QStringLiteral("请选择已有目录中的新字幕文件名，不覆盖既有文件。"));
+    QTemporaryFile staging(QDir(target.absolutePath()).filePath(".sceneforge-subtitles-XXXXXX"));
+    if (!staging.open() || staging.write(bytes) != bytes.size() || !staging.flush()) return reject(QStringLiteral("字幕写入失败，未发布文件。"));
+    staging.close();
+    if (!staging.rename(target.absoluteFilePath())) return reject(QStringLiteral("字幕发布失败或目标已存在，未覆盖。"));
+    staging.setAutoRemove(false);
+    m_message = QStringLiteral("已导出当前剪辑时间位置的纯文本字幕：") + target.absoluteFilePath(); emit changed(); return true;
+}
+
 bool SequenceExportController::exportAudioTo(const QUrl& destination)
 {
     if (!canExportAudio()) { m_message = QStringLiteral("请先完成完整来源核验和有限支持确认，再导出声音。 "); emit changed(); return false; }
@@ -562,7 +685,10 @@ bool SequenceExportController::exportAudioTo(const QUrl& destination)
         m_message = QStringLiteral("请选择已有本机目录中的新 .wav 文件名；声音或同名来源记录均不会覆盖。 "); emit changed(); return false;
     }
     project::ProjectInfo currentInfo; project::ProjectDraft currentDraft; QString error;
-    if (!m_projects->captureEditSequence(m_baseline, &currentInfo, &currentDraft, &error)
+    const auto review = m_projects->deliveryReviewWorkspace(m_baseline, m_prepared->deliveryTarget);
+    if (!review.value("current").toBool() || review.value("blocked").toBool()
+        || review.value("recordId") != m_prepared->deliveryReview.value("recordId")
+        || !m_projects->captureEditSequence(m_baseline, &currentInfo, &currentDraft, &error)
         || !m_prepared->session->matchesContext(currentInfo, currentDraft)) {
         m_status = "stale"; m_prepared.reset(); m_acknowledged = false;
         m_message = QStringLiteral("作品、版本或来源在核验后发生变化，请重新核验输出计划。 "); emit changed(); return false;
@@ -697,7 +823,7 @@ void SequenceExportController::finish()
         m_report = m_outcome->report; m_output = m_outcome->output; m_progress = 100;
         m_status = "completed";
         m_message = m_outcome->kind == "wav" ? QStringLiteral("PCM WAV 混音已校验并安全发布；来源、授权登记状态和摘要记录已保存。 ")
-            : QStringLiteral("MP4 成片已独立完整解码复核并安全发布；来源、授权登记状态和摘要记录已保存。 ");
+            : QStringLiteral("成片已独立完整解码复核并安全发布；来源、授权登记状态和摘要记录已保存。 ");
     } else if (m_outcome->cancelled || (m_cancelled && m_cancelled->load())) {
         m_status = "cancelled"; m_acknowledged = false;
         m_message = m_outcome->error.isEmpty() ? QStringLiteral("成片任务已取消，未发布部分输出。 ") : m_outcome->error;

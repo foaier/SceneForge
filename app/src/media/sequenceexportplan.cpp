@@ -62,9 +62,15 @@ bool makeSequenceExportPlan(const project::EditSequenceDraft& sequence,
 {
     if (error) error->clear();
     if (!output || !project::validateEditSequence(sequence, error)) return false;
-    if (options.maximumDimension != 720 && options.maximumDimension != 1080 && options.maximumDimension != 1440
+    if (options.fileMetadata.toUtf8().size() > 65536 || options.visibleLabel.size() > 80
+        || (options.labelPosition != "top" && options.labelPosition != "bottom"))
+        return fail(error, QStringLiteral("来源标识文字、文件内信息或位置无效。"));
+    if (options.profile != QStringLiteral("mp4_h264") && options.profile != QStringLiteral("prores_422_hq")
+        && options.profile != QStringLiteral("dnxhr_hqx"))
+        return fail(error, QStringLiteral("请选择 MP4/H.264、ProRes 422 HQ 或 DNxHR HQX 输出。"));
+    if (options.maximumDimension != 720 && options.maximumDimension != 1080 && options.maximumDimension != 1440 && options.maximumDimension != 1920
         && options.maximumDimension != 2160 && options.maximumDimension != 3840)
-        return fail(error, QStringLiteral("请选择 720、1080、1440、2160 或 3840 像素的输出长边。"));
+        return fail(error, QStringLiteral("请选择 720、1080、1440、1920、2160 或 3840 像素的输出长边。"));
     FrameRate outputRate;
     try { outputRate = FrameTime(options.frameRate).rate(); }
     catch (...) { return fail(error, QStringLiteral("输出帧率不受当前精确时间范围支持。")); }
@@ -82,12 +88,16 @@ bool makeSequenceExportPlan(const project::EditSequenceDraft& sequence,
         return fail(error, QStringLiteral("声音末端无法与视频帧边界对齐，请先检查剪辑范围。"));
 
     SequenceExportPlan plan;
+    plan.profile = options.profile;
     plan.renderSize = scaledSequenceDisplaySize({sequence.width, sequence.height}, options.maximumDimension);
     if (plan.renderSize.isEmpty()) return fail(error, QStringLiteral("输出画幅或尺寸无效。"));
     plan.encodedSize = encodedSize(plan.renderSize);
+    if (options.profile == QStringLiteral("dnxhr_hqx")
+        && (plan.encodedSize.width() < 256 || plan.encodedSize.height() < 120))
+        return fail(error, QStringLiteral("DNxHR HQX 要求画面至少 256 × 120 像素，请提高剪辑或输出尺寸。"));
     if (plan.encodedSize.width() > 3840 || plan.encodedSize.height() > 3840
         || qint64(plan.encodedSize.width()) * plan.encodedSize.height() > 3840LL * 2160)
-        return fail(error, QStringLiteral("当前 H.264 导出最高支持 UHD 画面；请选择不超过 2160p 的规格。"));
+        return fail(error, QStringLiteral("当前成片导出最高支持 UHD 像素数量；请选择不超过 2160p 的规格。"));
 
     try {
         plan.frameRate = outputRate;
@@ -117,8 +127,18 @@ bool makeSequenceExportPlan(const project::EditSequenceDraft& sequence,
         plan.notices.append(QStringLiteral("双声道按左右各 50% 合成为单声道；反相内容可能抵消，请试听对白和背景声。"));
     if (options.audioChannels == 2 && sequence.channels == 1)
         plan.notices.append(QStringLiteral("单声道将在左右同声输出，不产生新的空间信息。"));
-    plan.notices.append(QStringLiteral("成片格式 MP4；视频 H.264/OpenH264（目标码率 %1 kb/s）、声音 AAC 48 kHz。画面由 sRGB 显示空间转换为 Rec.709 输出。")
-        .arg(options.videoBitrate / 1000));
+    if (options.profile == QStringLiteral("mp4_h264"))
+        plan.notices.append(QStringLiteral("成片格式 MP4；视频 H.264/OpenH264（目标码率 %1 kb/s）、声音 AAC 48 kHz。画面由 sRGB 显示空间转换为 Rec.709 输出。")
+            .arg(options.videoBitrate / 1000));
+    else {
+        plan.notices.append(QStringLiteral("专业母版：MOV / %1，10 位 YUV 4:2:2、Rec.709；声音为 48 kHz 24 位 PCM。它保留当前合成结果，不恢复源素材细节或原生 HDR。")
+            .arg(options.profile == QStringLiteral("prores_422_hq") ? QStringLiteral("Apple ProRes 422 HQ") : QStringLiteral("Avid DNxHR HQX")));
+        plan.notices.append(QStringLiteral("母版通常明显大于 H.264 播放文件，适合后期交换；普通浏览器和播放器可能不支持，需要兼容的专业软件。当前单文件上限 8 GiB，超过上限会失败且不发布部分文件。"));
+        const qint64 upperBytes = plan.outputFrameCount * qint64(plan.encodedSize.width()) * plan.encodedSize.height() * 4
+            + plan.audioSampleCount * options.audioChannels * 3;
+        plan.notices.append(QStringLiteral("按未压缩画面计算的容量参考上界约 %1 GiB；实际大小取决于内容、尺寸和帧率，并非承诺码率。")
+            .arg(upperBytes / double(1024LL * 1024 * 1024), 0, 'f', 2));
+    }
     *output = std::move(plan);
     return true;
 }
@@ -134,7 +154,9 @@ QVariantMap sequenceExportPlanView(const SequenceExportPlan& plan, FrameRate sou
 {
     QVariantList notices;
     for (const auto& notice : plan.notices) notices.append(notice);
-    return {{"ready", true}, {"container", "mp4"}, {"videoCodec", "H.264 / OpenH264"}, {"audioCodec", "AAC"},
+    return {{"ready", true}, {"profile", plan.profile}, {"container", sequenceExportContainer(plan.profile)},
+        {"videoCodec", plan.profile == "prores_422_hq" ? "Apple ProRes 422 HQ" : plan.profile == "dnxhr_hqx" ? "Avid DNxHR HQX" : "H.264 / OpenH264"},
+        {"audioCodec", plan.profile == "mp4_h264" ? "AAC" : "PCM 24-bit"},
         {"renderWidth", plan.renderSize.width()}, {"renderHeight", plan.renderSize.height()},
         {"width", plan.encodedSize.width()}, {"height", plan.encodedSize.height()},
         {"frameRateNumerator", plan.frameRate.numerator}, {"frameRateDenominator", plan.frameRate.denominator},
@@ -144,5 +166,13 @@ QVariantMap sequenceExportPlanView(const SequenceExportPlan& plan, FrameRate sou
         {"sourceAudioChannels", plan.sourceAudioChannels}, {"audioChannels", plan.outputAudioChannels},
         {"audioBytes", plan.audioBytes}, {"videoBitrate", plan.videoBitrate}, {"notices", notices}};
 }
+
+QString sequenceExportContainer(const QString& profile)
+{ return profile == QStringLiteral("mp4_h264") ? QStringLiteral("mp4") : QStringLiteral("mov"); }
+QString sequenceExportVideoCodec(const QString& profile)
+{ return profile == QStringLiteral("prores_422_hq") ? QStringLiteral("prores")
+    : profile == QStringLiteral("dnxhr_hqx") ? QStringLiteral("dnxhd") : QStringLiteral("h264"); }
+QString sequenceExportAudioCodec(const QString& profile)
+{ return profile == QStringLiteral("mp4_h264") ? QStringLiteral("aac") : QStringLiteral("pcm_s24le"); }
 
 } // namespace sceneforge::media

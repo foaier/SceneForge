@@ -1,6 +1,7 @@
 #include "projectcontroller.h"
 #include "editsequenceformat.h"
 #include "editsequencediff.h"
+#include "editsequencestructure.h"
 #include "sequencelocks.h"
 #include <algorithm>
 #include <cmath>
@@ -71,6 +72,22 @@ bool ProjectController::changeEditSequenceFormat(const QVariantMap& baseline, co
     EditSequenceDraft candidate; QStringList notices;
     if (!planSequenceFormat(*original, format, &candidate, &notices, &error)) { setError(error); return false; }
     return commitEditSequence(baseline, std::move(candidate), QStringLiteral("已保存本版本规格。可撤销；其他版本及素材原件保持不变。"));
+}
+QString ProjectController::copyEditSequenceWithFormat(const QVariantMap& baseline, const QString& name,
+                                                      const QVariantMap& values, bool confirmed)
+{
+    if (!confirmed) { setError(QStringLiteral("请先预览画幅变化并确认建立独立副本。")); return {}; }
+    ProjectInfo info; ProjectDraft draft; QString error; SequenceFormat format;
+    if (!captureEditSequence(baseline, &info, &draft, &error)) { setError(error); return {}; }
+    const auto* source = selected(draft, baseline);
+    if (!source || !settings(values, &format)) { setError(QStringLiteral("画幅副本的规格字段无效。")); return {}; }
+    EditSequenceDraft fork, candidate; QStringList notices;
+    if (!forkEditSequenceVersion(*source, name.trimmed(), &fork, &error)
+        || !planSequenceFormat(fork, format, &candidate, &notices, &error)) { setError(error); return {}; }
+    const auto versionId = candidate.versionId;
+    draft.editSequences.append(std::move(candidate));
+    if (!commitAudioDraft(std::move(draft), QStringLiteral("已建立独立画幅副本。请预览主体、字幕和图卡，再按片段调整构图。"))) return {};
+    return versionId;
 }
 QVariantMap ProjectController::editSequenceTiming(const QVariantMap& baseline) const
 {

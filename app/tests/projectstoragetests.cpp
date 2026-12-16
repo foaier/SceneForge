@@ -1,4 +1,5 @@
 #include "../src/project/projectcontroller.h"
+#include "../src/project/projectpackageinspection.h"
 #include "../src/project/projectpackageservice.h"
 #include "../src/project/projectrepository.h"
 
@@ -13,20 +14,25 @@
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
+#include <QSqlRecord>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QUrl>
 #include <QUuid>
 
+#include <algorithm>
 #include <iostream>
+#include <source_location>
 #include <stdexcept>
 
 namespace {
 
-void require(bool condition, const QString& message)
+void require(bool condition, const QString& message,
+             const std::source_location location = std::source_location::current())
 {
     if (!condition) {
-        throw std::runtime_error(message.toStdString());
+        throw std::runtime_error(QStringLiteral("line %1: %2")
+            .arg(location.line()).arg(message).toStdString());
     }
 }
 
@@ -2150,8 +2156,69 @@ void verifyProjectPackageWorkflow()
                                              QStringLiteral("清晨的雾气和冷色灯光。"),
                                              QStringLiteral("lighting"))
                 && controller.createScriptVersion(QStringLiteral("中文"),
-                                                   QStringLiteral("user_edit")),
+                                                   QStringLiteral("user_edit"))
+                && controller.createScriptVersion(QStringLiteral("English"),
+                                                   QStringLiteral("translation")),
             QStringLiteral("无法创建资料包测试版本/参考记录：") + controller.errorMessage());
+    QString englishVersionId;
+    QString englishBlockId;
+    for (const auto& value : controller.scriptVersions()) {
+        const auto version = value.toMap();
+        if (version.value(QStringLiteral("language")).toString() != QStringLiteral("English")) continue;
+        englishVersionId = version.value(QStringLiteral("id")).toString();
+        const auto blocks = version.value(QStringLiteral("blocks")).toList();
+        if (!blocks.isEmpty()) englishBlockId = blocks.first().toMap().value(QStringLiteral("id")).toString();
+    }
+    require(!englishVersionId.isEmpty() && !englishBlockId.isEmpty()
+                && controller.updateScriptVersionBlock(englishVersionId, englishBlockId,
+                    QStringLiteral("Lin Lan finds a letter at the old station.")),
+            QStringLiteral("无法建立独立的英文剧本版本：") + controller.errorMessage());
+    const auto chineseDialogueBaseline = controller.newDialogueSnapshot();
+    require(!chineseDialogueBaseline.isEmpty()
+                && controller.saveDialogueLine(chineseDialogueBaseline,
+                    {{QStringLiteral("text"), QStringLiteral("独家中文对白：这句话不能泄漏。")},
+                     {QStringLiteral("language"), QStringLiteral("中文")},
+                     {QStringLiteral("speakerKind"), QStringLiteral("narration")},
+                     {QStringLiteral("characterId"), QString{}},
+                     {QStringLiteral("delivery"), QVariantMap{}}}, true),
+            QStringLiteral("无法创建中文对白：") + controller.errorMessage());
+    QString chineseDialogueId;
+    for (const auto& value : controller.dialogueLines())
+        if (value.toMap().value(QStringLiteral("language")).toString() == QStringLiteral("中文"))
+            chineseDialogueId = value.toMap().value(QStringLiteral("id")).toString();
+    const auto englishDialogueBaseline = controller.newDialogueSnapshot(QString{}, QString{}, chineseDialogueId);
+    require(!chineseDialogueId.isEmpty() && !englishDialogueBaseline.isEmpty()
+                && controller.saveDialogueLine(englishDialogueBaseline,
+                    {{QStringLiteral("text"), QStringLiteral("English dialogue retained.")},
+                     {QStringLiteral("language"), QStringLiteral("English")},
+                     {QStringLiteral("speakerKind"), QStringLiteral("narration")},
+                     {QStringLiteral("characterId"), QString{}},
+                     {QStringLiteral("delivery"), QVariantMap{}}}, true),
+            QStringLiteral("无法创建关联的英文对白：") + controller.errorMessage());
+    const auto addSubtitle = [&controller](const QString& language, const QString& text) {
+        if (!controller.createSubtitleTrack(language)) return false;
+        QString trackId;
+        for (const auto& value : controller.subtitleTracks())
+            if (value.toMap().value(QStringLiteral("language")).toString() == language)
+                trackId = value.toMap().value(QStringLiteral("id")).toString();
+        if (trackId.isEmpty()) return false;
+        const auto baseline = controller.subtitleTrackSnapshot(trackId);
+        return controller.createSubtitleSegment(baseline, {
+            {QStringLiteral("text"), text},
+            {QStringLiteral("startMilliseconds"), 1000},
+            {QStringLiteral("endMilliseconds"), 2400},
+            {QStringLiteral("speakerLabel"), QString{}},
+            {QStringLiteral("kind"), QStringLiteral("publishing")}
+        });
+    };
+    require(addSubtitle(QStringLiteral("中文"), QStringLiteral("独家中文字幕：只能留在中文包。"))
+                && addSubtitle(QStringLiteral("English"), QStringLiteral("English subtitle remains.")),
+            QStringLiteral("无法建立中英字幕轨样本：") + controller.errorMessage());
+    require(!controller.createEditSequence(controller.editSequenceSnapshot(), QStringLiteral("中文剪辑"),
+                QStringLiteral("中文"), 30, 1, 1080, 1920).isEmpty()
+                && !controller.createEditSequence(controller.editSequenceSnapshot(), QStringLiteral("English edit"),
+                    QStringLiteral("English"), 30, 1, 1080, 1920).isEmpty(),
+            QStringLiteral("无法建立中英剪辑版本：") + controller.errorMessage());
     const QString mediaPath = QDir(sourcePath).filePath(
         QStringLiteral("media/originals/测试素材.bin"));
     QFile mediaFile(mediaPath);
@@ -2165,6 +2232,272 @@ void verifyProjectPackageWorkflow()
     saveWait.exec();
     require(controller.saveStatus() == QStringLiteral("saved"),
             QStringLiteral("资料包源作品没有保存。"));
+    require(controller.projectPackageLanguages().contains(QStringLiteral("中文"))
+                && controller.projectPackageLanguages().contains(QStringLiteral("English")),
+            QStringLiteral("资料包语言选择没有发现中文/英文作品内容。"));
+    require(controller.createBibleItem(QStringLiteral("localization_term"),
+                QStringLiteral("独家中文术语"), QStringLiteral("本词条正文不得进入英文资料包。")),
+            QStringLiteral("无法建立跨语言本地化词条：") + controller.errorMessage());
+    QString localizationTermId;
+    for (const auto& value : controller.bibleItems())
+        if (value.toMap().value(QStringLiteral("name")).toString() == QStringLiteral("独家中文术语"))
+            localizationTermId = value.toMap().value(QStringLiteral("id")).toString();
+    require(!localizationTermId.isEmpty()
+                && controller.updateBibleItemDetail(localizationTermId, QStringLiteral("sourceLanguage"), QStringLiteral("中文"))
+                && controller.updateBibleItemDetail(localizationTermId, QStringLiteral("targetLanguage"), QStringLiteral("English"))
+                && controller.updateBibleItemDetail(localizationTermId, QStringLiteral("translatedTerm"), QStringLiteral("Private English rendering")),
+            QStringLiteral("无法填写本地化词条语言字段：") + controller.errorMessage());
+    const QString unregisteredAudioDirectory = QDir(sourcePath).filePath(
+        QStringLiteral("media/originals/dialogue-audio"));
+    require(QDir().mkpath(unregisteredAudioDirectory), QStringLiteral("无法创建语言媒体测试目录。"));
+    QFile unregisteredAudio(QDir(unregisteredAudioDirectory).filePath(QStringLiteral("未选择语言.wav")));
+    require(unregisteredAudio.open(QIODevice::WriteOnly)
+                && unregisteredAudio.write(QStringLiteral("独家中文音频旁车").toUtf8()) > 0,
+            QStringLiteral("无法创建未登记的语言媒体旁车。"));
+    unregisteredAudio.close();
+    QEventLoop languageSaveWait;
+    QTimer::singleShot(1200, &languageSaveWait, &QEventLoop::quit);
+    languageSaveWait.exec();
+    require(controller.saveStatus() == QStringLiteral("saved"),
+            QStringLiteral("语言范围源作品尚未保存：") + controller.saveStatus());
+    require(controller.closeProject(), controller.errorMessage());
+    sceneforge::project::ProjectInfo languageSource;
+    languageSource.id = sourceId;
+    languageSource.name = QStringLiteral("雾中来信");
+    languageSource.path = sourcePath;
+    languageSource.projectType = QStringLiteral("single_short");
+    // 英文版本里故意混入中文关联，不能仅按版本外层语言筛选。
+    {
+        sceneforge::project::ProjectRepository mixedRepository;
+        QString mixedError;
+        require(mixedRepository.setLibraryRoot(QFileInfo(sourcePath).absolutePath(), &mixedError)
+            && mixedRepository.openProject(sourcePath, &languageSource, &mixedError), mixedError);
+        sceneforge::project::ProjectDraft mixed;
+        require(mixedRepository.loadDraft(&mixed, &mixedError), mixedError);
+        for (auto& sequence : mixed.editSequences) if (sequence.language == "English") {
+            const auto uuid = [] { return QUuid::createUuid().toString(QUuid::WithoutBraces); };
+            sceneforge::project::SequenceAudioClip clip;
+            clip.id = uuid(); clip.dialogueId = chineseDialogueId; clip.candidateId = uuid();
+            clip.source = {uuid(), QString(64, 'a'), uuid(), 0};
+            clip.sourceSampleRate = 48000; clip.sourceSampleCount = 48000; clip.sourceOut = 48000;
+            sequence.audioTracks.first().clips.append(clip);
+            for (const auto& track : mixed.subtitleTracks) if (track.language == "中文") {
+                sceneforge::project::SequenceSubtitleBinding binding;
+                binding.id = uuid(); binding.trackId = track.id; binding.trackRevisionId = track.revisionId;
+                binding.timelineDigest = QString(64, 'b'); binding.sourceInMilliseconds = 1000; binding.sourceOutMilliseconds = 2400;
+                binding.origin = sceneforge::project::SequenceSubtitleOrigin{track.episodeId, track.language};
+                sequence.subtitleBindings.append(binding);
+            }
+            sequence.revisionId = uuid();
+        }
+        const bool saved = mixedRepository.saveDraft(mixed, &mixedError);
+        require(saved, mixedError); mixedRepository.closeProject();
+    }
+    sceneforge::project::ProjectPackageContents englishContents;
+    englishContents.restrictLanguages = true;
+    englishContents.languages = {QStringLiteral("English")};
+    QString packageError;
+    const auto languagePreview = sceneforge::project::inspectProjectPackage(
+        languageSource, englishContents, &packageError);
+    require(!languagePreview.isEmpty()
+                && languagePreview.value(QStringLiteral("rows")).toList()
+                    .contains(QVariant(QStringLiteral("语言范围：English"))),
+            QStringLiteral("英文资料包预览没有记录语言范围：") + packageError);
+    const QString englishPackagePath = QDir(temporaryRoot.path()).filePath(QStringLiteral("english-only.sfpackage"));
+    const bool englishPackageCreated = sceneforge::project::ProjectPackageService::createPackage(
+        languageSource, englishPackagePath, englishContents, &packageError,
+        languagePreview.value(QStringLiteral("token")).toString());
+    require(englishPackageCreated,
+            QStringLiteral("英文资料包创建失败：") + packageError);
+    QFile languageManifestFile(QDir(englishPackagePath).filePath(QStringLiteral("manifest.json")));
+    require(languageManifestFile.open(QIODevice::ReadOnly), QStringLiteral("无法读取语言范围清单。"));
+    const auto languageManifest = QJsonDocument::fromJson(languageManifestFile.readAll()).object();
+    languageManifestFile.close();
+    const auto languageScope = languageManifest.value(QStringLiteral("languageScope")).toObject();
+    require(languageScope.value(QStringLiteral("restricted")).toBool()
+                && languageScope.value(QStringLiteral("languages")).toArray().first().toString() == QStringLiteral("English")
+                && !languageScope.value(QStringLiteral("mixedLanguageHistoryIncluded")).toBool(),
+            QStringLiteral("资料包清单没有准确记录限定语言与历史处理。"));
+    const QString englishPackageDatabase = QDir(englishPackagePath).filePath(QStringLiteral("project.sqlite"));
+    const QByteArray englishDatabaseBytes = [&] {
+        QFile file(englishPackageDatabase);
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
+    }();
+    require(!englishDatabaseBytes.isEmpty(), QStringLiteral("英文资料包数据库为空。"));
+    const QString leakedText = QStringLiteral("独家中文对白：这句话不能泄漏。");
+    const QString leakedSubtitle = QStringLiteral("独家中文字幕：只能留在中文包。");
+    const QString leakedLocalizationTerm = QStringLiteral("独家中文术语");
+    QString leakedDatabaseLocation;
+    QString leakedDatabaseValue;
+    const QString scanConnection = QStringLiteral("rfc007-language-leak-scan-")
+        + QUuid::createUuid().toString(QUuid::WithoutBraces);
+    {
+        auto database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), scanConnection);
+        database.setDatabaseName(englishPackageDatabase);
+        require(database.open(), QStringLiteral("无法扫描英文资料包数据库中的跨语言正文。"));
+        QSqlQuery tables(database);
+        require(tables.exec(QStringLiteral("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")),
+                tables.lastError().text());
+        QStringList tableNames;
+        while (tables.next()) tableNames.append(tables.value(0).toString());
+        tables.finish();
+        for (const auto& tableName : tableNames) {
+            const QString safeName = QStringLiteral("\"") + tableName + QStringLiteral("\"");
+            QSqlQuery rows(database);
+            if (!rows.exec(QStringLiteral("SELECT * FROM ") + safeName)) continue;
+            const auto record = rows.record();
+            while (rows.next()) for (int column = 0; column < record.count(); ++column)
+                if (rows.value(column).toString().contains(leakedText)
+                    || rows.value(column).toString().contains(leakedSubtitle)
+                    || rows.value(column).toString().contains(leakedLocalizationTerm)) {
+                    leakedDatabaseLocation = tableName + QLatin1Char('.') + record.fieldName(column);
+                    leakedDatabaseValue = rows.value(column).toString();
+                    break;
+                }
+            if (!leakedDatabaseLocation.isEmpty()) break;
+        }
+        database.close();
+    }
+    QSqlDatabase::removeDatabase(scanConnection);
+    require(leakedDatabaseLocation.isEmpty(),
+            QStringLiteral("未选择的中文对白仍泄漏在资料包数据库 %1 中：%2")
+                .arg(leakedDatabaseLocation, leakedDatabaseValue));
+    require(!QFileInfo::exists(QDir(englishPackagePath).filePath(
+                QStringLiteral("media/originals/dialogue-audio/未选择语言.wav"))),
+            QStringLiteral("未登记的语言对白旁车仍泄漏到资料包媒体目录。"));
+    require(!QFileInfo::exists(QDir(englishPackagePath).filePath(QStringLiteral("media/originals/测试素材.bin"))),
+            QStringLiteral("未登记的普通媒体仍泄漏到语言范围资料包。"));
+    const QString languageConnection = QStringLiteral("rfc007-language-package-")
+        + QUuid::createUuid().toString(QUuid::WithoutBraces);
+    {
+        auto database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), languageConnection);
+        database.setDatabaseName(englishPackageDatabase);
+        require(database.open(), QStringLiteral("无法打开英文资料包数据库。"));
+        QSqlQuery query(database);
+        require(query.exec(QStringLiteral("SELECT language FROM script_versions")), query.lastError().text());
+        int versionCount = 0;
+        while (query.next()) {
+            ++versionCount;
+            require(query.value(0).toString() == QStringLiteral("English"),
+                    QStringLiteral("未选语言的剧本版本仍保留在英文资料包。"));
+        }
+        require(versionCount == 1, QStringLiteral("英文资料包没有恰好保留一份英文剧本版本。"));
+        query.finish();
+        require(query.exec(QStringLiteral("SELECT data_json FROM dialogue_lines")), query.lastError().text());
+        int dialogueCount = 0;
+        while (query.next()) {
+            ++dialogueCount;
+            const auto line = QJsonDocument::fromJson(query.value(0).toString().toUtf8()).object();
+            require(line.value(QStringLiteral("language")).toString() == QStringLiteral("English")
+                        && line.value(QStringLiteral("originalLineId")).toString().isEmpty()
+                        && line.value(QStringLiteral("originalText")).toString().isEmpty(),
+                    QStringLiteral("英文对白保留了未选语言的译文来源快照。"));
+        }
+        require(dialogueCount == 1, QStringLiteral("英文资料包对白语言筛选结果错误。"));
+        query.finish();
+        require(query.exec(QStringLiteral("SELECT data_json FROM subtitle_tracks")), query.lastError().text());
+        int subtitleTrackCount = 0;
+        while (query.next()) {
+            ++subtitleTrackCount;
+            const auto track = QJsonDocument::fromJson(query.value(0).toString().toUtf8()).object();
+            require(track.value(QStringLiteral("language")).toString() == QStringLiteral("English")
+                        && track.value(QStringLiteral("segments")).toArray().size() == 1
+                        && track.value(QStringLiteral("segments")).toArray().first().toObject()
+                            .value(QStringLiteral("text")).toString() == QStringLiteral("English subtitle remains."),
+                    QStringLiteral("英文资料包中的字幕轨或字幕段语言过滤错误。"));
+        }
+        require(subtitleTrackCount == 1, QStringLiteral("英文资料包没有恰好保留一条英文字幕轨。"));
+        query.finish();
+        require(query.exec(QStringLiteral("SELECT count(*) FROM content_history")) && query.next()
+                    && query.value(0).toInt() == 0,
+                QStringLiteral("语言范围包仍保留可能包含其他语言正文的修改历史。"));
+        query.finish();
+        database.close();
+    }
+    QSqlDatabase::removeDatabase(languageConnection);
+    const QString languageRestoreRoot = QDir(temporaryRoot.path()).filePath(QStringLiteral("language-restore-library"));
+    require(QDir().mkpath(languageRestoreRoot), QStringLiteral("无法创建语言资料包恢复目录。"));
+    sceneforge::project::ProjectInfo languageRestored;
+    require(sceneforge::project::ProjectPackageService::restorePackage(
+                englishPackagePath, languageRestoreRoot, &languageRestored, &packageError,
+                QStringLiteral("英文资料包恢复副本")),
+            QStringLiteral("英文资料包无法恢复到另一位置：") + packageError);
+    sceneforge::project::ProjectRepository languageRepository;
+    require(languageRepository.setLibraryRoot(languageRestoreRoot, &packageError),
+            QStringLiteral("无法设置英文资料包恢复库：") + packageError);
+    require(languageRepository.openProject(languageRestored.path, &languageRestored, &packageError),
+            QStringLiteral("英文资料包恢复副本无法打开：") + packageError);
+    sceneforge::project::ProjectDraft restoredDraft;
+    const bool languageDraftLoaded = languageRepository.loadDraft(&restoredDraft, &packageError);
+    if (!languageDraftLoaded) {
+        temporaryRoot.setAutoRemove(false);
+        std::cerr << "RFC-007 package diagnostic: " << languageRestored.path.toStdString() << '\n';
+    }
+    require(languageDraftLoaded,
+            QStringLiteral("英文资料包恢复副本无法读取并继续编辑：") + packageError);
+    require(restoredDraft.dialogueLines.size() == 1
+                && restoredDraft.dialogueLines.first().language == QStringLiteral("English")
+                && restoredDraft.dialogueLines.first().originalLineId.isEmpty()
+                && restoredDraft.dialogueLines.first().originalText.isEmpty()
+                && restoredDraft.subtitleTracks.size() == 1
+                && restoredDraft.subtitleTracks.first().language == QStringLiteral("English")
+                && restoredDraft.editSequences.size() == 1
+                && restoredDraft.editSequences.first().language == QStringLiteral("English")
+                && restoredDraft.editSequences.first().audioTracks.first().clips.isEmpty()
+                && restoredDraft.editSequences.first().subtitleBindings.isEmpty()
+                && std::none_of(restoredDraft.bibleItems.cbegin(), restoredDraft.bibleItems.cend(),
+                    [](const auto& item) { return item.name == QStringLiteral("独家中文术语"); }),
+            QStringLiteral("跨位置恢复后未保持单语言资料包边界。"));
+    restoredDraft.dialogueLines.first().text = QStringLiteral("English dialogue edited after recovery.");
+    require(languageRepository.saveDraft(restoredDraft, &packageError),
+            QStringLiteral("恢复后的英文资料包不能继续编辑：") + packageError);
+    languageRepository.closeProject();
+    require(languageRepository.openProject(languageRestored.path, &languageRestored, &packageError)
+                && languageRepository.loadDraft(&restoredDraft, &packageError)
+                && restoredDraft.dialogueLines.size() == 1
+                && restoredDraft.dialogueLines.first().text == QStringLiteral("English dialogue edited after recovery."),
+            QStringLiteral("恢复后的英文资料包编辑未持久化：") + packageError);
+    languageRepository.closeProject();
+    require(controller.openProject(sourcePath), QStringLiteral("语言资料包创建后无法重新打开源作品。"));
+    const auto packageSequences = controller.projectPackageSequences();
+    require(packageSequences.size() == 2, QStringLiteral("资料包未列出所有剪辑版本。"));
+    sceneforge::project::ProjectPackageContents fineContents;
+    fineContents.subtitles = false; fineContents.sounds = false; fineContents.notes = false;
+    fineContents.restrictSequenceVersions = true;
+    fineContents.sequenceVersionIds = {packageSequences.first().toMap().value("versionId").toString()};
+    const auto finePreview = sceneforge::project::inspectProjectPackage(languageSource, fineContents, &packageError);
+    require(!finePreview.isEmpty(), QStringLiteral("精细范围预览失败：") + packageError);
+    auto otherVersion = fineContents;
+    otherVersion.sequenceVersionIds = {packageSequences.last().toMap().value("versionId").toString()};
+    const auto otherPreview = sceneforge::project::inspectProjectPackage(languageSource, otherVersion, &packageError);
+    require(finePreview.value("token") != otherPreview.value("token"), QStringLiteral("切换等量版本未使范围凭据失效。"));
+    const auto finePackagePath = QDir(temporaryRoot.path()).filePath("fine-scope.sfpackage");
+    require(sceneforge::project::ProjectPackageService::createPackage(languageSource, finePackagePath,
+        fineContents, &packageError, finePreview.value("token").toString()), QStringLiteral("精细范围打包失败：") + packageError);
+    require(!QFileInfo::exists(QDir(finePackagePath).filePath("media/originals/测试素材.bin")),
+        QStringLiteral("未登记旁车被复制到精细范围资料包。"));
+    sceneforge::project::ProjectInfo fineRestored;
+    require(sceneforge::project::ProjectPackageService::restorePackage(finePackagePath, languageRestoreRoot,
+        &fineRestored, &packageError, QStringLiteral("指定剪辑恢复")), packageError);
+    const bool fineLoaded = languageRepository.openProject(fineRestored.path, &fineRestored, &packageError)
+        && languageRepository.loadDraft(&restoredDraft, &packageError);
+    if (!fineLoaded) { temporaryRoot.setAutoRemove(false); std::cerr << fineRestored.path.toStdString() << '\n'; }
+    require(fineLoaded, QStringLiteral("精细范围恢复失败：") + packageError);
+    require(restoredDraft.subtitleTracks.isEmpty() && restoredDraft.soundCues.isEmpty()
+        && restoredDraft.editSequences.size() == 1
+        && restoredDraft.editSequences.first().versionId == fineContents.sequenceVersionIds.first()
+        && restoredDraft.editSequences.first().audioTracks.isEmpty()
+        && restoredDraft.editSequences.first().subtitleBindings.isEmpty()
+        && restoredDraft.editSequences.first().annotations.isEmpty(), QStringLiteral("恢复后未遵守细分范围。"));
+    for (const auto& line : restoredDraft.dialogueLines)
+        require(line.audioCandidates.isEmpty(), QStringLiteral("被排除的配音候选仍存在。"));
+    restoredDraft.editSequences.first().name = QStringLiteral("恢复后继续编辑");
+    require(languageRepository.saveDraft(restoredDraft, &packageError), packageError);
+    languageRepository.closeProject();
+    require(languageRepository.openProject(fineRestored.path, &fineRestored, &packageError)
+        && languageRepository.loadDraft(&restoredDraft, &packageError)
+        && restoredDraft.editSequences.first().name == QStringLiteral("恢复后继续编辑"), packageError);
+    languageRepository.closeProject();
     const bool packageCreated = controller.createProjectPackage(temporaryRoot.path(), true);
     require(packageCreated,
             QStringLiteral("资料包创建失败：") + controller.errorMessage()
@@ -2213,7 +2546,6 @@ void verifyProjectPackageWorkflow()
     selectedContents.media = false;
     const QString selectedPackagePath = QDir(temporaryRoot.path()).filePath(
         QStringLiteral("selected.sfpackage"));
-    QString packageError;
     require(sceneforge::project::ProjectPackageService::createPackage(
                 sourceProject, selectedPackagePath, selectedContents, &packageError),
             QStringLiteral("无法创建选择性资料包：") + packageError);
@@ -2332,7 +2664,7 @@ void verifyProjectPackageWorkflow()
                 && controller.scenes().size() == 1
                 && controller.scenes().first().toMap().value(QStringLiteral("title")).toString()
                        .isEmpty()
-                && controller.bibleItems().size() == 1
+                && controller.bibleItems().size() == 2
                 && controller.shots().size() == 1
                 && controller.visualReferences().size() == 1,
             QStringLiteral("排除故事与剧本后作品无法打开，或内容类别没有按选择保留。"));

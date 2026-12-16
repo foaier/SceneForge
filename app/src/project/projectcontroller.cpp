@@ -3096,7 +3096,7 @@ QString ProjectController::prepareAiTask(const QVariantMap& values)
     }
     const QString targetTitle = values.value(QStringLiteral("targetTitle")).toString().trimmed();
     task.targetTitle = targetTitle.isEmpty()
-                           ? manifestDocument.object().value(QStringLiteral("targetTitle")).toString()
+                           ? manifestDocument.object().value(QStringLiteral("targetTitle")).toString(QStringLiteral(""))
                            : targetTitle;
     m_draft.aiGenerationTasks.prepend(task);
     emit aiGenerationTasksChanged();
@@ -3202,6 +3202,9 @@ bool ProjectController::setAiTaskRunning(const QString& taskId)
     }
     const AiGenerationTaskDraft previous = *task;
     task->status = QStringLiteral("running");
+    auto sendingManifest = QJsonDocument::fromJson(task->contextManifestJson.toUtf8()).object();
+    sendingManifest.insert(QStringLiteral("sendAttemptedAt"), QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
+    task->contextManifestJson = QString::fromUtf8(QJsonDocument(sendingManifest).toJson(QJsonDocument::Compact));
     task->errorCategory.clear();
     task->errorMessage.clear();
     task->updatedAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
@@ -3233,6 +3236,9 @@ bool ProjectController::completeAiTask(const QString& taskId,
     task->errorCategory.clear();
     task->errorMessage.clear();
     task->updatedAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+    auto completedManifest = QJsonDocument::fromJson(task->contextManifestJson.toUtf8()).object();
+    completedManifest.insert("generationCompletedAt", task->updatedAt);
+    task->contextManifestJson = QString::fromUtf8(QJsonDocument(completedManifest).toJson(QJsonDocument::Compact));
     emit aiGenerationTasksChanged();
     markDraftChanged();
     return persistDraftImmediately();

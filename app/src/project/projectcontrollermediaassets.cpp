@@ -10,6 +10,26 @@
 
 namespace sceneforge::project {
 
+QVariantList ProjectController::importShotMediaAssets(const QString& shotId, const QString& mediaType,
+    const QList<QUrl>& sources, const QString& usage)
+{
+    if (!ensureNoPackageTask() || sources.size() > 100) {
+        if (sources.size() > 100) setError(QStringLiteral("每批最多导入 100 个文件。"));
+        return {};
+    }
+    QVariantList result; QStringList messages; int successes = 0;
+    for (const auto& source : sources) {
+        const bool ok = importShotMediaAsset(shotId, mediaType, source, usage);
+        const auto detail = ok ? QStringLiteral("已导入；解码能力需在媒体检查中核验") : errorMessage();
+        const auto name = source.fileName();
+        result.append(QVariantMap{{"source", source}, {"success", ok}, {"message", detail}});
+        messages.append(name + QStringLiteral("：") + detail); if (ok) ++successes;
+    }
+    clearError();
+    setOperationMessage(QStringLiteral("媒体导入完成：成功 %1，失败 %2。\n%3").arg(successes).arg(sources.size() - successes).arg(messages.join('\n')));
+    return result;
+}
+
 bool ProjectController::importShotMediaAsset(const QString& shotId,
                                              const QString& mediaType,
                                              const QUrl& source,
@@ -37,16 +57,30 @@ bool ProjectController::importShotMediaAsset(const QString& shotId,
         return false;
     }
 
+    const auto derivationPath = QDir(currentProjectPath()).filePath(imported.relativePath + ".source.json");
+    QFile derivation(derivationPath);
+    const bool hasDerivation = derivation.exists();
+    if (hasDerivation && !derivation.open(QIODevice::ReadOnly)) {
+        QFile::remove(QDir(currentProjectPath()).filePath(imported.relativePath)); QFile::remove(derivationPath);
+        setError(QStringLiteral("无法复核刚导入的来源记录，未保存素材。")); return false;
+    }
+    const auto derivationBytes = hasDerivation ? derivation.read(65537) : QByteArray{};
+    derivation.close();
     auto existing = std::find_if(m_draft.mediaAssets.begin(), m_draft.mediaAssets.end(),
-        [&imported](const MediaAssetDraft& asset) {
-            return asset.mediaType == imported.mediaType
+        [&](const MediaAssetDraft& asset) {
+            const bool sameContent = asset.mediaType == imported.mediaType
                    && asset.format == imported.format
                    && asset.fileSize == imported.fileSize
                    && asset.sha256 == imported.sha256;
+            if (!sameContent || !hasDerivation) return sameContent;
+            // 同一字节内容可以有不同的衍生关系；仅在来源也相同时复用记录。
+            QFile previousDerivation(QDir(currentProjectPath()).filePath(asset.relativePath + ".source.json"));
+            return previousDerivation.open(QIODevice::ReadOnly) && previousDerivation.read(65537) == derivationBytes;
         });
     QString assetId = imported.id;
     if (existing != m_draft.mediaAssets.end()) {
         QFile::remove(QDir(currentProjectPath()).filePath(imported.relativePath));
+        QFile::remove(QDir(currentProjectPath()).filePath(imported.relativePath + ".source.json"));
         assetId = existing->id;
     } else {
         m_draft.mediaAssets.append(imported);
@@ -71,6 +105,7 @@ bool ProjectController::importShotMediaAsset(const QString& shotId,
     if (!persistDraftImmediately(&saveError)) {
         m_draft = previous;
         QFile::remove(QDir(currentProjectPath()).filePath(imported.relativePath));
+        QFile::remove(QDir(currentProjectPath()).filePath(imported.relativePath + ".source.json"));
         emit draftChanged();
         setError(saveError);
         return false;

@@ -94,6 +94,22 @@ TestCase {
         verify(!control(dialog.footer, "saveSequenceFormat").enabled)
         keyClick(Qt.Key_Escape); tryCompare(dialog, "visible", false)
     }
+    function test_createIndependentAspectVersion() {
+        var before = JSON.stringify(snapshot().sequence), dialog = openFormat()
+        target(dialog)
+        control(dialog.contentItem, "copySequenceWithFormat").checked = true
+        control(dialog.contentItem, "sequenceFormatCopyName").text = "竖屏交付"
+        review(dialog)
+        control(dialog.contentItem, "confirmSequenceFormat").checked = true
+        control(dialog.footer, "saveSequenceFormat").clicked()
+        tryCompare(dialog, "visible", false)
+        compare(projectController.editSequences.length, 2)
+        var created = projectController.editSequences.find(item => item.versionId !== version)
+        compare(projectController.editSequenceSnapshot(created.versionId).sequence.width, 1080)
+        compare(projectController.editSequenceSnapshot(created.versionId).sequence.height, 1920)
+        compare(JSON.stringify(snapshot().sequence), before)
+        verify(projectController.compareEditSequenceVersion(snapshot(), created.versionId).ready)
+    }
     function test_actualSourceAndDeliveryComparison() {
         verify(projectController.createScene()); verify(projectController.createShot(projectController.scenes[0].id))
         verify(projectController.importShotMediaAsset(projectController.shots[0].id, "audio", localWaveFixture, "audio_other"))

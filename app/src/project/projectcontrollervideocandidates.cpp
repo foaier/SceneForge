@@ -196,6 +196,8 @@ bool ProjectController::saveAiVideoCandidates(
     task->errorCategory.clear();
     task->errorMessage.clear();
     task->updatedAt = generatedAt;
+    manifest.insert("generationCompletedAt", generatedAt);
+    task->contextManifestJson = QString::fromUtf8(QJsonDocument(manifest).toJson(QJsonDocument::Compact));
     shot->contentStatus = QStringLiteral("draft");
     invalidateConfirmation(owningEpisode);
     emit aiGenerationTasksChanged();

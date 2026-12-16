@@ -43,10 +43,14 @@ public:
     QUrl outputUrl() const { return m_output; }
     Q_INVOKABLE QVariantMap plan(const QVariantMap& baseline, const QVariantMap& options) const;
     Q_INVOKABLE bool prepare(const QVariantMap& baseline, const QVariantMap& options);
+    Q_INVOKABLE QVariantList deliveryPresets() const;
+    Q_INVOKABLE QVariantMap deliveryHistory(const QVariantMap& baseline, const QVariantMap& options) const;
+    Q_INVOKABLE bool reviewDeliveryFinding(const QString& findingId, const QString& status, const QString& reason);
     Q_INVOKABLE bool confirmLimited(const QString& digest, bool accepted);
     Q_INVOKABLE void setAcknowledged(bool value);
     Q_INVOKABLE bool exportTo(const QUrl& destination);
     Q_INVOKABLE bool exportAudioTo(const QUrl& destination);
+    Q_INVOKABLE bool exportSubtitlesTo(const QUrl& destination, const QString& format);
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void reset();
 signals:
@@ -58,6 +62,7 @@ private:
     void contextChanged();
     void finish();
     bool parseOptions(const QVariantMap& values, SequenceExportOptions* output, QString* error) const;
+    QVariantMap deliveryTarget(const QVariantMap& baseline, const QVariantMap& options) const;
     project::ProjectController* m_projects;
     SequenceExportWorkers m_workers;
     QVariantMap m_baseline, m_report;

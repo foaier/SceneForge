@@ -9,6 +9,25 @@
 #include <numeric>
 
 namespace sceneforge::media {
+namespace {
+QVariantMap preferences(project::ProjectController* projects)
+{
+    if (projects->hasOpenProject()) return projects->deliveryPreferences();
+    QSettings settings;
+    return {{"customPresets", QJsonDocument::fromJson(settings.value("delivery/customPresets").toByteArray()).array().toVariantList()},
+        {"disabledPresets", settings.value("delivery/disabledPresets").toStringList()}};
+}
+bool savePreferences(project::ProjectController* projects, QVariantMap values)
+{
+    if (values.contains("error")) return false;
+    values.insert("disabledPresets", values.value("disabledPresets").toStringList());
+    if (projects->hasOpenProject()) return projects->saveDeliveryPreferences(values);
+    QSettings settings;
+    settings.setValue("delivery/customPresets", QJsonDocument::fromVariant(values.value("customPresets")).toJson(QJsonDocument::Compact));
+    settings.setValue("delivery/disabledPresets", values.value("disabledPresets")); settings.sync();
+    return settings.status() == QSettings::NoError;
+}
+}
 QVariantList SequenceFormatInspector::deliveryPresets() const
 {
     const auto preset = [](const QString& id, const QString& label, int width, int height, int rate) {
@@ -60,17 +79,15 @@ QVariantList SequenceFormatInspector::deliveryPresets() const
     result.append(platform("tiktok-global", QStringLiteral("TikTok"), QStringLiteral("海外")));
     result.append(platform("youtube-shorts-global", QStringLiteral("YouTube Shorts"), QStringLiteral("海外")));
     result.append(platform("instagram-reels-global", QStringLiteral("Instagram Reels"), QStringLiteral("海外")));
-    QSettings settings;
-    const auto customDocument = QJsonDocument::fromJson(settings.value(QStringLiteral("delivery/customPresets")).toByteArray());
-    for (const auto& value : customDocument.array()) {
-        if (!value.isObject()) continue;
-        auto item = value.toObject().toVariantMap();
+    const auto stored = preferences(m_projects);
+    for (const auto& value : stored.value("customPresets").toList()) {
+        auto item = value.toMap();
         if (item.value("id").toString().startsWith("custom-") && item.value("width").toInt() >= 16
             && item.value("height").toInt() >= 16 && item.value("rateNumerator").toInt() > 0
             && item.value("rateDenominator").toInt() > 0 && item.value("channels").toInt() >= 1)
             result.append(item);
     }
-    const auto disabled = settings.value(QStringLiteral("delivery/disabledPresets")).toStringList();
+    const auto disabled = stored.value("disabledPresets").toStringList();
     result.erase(std::remove_if(result.begin(), result.end(), [&](const QVariant& item) {
         return disabled.contains(item.toMap().value("id").toString());
     }), result.end());
@@ -83,13 +100,12 @@ bool SequenceFormatInspector::setDeliveryPresetEnabled(const QString& presetId, 
         "uhd-portrait-30", "uhd-landscape-30", "uhd-square-30", "douyin-cn", "kuaishou-cn",
         "wechat-channels-cn", "bilibili-cn", "tiktok-global", "youtube-shorts-global", "instagram-reels-global"};
     if (presetId.isEmpty() || (!presetId.startsWith("custom-") && !knownIds.contains(presetId))) return false;
-    QSettings settings;
-    auto disabled = settings.value(QStringLiteral("delivery/disabledPresets")).toStringList();
+    auto stored = preferences(m_projects);
+    auto disabled = stored.value("disabledPresets").toStringList();
     if (enabled) disabled.removeAll(presetId);
     else if (!disabled.contains(presetId)) disabled.append(presetId);
-    settings.setValue(QStringLiteral("delivery/disabledPresets"), disabled);
-    settings.sync();
-    return settings.status() == QSettings::NoError;
+    stored.insert("disabledPresets", disabled);
+    return savePreferences(m_projects, stored);
 }
 
 QString SequenceFormatInspector::saveCustomDeliveryPreset(const QString& presetId, const QString& label,
@@ -105,9 +121,8 @@ QString SequenceFormatInspector::saveCustomDeliveryPreset(const QString& presetI
         || region.trimmed().isEmpty() || region.size() > 120 || scene.trimmed().isEmpty() || scene.size() > 240
         || contentType.trimmed().isEmpty() || contentType.size() > 240) return {};
     QString id = presetId.startsWith("custom-") ? presetId : QStringLiteral("custom-") + QUuid::createUuid().toString(QUuid::WithoutBraces);
-    QSettings settings;
-    const auto document = QJsonDocument::fromJson(settings.value(QStringLiteral("delivery/customPresets")).toByteArray());
-    QJsonArray custom = document.isArray() ? document.array() : QJsonArray{};
+    auto stored = preferences(m_projects);
+    QJsonArray custom = QJsonArray::fromVariantList(stored.value("customPresets").toList());
     QJsonArray next;
     for (const auto& value : custom) if (value.toObject().value(QStringLiteral("id")).toString() != id) next.append(value);
     QVariantList fields;
@@ -127,26 +142,50 @@ QString SequenceFormatInspector::saveCustomDeliveryPreset(const QString& presetI
              qMakePair(QStringLiteral("duration"), QStringLiteral("目标时长")),
              qMakePair(QStringLiteral("fileSize"), QStringLiteral("文件大小")),
              qMakePair(QStringLiteral("subtitleSafeArea"), QStringLiteral("字幕安全区")),
-             qMakePair(QStringLiteral("aiLabel"), QStringLiteral("文件标识"))})
-        fields.append(QVariantMap{{"key", entry.first}, {"field", entry.second}, {"value", QStringLiteral("未知")},
+             qMakePair(QStringLiteral("aiLabel"), QStringLiteral("文件标识"))}) {
+        const auto specified = format.value(entry.first).toString().trimmed();
+        if (specified.size() > 1000) return {};
+        if (!specified.isEmpty()) fields.append(field(entry.first, entry.second, specified));
+        else fields.append(QVariantMap{{"key", entry.first}, {"field", entry.second}, {"value", QStringLiteral("未知")},
             {"category", "unknown"}, {"status", "待核实"}, {"region", region.trimmed()}, {"scene", scene.trimmed()},
             {"contentType", contentType.trimmed()}, {"source", QStringLiteral("未提供；需单独确认")},
             {"lastVerifiedAt", QString{}}, {"reviewAfter", QString{}}});
+    }
     QVariantMap item{{"id", id}, {"label", label.trimmed()}, {"width", width}, {"height", height},
         {"channels", channels}, {"rateNumerator", numerator}, {"rateDenominator", denominator},
         {"status", "user_custom"}, {"statusLabel", "用户自定义；规则状态未核实"},
         {"region", region.trimmed()}, {"scene", scene.trimmed()}, {"contentType", contentType.trimmed()}, {"fields", fields}};
     next.append(QJsonObject::fromVariantMap(item));
-    settings.setValue(QStringLiteral("delivery/customPresets"), QJsonDocument(next).toJson(QJsonDocument::Compact));
-    settings.sync();
-    return settings.status() == QSettings::NoError ? id : QString{};
+    stored.insert("customPresets", next.toVariantList());
+    return savePreferences(m_projects, stored) ? id : QString{};
 }
 
 void SequenceFormatInspector::restoreDeliveryPresets()
 {
+    auto stored = preferences(m_projects);
+    stored.insert("disabledPresets", QStringList{}); savePreferences(m_projects, stored);
+}
+
+bool SequenceFormatInspector::importLegacyDeliveryPresets()
+{
+    if (!m_projects->hasOpenProject()) return false;
+    auto stored = preferences(m_projects);
+    if (stored.contains("error")) return false;
     QSettings settings;
-    settings.remove(QStringLiteral("delivery/disabledPresets"));
-    settings.sync();
+    auto custom = stored.value("customPresets").toList();
+    const auto legacy = QJsonDocument::fromJson(settings.value("delivery/customPresets").toByteArray()).array();
+    for (const auto& value : legacy) {
+        const auto item = value.toObject().toVariantMap();
+        const auto id = item.value("id").toString();
+        if (!id.startsWith("custom-")) continue;
+        if (std::none_of(custom.cbegin(), custom.cend(), [&](const auto& existing) { return existing.toMap().value("id") == id; }))
+            custom.append(item);
+    }
+    auto disabled = stored.value("disabledPresets").toStringList();
+    for (const auto& id : settings.value("delivery/disabledPresets").toStringList())
+        if (!disabled.contains(id)) disabled.append(id);
+    stored.insert("customPresets", custom); stored.insert("disabledPresets", disabled);
+    return savePreferences(m_projects, stored);
 }
 QVariantMap SequenceFormatInspector::compareDelivery(const QVariantMap& baseline, const QVariantMap& values, const QString& presetId) const
 {

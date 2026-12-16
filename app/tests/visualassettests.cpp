@@ -63,6 +63,17 @@ void verify()
     const auto asset = assets(c, ref).first().toMap();
     const auto id = asset.value("id").toString();
     const auto path = c.currentProjectPath();
+    {
+        QFile sidecar(temporary.filePath(QStringLiteral("原图.sceneforge.json")));
+        require(sidecar.open(QIODevice::WriteOnly) && sidecar.write("{}") == 2, "sidecar fixture"); sidecar.close();
+        const QDir stored(QDir(path).filePath("media/originals/visual-assets"));
+        const auto filesBefore = stored.entryList(QDir::Files);
+        require(!c.importVisualImage(c.visualReferenceSnapshot(ref), QUrl::fromLocalFile(source), {}), "mismatched sidecar imported");
+        require(stored.entryList(QDir::Files) == filesBefore && assets(c, ref).size() == 1, "failed derivative import left a file or record");
+        auto restoring = asset; QString error;
+        require(!storeVisualImage(path, source, &restoring, &error) && !visualAssetFile(path, asset).isEmpty(), "failed sidecar removed existing original");
+        require(sidecar.remove(), "remove fixture sidecar");
+    }
     require(!c.visualImageUrl(ref, id).isEmpty() && asset.value("status") == "candidate" && asset.value("rightsStatus") == "unknown", QStringLiteral("来源或默认状态错误"));
     require(!c.updateVisualImage(baseline, id, {{"status", "accepted"}}), QStringLiteral("旧图片窗口写入"));
     baseline = c.visualReferenceSnapshot(ref);

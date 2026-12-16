@@ -398,6 +398,15 @@ void verifyAtomicBatchLifecycle()
     require(controller.aiTask(parentId).value(QStringLiteral("status")).toString()
                 == QStringLiteral("partial_success"),
             QStringLiteral("重新打开作品后批次汇总状态未恢复。"));
+    require(!controller.previewSendRecordCleanup({firstChildId}).value("ready").toBool(),
+            QStringLiteral("待发送子任务不应被清理。"));
+    require(controller.cancelAiTask(firstChildId) && controller.cancelAiTask(secondChildId), controller.errorMessage());
+    const auto cleanup = controller.previewSendRecordCleanup({firstChildId});
+    require(cleanup.value("ready").toBool() && cleanup.value("taskIds").toStringList().size() == 3,
+            QStringLiteral("清理一个视频子任务时未完整列出父任务和同批子任务。"));
+    require(controller.clearSendRecords(cleanup, true), controller.errorMessage());
+    require(controller.aiTask(parentId).isEmpty() && controller.aiTask(secondChildId).isEmpty(),
+            QStringLiteral("清理视频批次留下孤立记录。"));
 }
 
 void verifyInterruptedBatchRecovery()

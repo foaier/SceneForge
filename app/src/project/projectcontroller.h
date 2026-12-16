@@ -58,6 +58,8 @@ class ProjectController final : public QObject {
     Q_PROPERTY(QVariantList scriptBlocks READ scriptBlocks NOTIFY draftChanged)
     Q_PROPERTY(QVariantList shots READ shots NOTIFY draftChanged)
     Q_PROPERTY(QVariantList mediaAssets READ mediaAssets NOTIFY draftChanged)
+    Q_PROPERTY(QVariantList trustAssets READ trustAssets NOTIFY draftChanged)
+    Q_PROPERTY(QObject* credentialInspector READ credentialInspector CONSTANT)
     Q_PROPERTY(QVariantList editSequences READ editSequences NOTIFY draftChanged)
     Q_PROPERTY(QVariantList shotWorkflowStatuses READ shotWorkflowStatuses CONSTANT)
     Q_PROPERTY(QVariantList visualReferences READ visualReferences NOTIFY draftChanged)
@@ -65,6 +67,7 @@ class ProjectController final : public QObject {
     Q_PROPERTY(QVariantMap qualityReport READ qualityReport NOTIFY qualityReportChanged)
     Q_PROPERTY(QVariantList storyImpacts READ storyImpacts NOTIFY storyImpactsChanged)
     Q_PROPERTY(QVariantList aiGenerationTasks READ aiGenerationTasks NOTIFY aiGenerationTasksChanged)
+    Q_PROPERTY(QVariantList externalSendRecords READ externalSendRecords NOTIFY aiGenerationTasksChanged)
     Q_PROPERTY(QVariantList documentImports READ documentImports NOTIFY draftChanged)
     Q_PROPERTY(bool scriptTextEditable READ scriptTextEditable NOTIFY draftChanged)
     Q_PROPERTY(QVariantList bibleItems READ bibleItems NOTIFY draftChanged)
@@ -144,6 +147,8 @@ public:
     Q_INVOKABLE QString createEditSequence(const QVariantMap& baseline, const QString& name, const QString& language,
         int rateNumerator, int rateDenominator, int width, int height);
     Q_INVOKABLE QString copyEditSequence(const QVariantMap& baseline, const QString& name);
+    Q_INVOKABLE QString copyEditSequenceWithFormat(const QVariantMap& baseline, const QString& name,
+                                                  const QVariantMap& values, bool confirmed);
     Q_INVOKABLE bool renameEditSequence(const QVariantMap& baseline, const QString& name);
     Q_INVOKABLE QVariantMap previewEditSequenceFormat(const QVariantMap& baseline, const QVariantMap& values) const;
     Q_INVOKABLE bool changeEditSequenceFormat(const QVariantMap& baseline, const QVariantMap& values, bool confirmed);
@@ -300,6 +305,20 @@ public:
     Q_INVOKABLE bool saveDialogueVoiceSelection(const QVariantMap& baseline);
     Q_INVOKABLE bool clearVoiceSelection(const QVariantMap& baseline);
     QVariantList projectHistory() const;
+    QVariantList trustAssets() const;
+    Q_INVOKABLE QVariantMap trustAssetSnapshot(const QString& key) const;
+    Q_INVOKABLE bool saveTrustRights(const QVariantMap& baseline, const QVariantMap& values);
+    Q_INVOKABLE bool acknowledgeTrustAsset(const QVariantMap& baseline);
+    Q_INVOKABLE QVariantMap trustHistory(const QString& key = {}, int offset = 0) const;
+    QObject* credentialInspector() const;
+    bool saveTrustCredential(const QVariantMap& baseline, const QVariantMap& result);
+    Q_INVOKABLE QVariantMap trustRiskWorkspace() const;
+    Q_INVOKABLE bool saveTrustRiskRules(const QVariantMap& baseline, const QVariantList& rules);
+    Q_INVOKABLE QVariantMap runTrustRiskReview();
+    Q_INVOKABLE bool reviewTrustRisk(const QVariantMap& baseline, const QString& findingId, const QString& status, const QString& reason);
+    QVariantList externalSendRecords() const;
+    Q_INVOKABLE QVariantMap previewSendRecordCleanup(const QStringList& taskIds) const;
+    Q_INVOKABLE bool clearSendRecords(const QVariantMap& baseline, bool explicitlyConfirmed);
     QVariantList episodeHistory() const;
     QVariantList storyboardVersions() const;
     QString operationMessage() const;
@@ -344,6 +363,13 @@ public:
     Q_INVOKABLE void cancelPackageRestorePreview();
     Q_INVOKABLE bool previewProjectPackage(const QUrl& parentDirectory, const QVariantMap& options);
     Q_INVOKABLE QStringList projectPackageLanguages() const;
+    Q_INVOKABLE QVariantList projectPackageSequences() const;
+    Q_INVOKABLE QVariantMap deliveryReviewWorkspace(const QVariantMap& baseline, const QVariantMap& target) const;
+    Q_INVOKABLE QVariantMap runDeliveryReview(const QVariantMap& baseline, const QVariantMap& target);
+    QVariantMap deliveryPreferences() const;
+    bool saveDeliveryPreferences(const QVariantMap& preferences);
+    Q_INVOKABLE bool reviewDeliveryFinding(const QVariantMap& baseline, const QVariantMap& target,
+        const QString& recordId, const QString& findingId, const QString& status, const QString& reason);
     Q_INVOKABLE bool startProjectPackagePreview(const QUrl& parentDirectory, const QVariantMap& options);
     Q_INVOKABLE bool confirmProjectPackage();
     Q_INVOKABLE bool startProjectPackage();
@@ -429,6 +455,8 @@ public:
                                           const QString& mediaType,
                                           const QUrl& source,
                                           const QString& usage);
+    Q_INVOKABLE QVariantList importShotMediaAssets(const QString& shotId, const QString& mediaType,
+        const QList<QUrl>& sources, const QString& usage);
     Q_INVOKABLE bool setShotMediaAsset(const QString& shotId,
                                        const QString& assetId,
                                        const QString& usage,

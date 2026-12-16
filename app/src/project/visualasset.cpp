@@ -1,4 +1,5 @@
 #include "visualasset.h"
+#include "trustderivation.h"
 #include <QBuffer>
 #include <QCryptographicHash>
 #include <QDir>
@@ -87,7 +88,20 @@ bool storeVisualImage(const QString& root, const QString& source, QVariantMap* a
     if (input.error() != QFileDevice::NoError || !input.atEnd() || bytes.size() > maximumBytes) {
         *error = QStringLiteral("图片读取失败或读取期间大小变化。"); return false;
     }
-    return storeVisualImageBytes(root, bytes, asset, error);
+    if (!asset) { *error = QStringLiteral("图片资料无效。"); return false; }
+    const auto original = *asset;
+    const auto id = asset->value("id").toString();
+    QStringList existing;
+    for (const auto& suffix : {"png", "jpg"}) {
+        const auto path = QDir(root).filePath(QStringLiteral("media/originals/visual-assets/%1.%2").arg(id, suffix));
+        if (!id.isEmpty() && QFileInfo::exists(path)) existing.append(path);
+    }
+    if (!storeVisualImageBytes(root, bytes, asset, error)) return false;
+    const auto destination = QDir(root).filePath(asset->value("path").toString());
+    if (preserveTrustDerivation(source, destination, asset->value("sha256").toString(), error)) return true;
+    if (!existing.contains(destination)) QFile::remove(destination);
+    *asset = original;
+    return false;
 }
 
 bool storeVisualImageBytes(const QString& root, const QByteArray& bytes,

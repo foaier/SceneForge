@@ -588,6 +588,22 @@ ApplicationWindow {
     SequenceManagerDialog { id: sequenceManagerDialog; projects: projectController; sources: sequenceSourceController; preview: sequencePreviewController; inspector: sequenceFormatInspector; capabilities: mediaCapabilityController; proxies: videoProxyController; exporter: sequenceExportController; extraction: mediaExtractionController; processor: mediaProcessingController
         onOriginRequested: function(target, back) { window.openSequenceOrigin(target, back) } }
     VoiceAuthorizationDialog { id: voiceAuthorizationDialog; projects: projectController }
+    TrustRightsDialog { id: trustRightsDialog; projects: projectController
+        onLocateContent: function(target) {
+            if (target.episodeId && !projectController.selectEpisode(target.episodeId)) return
+            var parts = target.key.split(":"), kind = parts.shift(), id = parts.join(":")
+            if (kind === "sequence") sequenceManagerDialog.showTrustLocation(id, target.firstFrame || 0)
+            else if (kind === "shot") {
+                var shot = projectController.shots.find(item => item.id === id)
+                if (shot) shotDesignDialog.showShot(shot)
+            }
+            else if (kind === "dialogue") dialogueManagerDialog.showOrigin(id, "")
+            else if (kind === "subtitle") dialogueManagerDialog.showSubtitleOrigin(id)
+            else trustRightsDialog.showManager(target.key)
+        }
+    }
+    PrivacyRecordsDialog { id: privacyRecordsDialog; projects: projectController }
+    TrustRiskDialog { id: trustRiskDialog; projects: projectController; onInspectAsset: key => trustRightsDialog.showManager(key) }
     DialogueManagerDialog {
         id: dialogueManagerDialog
         projects: projectController
@@ -824,6 +840,9 @@ ApplicationWindow {
                     onClicked: maintenanceMenu.popup()
                     Menu {
                         id: maintenanceMenu
+                        MenuItem { objectName: "openTrustRights"; text: qsTr("来源与权利…"); enabled: projectController.hasOpenProject; onTriggered: trustRightsDialog.showManager() }
+                        MenuItem { objectName: "openPrivacyRecords"; text: qsTr("外部服务发送记录…"); enabled: projectController.hasOpenProject; onTriggered: privacyRecordsDialog.showManager() }
+                        MenuItem { objectName: "openTrustRisk"; text: qsTr("内容风险规则与检查…"); enabled: projectController.hasOpenProject; onTriggered: trustRiskDialog.showManager() }
                         MenuItem { objectName: "openMediaTemporaryCleanup"; text: qsTr("临时媒体清理…"); onTriggered: mediaTemporaryCleanupDialog.open() }
                     }
                 }

@@ -170,7 +170,17 @@ void controllerAndPackages()
     }
     auto values = settings(); values["unknown"] = 1;
     require(!c.changeEditSequenceFormat(baseline, values, true) && f.baseline() == baseline, "unknown setting accepted");
-    const auto copy = c.copyEditSequence(baseline, "Independent"); require(!copy.isEmpty(), c.errorMessage());
+    require(c.copyEditSequenceWithFormat(baseline, "Unconfirmed", settings(), false).isEmpty()
+        && c.copyEditSequenceWithFormat(baseline, "Bad format", values, true).isEmpty() && c.editSequences().size() == 1,
+        "Invalid aspect fork created a partial version");
+    const auto aspectCopy = c.copyEditSequenceWithFormat(baseline, "Portrait delivery", settings(), true);
+    require(!aspectCopy.isEmpty(), c.errorMessage());
+    const auto copiedFormat = c.editSequenceSnapshot(aspectCopy).value("sequence").toMap();
+    require(copiedFormat.value("width").toInt() == 1080 && copiedFormat.value("height").toInt() == 1920
+        && c.editSequenceSnapshot(f.version).value("sequence") == baseline.value("sequence")
+        && c.compareEditSequenceVersion(c.editSequenceSnapshot(f.version), aspectCopy).value("ready").toBool(),
+        "Aspect fork changed the source or could not be compared");
+    const auto copy = c.copyEditSequence(f.baseline(), "Independent"); require(!copy.isEmpty(), c.errorMessage());
     const auto copySnapshot = c.editSequenceSnapshot(copy);
     const auto current = f.baseline();
     database(f.dbPath, [](auto& db) { sql(db, "CREATE TRIGGER fail_format BEFORE INSERT ON edit_sequence_versions BEGIN SELECT RAISE(ABORT,'controlled failure'); END"); });
@@ -232,13 +242,82 @@ void migration()
     require(c.openProject(f.path) && c.undoEditSequence(f.baseline()), c.errorMessage());
     std::cout << "PASS v38 backup, byte-preserving migration, future current/history format and corruption rejection\n";
 }
+
+void deliveryReviewHistory()
+{
+    Fixture f; auto& c = f.c;
+    const QVariantMap target{{"region", "中国"}, {"platform", "通用"}, {"contentType", "短视频"}};
+    auto report = c.runDeliveryReview(f.baseline(), target);
+    require(report.value("ready").toBool() && report.value("current").toBool()
+        && report.value("fileLabelStatus") == "undetermined", "delivery review missing honest applicability state");
+    QVariantMap ordinary, unknown;
+    for (const auto& item : report.value("findings").toList()) {
+        if (item.toMap().value("canIgnore").toBool()) ordinary = item.toMap();
+        if (item.toMap().value("code") == "file_label_unknown") unknown = item.toMap();
+    }
+    const auto recordId = report.value("recordId").toString();
+    require(!c.reviewDeliveryFinding(f.baseline(), target, recordId, ordinary.value("id").toString(), "ignored", ""), "empty ignore reason accepted");
+    require(!c.reviewDeliveryFinding(f.baseline(), target, recordId, unknown.value("id").toString(), "ignored", "skip"), "unknown label dismissed as satisfied");
+    require(c.reviewDeliveryFinding(f.baseline(), target, recordId, ordinary.value("id").toString(), "ignored", "人工检查后保留当前方案"), c.errorMessage());
+    report = c.deliveryReviewWorkspace(f.baseline(), target);
+    require(report.value("history").toList().size() == 2, "decision overwrote original evidence");
+    require(!c.reviewDeliveryFinding(f.baseline(), target, recordId, ordinary.value("id").toString(), "addressed", "late"), "stale decision overwrote latest");
+    auto changed = target; changed["region"] = "海外";
+    auto stale = c.deliveryReviewWorkspace(f.baseline(), changed);
+    require(!stale.value("current").toBool() && stale.value("history").toList().size() == 2, "region change left old conclusion current");
+    require(c.runDeliveryReview(f.baseline(), changed).value("current").toBool()
+        && !c.deliveryReviewWorkspace(f.baseline(), target).value("current").toBool(), "older target resurrected after new review");
+    changed["requiredFileLabel"] = true;
+    report = c.runDeliveryReview(f.baseline(), changed);
+    require(report.value("blocked").toBool(), "required file labeling did not block unsupported output");
+    for (const auto& item : report.value("findings").toList()) if (item.toMap().value("code") == "file_label_required")
+        require(!c.reviewDeliveryFinding(f.baseline(), changed, report.value("recordId").toString(), item.toMap().value("id").toString(), "addressed", "pretend"), "required labeling bypassed");
+    require(c.closeProject() && c.openProject(f.path), c.errorMessage());
+    report = c.deliveryReviewWorkspace(f.baseline(), changed);
+    require(report.value("current").toBool() && report.value("blocked").toBool() && report.value("history").toList().size() == 4, "review history did not persist");
+    require(c.renameEditSequence(f.baseline(), "New revision"), c.errorMessage());
+    require(!c.deliveryReviewWorkspace(f.baseline(), changed).value("current").toBool(), "new revision reused old label conclusion");
+    QVariantMap prefs{{"customPresets", QVariantList{QVariantMap{{"id", "custom-test"}, {"label", "Package preset"}}}},
+        {"disabledPresets", QStringList{"douyin-cn"}}};
+    require(c.saveDeliveryPreferences(prefs), c.errorMessage());
+    ProjectInfo info; ProjectDraft draft; QString error;
+    require(c.captureEditSequence(f.baseline(), &info, &draft, &error) && c.closeProject(), error);
+    const auto package = f.root.filePath("delivery.sfpackage"); ProjectInfo restored;
+    require(ProjectPackageService::createPackage(info, package, ProjectPackageContents{}, &error)
+        && ProjectPackageService::restorePackage(package, f.root.path(), &restored, &error)
+        && c.openProject(restored.path), error);
+    require(c.deliveryPreferences().value("customPresets") == prefs.value("customPresets")
+        && c.deliveryPreferences().value("disabledPresets").toStringList() == QStringList{"douyin-cn"}, "delivery presets lost in full package recovery");
+    std::cout << "PASS delivery evidence, non-bypassable label state, reasons, target/revision invalidation and reopen\n";
+}
+void deliverySourceInvalidation()
+{
+    Fixture f; auto& c = f.c;
+    QVariantMap target{{"region", "CN"}, {"platform", "Fixture platform"}, {"contentType", "short"}};
+    require(c.runDeliveryReview(f.baseline(), target).value("current").toBool(), c.errorMessage());
+    for (const auto& field : {"platform", "contentType", "labelRequirementSource"}) {
+        target[field] = "Changed value";
+        const auto stale = c.deliveryReviewWorkspace(f.baseline(), target);
+        require(!stale.value("current").toBool() && !stale.value("history").toList().isEmpty(), "target change kept old conclusion");
+        require(c.runDeliveryReview(f.baseline(), target).value("current").toBool(), c.errorMessage());
+    }
+    const auto key = "sequence:" + f.version;
+    const auto snapshot = c.trustAssetSnapshot(key);
+    auto rights = snapshot.value("asset").toMap().value("userDeclaration").toMap(); rights["origin"] = "ai_assisted";
+    require(c.saveTrustRights(snapshot, rights), c.errorMessage());
+    auto stale = c.deliveryReviewWorkspace(f.baseline(), target);
+    require(!stale.value("current").toBool() && stale.value("labels").toMap().value("knownAi").toBool(), "source origin change kept review");
+    require(c.runDeliveryReview(f.baseline(), target).value("current").toBool(), c.errorMessage());
+    const auto copy = c.copyEditSequence(f.baseline(), "New target version"); require(!copy.isEmpty(), c.errorMessage());
+    require(!c.deliveryReviewWorkspace(c.editSequenceSnapshot(copy), target).value("current").toBool(), "version inherited another review");
+}
 }
 int main(int argc, char** argv)
 {
     QCoreApplication app(argc, argv); QTemporaryDir config;
     QCoreApplication::setOrganizationName("SceneForgeSequenceFormatTests"); QCoreApplication::setApplicationName("Format");
     QSettings::setDefaultFormat(QSettings::IniFormat); QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, config.path());
-    try { mappingAndCodec(); repeatedRates(); controllerAndPackages(); migration(); }
+    try { mappingAndCodec(); repeatedRates(); controllerAndPackages(); migration(); deliveryReviewHistory(); deliverySourceInvalidation(); }
     catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
     return 0;
 }

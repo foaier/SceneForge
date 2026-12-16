@@ -416,6 +416,9 @@ bool ProjectController::saveAiImageCandidates(const QString& taskId,
     task->errorCategory.clear();
     task->errorMessage.clear();
     task->updatedAt = generatedAt;
+    auto completedManifest = QJsonDocument::fromJson(task->contextManifestJson.toUtf8()).object();
+    completedManifest.insert("generationCompletedAt", generatedAt);
+    task->contextManifestJson = QString::fromUtf8(QJsonDocument(completedManifest).toJson(QJsonDocument::Compact));
     invalidateConfirmation(episode);
     emit aiGenerationTasksChanged();
     markDraftChanged();

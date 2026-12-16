@@ -333,6 +333,21 @@ add_library(sceneforge_core STATIC
     src/project/sceneimpactanalyzer.cpp
     src/project/sceneimpactanalyzer.h
     src/project/projectcontrollerquality.cpp
+    src/project/projectcontrollerdelivery.cpp
+    src/project/trustcatalog.h
+    src/project/trustcatalog.cpp
+    src/project/trustassessment.cpp
+    src/project/trustprovenance.cpp
+    src/project/trustderivation.cpp
+    src/project/trustpackage.cpp
+    src/project/trustrecordstore.cpp
+    src/project/projectcontrollertrust.cpp
+    src/project/projectcontrollerprivacy.cpp
+    src/project/trustriskrules.cpp
+    src/project/trustlabelrules.cpp
+    src/project/projectcontrollertrustrisk.cpp
+    src/media/contentcredentials.cpp
+    src/media/contentcredentials.h
     src/project/qualityreviewstore.cpp
     src/project/qualityreviewstore.h
     src/project/shotdesign.cpp
@@ -476,6 +491,9 @@ qt_add_qml_module(SceneForge
         qml/SceneDetailsDialog.qml
         qml/VoiceProfileDialog.qml
         qml/VoiceAuthorizationDialog.qml
+        qml/TrustRightsDialog.qml
+        qml/PrivacyRecordsDialog.qml
+        qml/TrustRiskDialog.qml
         qml/DialogueManagerDialog.qml
         qml/SubtitleManagerDialog.qml
         qml/SubtitleSegmentDialog.qml
@@ -1000,6 +1018,30 @@ if(BUILD_TESTING)
     set_tests_properties(SequenceTimingStorageTests PROPERTIES TIMEOUT 120
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     target_link_libraries(SequenceFormatTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    qt_add_executable(TrustRightsTests tests/trustrightstests.cpp)
+    qt_add_executable(TrustRiskTests tests/trustrisktests.cpp)
+    qt_add_executable(TrustPackageTests tests/trustpackagetests.cpp)
+    target_link_libraries(TrustPackageTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME TrustPackageTests COMMAND TrustPackageTests)
+    set_tests_properties(TrustPackageTests PROPERTIES TIMEOUT 120 ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(ContentCredentialTests tests/contentcredentialtests.cpp)
+    target_link_libraries(ContentCredentialTests PRIVATE sceneforge_core Qt6::Core Qt6::Gui)
+    target_compile_definitions(ContentCredentialTests PRIVATE SCENEFORGE_CREDENTIAL_SAMPLE="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/c2pa/C.jpg")
+    add_test(NAME ContentCredentialTests COMMAND ContentCredentialTests)
+    set_tests_properties(ContentCredentialTests PROPERTIES TIMEOUT 90 SKIP_RETURN_CODE 77 ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    target_link_libraries(TrustRiskTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME TrustRiskTests COMMAND TrustRiskTests)
+    set_tests_properties(TrustRiskTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    qt_add_executable(PrivacyRecordsTests tests/privacyrecordstests.cpp)
+    target_link_libraries(PrivacyRecordsTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME PrivacyRecordsTests COMMAND PrivacyRecordsTests)
+    set_tests_properties(PrivacyRecordsTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    target_link_libraries(TrustRightsTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
+    add_test(NAME TrustRightsTests COMMAND TrustRightsTests)
+    set_tests_properties(TrustRightsTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     add_test(NAME SequenceFormatTests COMMAND SequenceFormatTests)
     set_tests_properties(SequenceFormatTests PROPERTIES TIMEOUT 120
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
@@ -1311,3 +1353,4 @@ if(BUILD_TESTING)
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
     )
 endif()
+include(cmake/ContentCredentials.cmake)

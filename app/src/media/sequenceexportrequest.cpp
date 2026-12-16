@@ -20,7 +20,9 @@ bool integer(const QJsonValue& value, int minimum, int maximum)
 
 bool readOptions(const QJsonObject& object, SequenceExportOptions* output)
 {
-    if (!output || object.size() != 5 || !integer(object["maximumDimension"], 720, 3840)
+    if (!output || object.size() != 5 + (object.contains("profile") ? 1 : 0)
+            + (object.contains("fileMetadata") ? 1 : 0) + (object.contains("visibleLabel") ? 1 : 0) + (object.contains("labelPosition") ? 1 : 0)
+        || (object.contains("profile") && !object["profile"].isString()) || !integer(object["maximumDimension"], 720, 3840)
         || !integer(object["rateNumerator"], 1, 60000) || !integer(object["rateDenominator"], 1, 1001)
         || !integer(object["audioChannels"], 1, 2) || !integer(object["videoBitrate"], 500000, 50000000)) return false;
     SequenceExportOptions result;
@@ -28,6 +30,12 @@ bool readOptions(const QJsonObject& object, SequenceExportOptions* output)
     result.frameRate = {object["rateNumerator"].toInt(), object["rateDenominator"].toInt()};
     result.audioChannels = object["audioChannels"].toInt();
     result.videoBitrate = object["videoBitrate"].toInt();
+    result.profile = object.value("profile").toString(QStringLiteral("mp4_h264"));
+    for (const auto& key : {"fileMetadata", "visibleLabel", "labelPosition"})
+        if (object.contains(key) && !object[key].isString()) return false;
+    result.fileMetadata = object.value("fileMetadata").toString();
+    result.visibleLabel = object.value("visibleLabel").toString();
+    result.labelPosition = object.value("labelPosition").toString("top");
     *output = result;
     return true;
 }
@@ -36,7 +44,8 @@ QJsonObject optionsJson(const SequenceExportOptions& options)
 {
     return {{"maximumDimension", options.maximumDimension},
         {"rateNumerator", options.frameRate.numerator}, {"rateDenominator", options.frameRate.denominator},
-        {"audioChannels", options.audioChannels}, {"videoBitrate", options.videoBitrate}};
+        {"audioChannels", options.audioChannels}, {"videoBitrate", options.videoBitrate}, {"profile", options.profile},
+        {"fileMetadata", options.fileMetadata}, {"visibleLabel", options.visibleLabel}, {"labelPosition", options.labelPosition}};
 }
 }
 

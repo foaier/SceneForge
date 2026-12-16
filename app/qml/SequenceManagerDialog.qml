@@ -47,6 +47,7 @@ Dialog {
         if (sequence.versionId && !editHistory.ready) localError = editHistory.error
     }
     function showManager(version) { refresh(version); open() }
+    function showTrustLocation(version, frame) { refresh(version); open(); previewDialog.showPreview(baseline, frame || 0) }
     function showOrigins(version, contentId) { refresh(version); open(); originsDialog.showOrigins(baseline, contentId) }
     function applyEditResult(ok) { if (ok) refresh(); else localError = projects.errorMessage }
     function locateReviewTarget(trackId, clipId, mediaType, frame) {
@@ -108,10 +109,16 @@ Dialog {
     SequenceSubtitleStyleDialog { id: subtitleStyleDialog; projects: dialog.projects; onSaved: dialog.refresh()
         onPlaybackRequested: function(baseline, frame) { previewDialog.showPreview(baseline, frame) } }
     SequenceHistoryDialog { id: historyDialog; projects: dialog.projects; onRestored: dialog.refresh() }
-    SequenceFormatDialog { id: formatDialog; projects: dialog.projects; inspector: dialog.inspector; onSaved: dialog.refresh() }
+    SequenceFormatDialog { id: formatDialog; projects: dialog.projects; inspector: dialog.inspector; onSaved: dialog.refresh()
+        onCopied: function(versionId) { dialog.refresh(versionId) } }
     MediaSupportDialog { id: supportDialog; projects: dialog.projects; capabilities: dialog.capabilities; extraction: dialog.extraction; processor: dialog.processor }
     VideoProxyDialog { id: proxyDialog; projects: dialog.projects; proxies: dialog.proxies }
-    SequenceExportDialog { id: exportDialog; projects: dialog.projects; exporter: dialog.exporter }
+    SequenceExportDialog { id: exportDialog; projects: dialog.projects; exporter: dialog.exporter
+        onLocateDeliveryFinding: function(snapshot, frame, objectId) {
+            exportDialog.close()
+            previewDialog.showPreview(snapshot, frame)
+        }
+    }
     SequenceLimitedSourceDialog { id: limitedSourceDialog; sources: dialog.sources }
     SequenceAnnotationsDialog { id: annotationsDialog; projects: dialog.projects; onSaved: dialog.refresh()
         onLocateRequested: function(snapshot, frame) { previewDialog.showPreview(snapshot, frame) } }

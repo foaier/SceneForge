@@ -1,6 +1,8 @@
 #include "editsequencestore.h"
 #include "editsequencecodec.h"
 #include "editsequencehistorystore.h"
+#include "subtitletrackstore.h"
+#include "soundcuestore.h"
 #include "projectdraft.h"
 #include <QHash>
 #include <QSet>
@@ -133,6 +135,70 @@ bool sanitizeEditSequencesForPackage(const QSqlDatabase& database, bool story, b
             QSqlQuery query(database);
             if (!query.exec(sql) || !query.next()) return sqlFailed(query, error);
             excludedImages = excludedImages || query.value(0).toBool();
+        }
+    }
+    if (restrictLanguages) {
+        QSet<QString> allowedLanguages;
+        for (const auto& language : languages) allowedLanguages.insert(language.trimmed().toCaseFolded());
+        const auto selectedLanguage = [&allowedLanguages](const QString& language) {
+            return !language.trimmed().isEmpty()
+                && allowedLanguages.contains(language.trimmed().toCaseFolded());
+        };
+        QSet<QString> dialogueIds;
+        QSqlQuery dialogue(database);
+        if (database.tables().contains(QStringLiteral("dialogue_lines"))) {
+            if (!dialogue.exec(QStringLiteral("SELECT line_id,data_json FROM dialogue_lines")))
+                return sqlFailed(dialogue, error);
+            while (dialogue.next()) {
+                const auto document = QJsonDocument::fromJson(dialogue.value(1).toString().toUtf8());
+                if (!document.isObject()) return fail(error, QStringLiteral("对白语言记录损坏，无法筛选剪辑版本。"));
+                if (selectedLanguage(document.object().value(QStringLiteral("language")).toString()))
+                    dialogueIds.insert(dialogue.value(0).toString());
+            }
+            if (dialogue.lastError().isValid()) return sqlFailed(dialogue, error);
+        }
+        QSet<QString> soundCueIds;
+        if (database.tables().contains(QStringLiteral("sound_cues"))) {
+            QSqlQuery cues(database);
+            if (!cues.exec(QStringLiteral("SELECT cue_id,data_json FROM sound_cues"))) return sqlFailed(cues, error);
+            while (cues.next()) {
+                const auto document = QJsonDocument::fromJson(cues.value(1).toString().toUtf8());
+                if (!document.isObject()) return fail(error, QStringLiteral("声音语言记录损坏，无法筛选剪辑版本。"));
+                const auto language = document.object().value(QStringLiteral("language")).toString();
+                if (language.trimmed().isEmpty() || selectedLanguage(language))
+                    soundCueIds.insert(cues.value(0).toString());
+            }
+            if (cues.lastError().isValid()) return sqlFailed(cues, error);
+        }
+        QSet<QString> subtitleTrackIds;
+        if (database.tables().contains(QStringLiteral("subtitle_tracks"))) {
+            QList<SubtitleTrackDraft> tracks;
+            if (!loadSubtitleTracks(database, &tracks, error)) return false;
+            for (const auto& track : tracks)
+                if (selectedLanguage(track.language)) subtitleTrackIds.insert(track.id);
+        }
+        for (auto& sequence : sequences) {
+            if (!selectedLanguage(sequence.language)) continue;
+            for (auto& track : sequence.audioTracks) {
+                track.name = QStringLiteral("声音");
+                track.clips.removeIf([&](const auto& clip) {
+                    return (!clip.dialogueId.isEmpty() && !dialogueIds.contains(clip.dialogueId))
+                        || (!clip.soundCueId.isEmpty() && !soundCueIds.contains(clip.soundCueId));
+                });
+            }
+            for (auto& track : sequence.videoTracks) track.name = QStringLiteral("画面");
+            sequence.subtitleBindings.removeIf([&](const auto& binding) {
+                if (!subtitleTrackIds.contains(binding.trackId)) return true;
+                return binding.origin && !selectedLanguage(binding.origin->language);
+            });
+            // 这些自由文字项没有语言标签；移除它们可避免混合语言注释、图卡和历史进入单语言包。
+            sequence.annotations.clear();
+            sequence.groups.clear();
+            sequence.graphicTracks.clear();
+            sequence.productionRecords.clear();
+            sequence.multicamGroups.clear();
+            sequence.syncGroups.clear();
+            sequence.lockedIds.clear();
         }
     }
     // 现有资料包没有单独剪辑范围；归入版本，且其镜头/对白/图片关联依赖所选内容。
