@@ -95,6 +95,9 @@ set_target_properties(SceneForgeMediaProbeWorker PROPERTIES RUNTIME_OUTPUT_DIREC
 target_include_directories(SceneForgeMediaProbeWorker SYSTEM PRIVATE "${SCENEFORGE_FFMPEG_PREFIX}/include")
 target_link_libraries(SceneForgeMediaProbeWorker PRIVATE sceneforge_media_probe)
 target_compile_options(SceneForgeMediaProbeWorker PRIVATE -Wall -Wextra -Wpedantic -Werror)
+get_filename_component(_probe_toolchain_bin "${CMAKE_CXX_COMPILER}" DIRECTORY)
+set_property(TARGET SceneForgeMediaProbeWorker APPEND PROPERTY LINK_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/BundleNativeRuntime.cmake")
 add_custom_command(TARGET SceneForgeMediaProbeWorker POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${SCENEFORGE_FFMPEG_PREFIX}/bin/avcodec-62.dll"
@@ -102,7 +105,12 @@ add_custom_command(TARGET SceneForgeMediaProbeWorker POST_BUILD
         "${SCENEFORGE_FFMPEG_PREFIX}/bin/avutil-60.dll"
         "${SCENEFORGE_FFMPEG_PREFIX}/bin/swresample-6.dll"
         "${SCENEFORGE_FFMPEG_PREFIX}/bin/swscale-9.dll"
-        "$<TARGET_FILE_DIR:SceneForgeMediaProbeWorker>")
+        "$<TARGET_FILE_DIR:SceneForgeMediaProbeWorker>"
+    COMMAND ${CMAKE_COMMAND}
+        "-DWORKER=$<TARGET_FILE:SceneForgeMediaProbeWorker>"
+        "-DQT_BIN=$<TARGET_FILE_DIR:Qt6::Core>" "-DTOOLCHAIN_BIN=${_probe_toolchain_bin}"
+        "-DFFMPEG_BIN=${SCENEFORGE_FFMPEG_PREFIX}/bin" "-DOBJDUMP=${CMAKE_OBJDUMP}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/BundleNativeRuntime.cmake")
 add_dependencies(SceneForge SceneForgeMediaProbeWorker)
 add_custom_command(TARGET SceneForge POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory

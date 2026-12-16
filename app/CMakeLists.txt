@@ -462,6 +462,9 @@ endif()
 qt_add_qml_module(SceneForge
     URI SceneForge
     VERSION 1.0
+    # Match QQmlEngine's built-in import path after moving the executable out
+    # of its build tree; no filesystem qmldir is required to find Main.
+    RESOURCE_PREFIX /qt/qml
     QML_FILES
         qml/FocusNavigation.js
         qml/ProjectRemovalDialog.qml
@@ -1033,11 +1036,15 @@ if(BUILD_TESTING)
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     qt_add_executable(SequenceSubtitleStyleWorkflowTests tests/sequencesubtitlestyleworkflowtests.cpp)
     target_link_libraries(SequenceSubtitleStyleWorkflowTests PRIVATE sceneforge_sequence_ui Qt6::Gui Qt6::Sql)
-    add_dependencies(SequenceSubtitleStyleWorkflowTests SceneForgeMediaProbeWorker SceneForgePictureWorker)
-    add_test(NAME SequenceSubtitleStyleWorkflowTests COMMAND SequenceSubtitleStyleWorkflowTests
-        $<TARGET_FILE:SceneForgeMediaProbeWorker> $<TARGET_FILE:SceneForgePictureWorker>)
-    set_tests_properties(SequenceSubtitleStyleWorkflowTests PROPERTIES TIMEOUT 180 ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    if(TARGET SceneForgeMediaProbeWorker AND TARGET SceneForgePictureWorker)
+        add_dependencies(SequenceSubtitleStyleWorkflowTests SceneForgeMediaProbeWorker SceneForgePictureWorker)
+        add_test(NAME SequenceSubtitleStyleWorkflowTests COMMAND SequenceSubtitleStyleWorkflowTests
+            $<TARGET_FILE:SceneForgeMediaProbeWorker> $<TARGET_FILE:SceneForgePictureWorker>)
+        set_tests_properties(SequenceSubtitleStyleWorkflowTests PROPERTIES TIMEOUT 180 ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+            ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    else()
+        message(STATUS "SequenceSubtitleStyleWorkflowTests cannot run without verified media probe and picture workers")
+    endif()
     qt_add_executable(SequenceSubtitlePresentationTests tests/sequencesubtitlepresentationtests.cpp)
     target_link_libraries(SequenceSubtitlePresentationTests PRIVATE sceneforge_core Qt6::Core Qt6::Sql)
     add_test(NAME SequenceSubtitlePresentationTests COMMAND SequenceSubtitlePresentationTests)
@@ -1286,7 +1293,10 @@ if(BUILD_TESTING)
             SCENEFORGE_TEST_FFMPEG_EXECUTABLE="${SCENEFORGE_FFMPEG_PREFIX}/bin/ffmpeg.exe")
     endif()
     add_test(NAME ProjectUiTests COMMAND ProjectUiTests -o "${CMAKE_CURRENT_BINARY_DIR}/project-ui-results.txt,txt")
-    add_dependencies(ProjectUiTests SceneForgeDocumentWorker SceneForgeExportWorker SceneForgeSequenceExportWorker DocumentExportTests)
+    add_dependencies(ProjectUiTests SceneForgeDocumentWorker SceneForgeExportWorker DocumentExportTests)
+    if(TARGET SceneForgeSequenceExportWorker)
+        add_dependencies(ProjectUiTests SceneForgeSequenceExportWorker)
+    endif()
     if(TARGET SceneForgeMediaProbeWorker)
         add_dependencies(ProjectUiTests SceneForgeMediaProbeWorker)
     endif()
