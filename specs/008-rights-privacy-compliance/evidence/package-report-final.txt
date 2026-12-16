@@ -1,0 +1,7 @@
+Test project D:/MyCode/SceneForge/app/build/rfc007-full
+    Start 102: TrustPackageTests
+1/1 Test #102: TrustPackageTests ................   Passed    1.05 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =   1.06 sec

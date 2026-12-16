@@ -1,0 +1,18 @@
+[1/218] C:\Windows\system32\cmd.exe /C "cd /D D:\MyCode\SceneForge\app\build\rfc007-full && "E:\Program Files\CMake\bin\cmake.exe" -E make_directory D:/MyCode/SceneForge/app/build/rfc007-full/licenses/media && "E:\Program Files\CMake\bin\cmake.exe" -E copy_if_different D:/MyCode/SceneForge/app/build/media-deps/ffmpeg-855357352/ffmpeg-n8.1.4-6-gb017be31ff-win64-lgpl-shared-8.1/LICENSE.txt D:/MyCode/SceneForge/app/build/rfc007-full/licenses/media/FFmpeg-LICENSE.txt && "E:\Program Files\CMake\bin\cmake.exe" -E copy_if_different D:/MyCode/SceneForge/app/licenses/media/README.md D:/MyCode/SceneForge/app/build/rfc007-full/licenses/media/README.md"
+[2/218] Automatic MOC for target SceneForgeDocumentWorker
+[3/216] Automatic MOC for target SceneForgeExportWorker
+[4/214] Running utility command for SceneForgeMediaNotices
+[5/214] C:\Windows\system32\cmd.exe /C "cd /D D:\MyCode\SceneForge\app\build\rfc007-full && "E:\Program Files\CMake\bin\cmake.exe" -E make_directory D:/MyCode/SceneForge/app/build/rfc007-full/content-credentials && "E:\Program Files\CMake\bin\cmake.exe" -E copy_if_different D:/MyCode/SceneForge/app/build/rfc008-deps/c2patool-v0.29.1/bin/c2patool/c2patool.exe D:/MyCode/SceneForge/app/build/rfc007-full/content-credentials/c2patool.exe && "E:\Program Files\CMake\bin\cmake.exe" -E copy_directory D:/MyCode/SceneForge/app/licenses/c2patool D:/MyCode/SceneForge/app/build/rfc007-full/content-credentials/licenses"
+[6/214] Automatic MOC for target sceneforge_sequence_ui
+[7/212] C:\Windows\system32\cmd.exe /C "cd /D D:\MyCode\SceneForge\app\build\rfc007-full && "E:\Program Files\CMake\bin\cmake.exe" -E copy_directory D:/MyCode/SceneForge/app/licenses/documents D:/MyCode/SceneForge/app/build/rfc007-full/licenses/documents"
+[8/212] Linking CXX executable sequence-engine\SceneForgeSequenceWorker.exe
+[9/212] Automatic MOC for target DocumentExportTests
+[10/211] Linking CXX executable DocumentExportTests.exe
+[11/211] Linking CXX executable sequence-video\SceneForgePictureWorker.exe
+[12/211] Linking CXX executable sequence-export\SceneForgeSequenceExportWorker.exe
+[13/211] Linking CXX executable sequence-motion\SceneForgeMotionWorker.exe
+[14/211] Automatic MOC for target SceneForge
+[15/210] Automatic MOC for target ProjectUiTests
+[16/209] Running AUTOMOC file extraction for target SceneForge
+[17/18] Linking CXX executable ProjectUiTests.exe
+[18/18] Linking CXX executable SceneForge.exe; Bundling the fixed FFmpeg command line tools for independent media processing

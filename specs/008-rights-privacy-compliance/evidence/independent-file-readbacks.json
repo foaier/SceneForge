@@ -1,0 +1,123 @@
+[
+  {
+    "file": "master-dnxhr_hqx-1797314875921.mov",
+    "sha256": "b494f2f620e445795c9b61a6d6da66e6cd9c76cf871d9b646457f817bf05aba1",
+    "fileLabel": {
+      "classification": "origin_not_fully_known",
+      "format": "sceneforge.provenance.v1",
+      "notice": "User declarations and system observations are distinct. Not a C2PA credential or a legal compliance certification.",
+      "sources": [
+        {
+          "generatedAt": "",
+          "key": "media:2d287218-0891-4bf4-ba7a-59a2492c4bb5",
+          "observedOrigin": "unknown",
+          "service": "",
+          "sha256": "ccf6262186e6b2a3614272a1ff1a684c84c54d31f9bb608dd9a06a5a7aa6ad75",
+          "userDeclaredOrigin": "unknown"
+        },
+        {
+          "generatedAt": "",
+          "key": "media:6f095ce2-e905-4d67-971b-f4acce8796d8",
+          "observedOrigin": "unknown",
+          "service": "",
+          "sha256": "d0a30e33d6a19d01be734f993cd7c0da5beb8013c99768677413ac67fe1e7e23",
+          "userDeclaredOrigin": "unknown"
+        },
+        {
+          "generatedAt": "",
+          "key": "sequence:dba7cf1e-8535-4972-9226-e4e20229b163",
+          "observedOrigin": "unknown",
+          "service": "",
+          "sha256": null,
+          "userDeclaredOrigin": "unknown"
+        }
+      ],
+      "target": {
+        "contentType": "一般短视频",
+        "platform": "通用交付",
+        "region": "未指定"
+      },
+      "versionKey": "sequence:dba7cf1e-8535-4972-9226-e4e20229b163"
+    },
+    "readBack": "ffprobe matched format and manifest SHA-256",
+    "frame": "master-dnxhr_hqx-1797314875921.png"
+  },
+  {
+    "file": "master-prores_422_hq-1797314869534.mov",
+    "sha256": "dbc2d9b5b178c205d7bb727cacd130f5f502caf083bb5667ea6beccf6148d5b6",
+    "fileLabel": {
+      "classification": "origin_not_fully_known",
+      "format": "sceneforge.provenance.v1",
+      "notice": "User declarations and system observations are distinct. Not a C2PA credential or a legal compliance certification.",
+      "sources": [
+        {
+          "generatedAt": "",
+          "key": "media:352144be-f46c-45a9-9c15-13b6b57297f7",
+          "observedOrigin": "unknown",
+          "service": "",
+          "sha256": "ccf6262186e6b2a3614272a1ff1a684c84c54d31f9bb608dd9a06a5a7aa6ad75",
+          "userDeclaredOrigin": "unknown"
+        },
+        {
+          "generatedAt": "",
+          "key": "media:311abb28-5dfc-45fe-b3d5-0fec6e2cd079",
+          "observedOrigin": "unknown",
+          "service": "",
+          "sha256": "d0a30e33d6a19d01be734f993cd7c0da5beb8013c99768677413ac67fe1e7e23",
+          "userDeclaredOrigin": "unknown"
+        },
+        {
+          "generatedAt": "",
+          "key": "sequence:e721d67e-b48f-4d18-b4b2-3e39e97282bb",
+          "observedOrigin": "unknown",
+          "service": "",
+          "sha256": null,
+          "userDeclaredOrigin": "unknown"
+        }
+      ],
+      "target": {
+        "contentType": "一般短视频",
+        "platform": "通用交付",
+        "region": "未指定"
+      },
+      "versionKey": "sequence:e721d67e-b48f-4d18-b4b2-3e39e97282bb"
+    },
+    "readBack": "ffprobe matched format and manifest SHA-256",
+    "frame": "master-prores_422_hq-1797314869534.png"
+  },
+  {
+    "file": "required-label-1797314880629.mp4",
+    "sha256": "12e406ad989996db3fd6eb28ad85f35427eb19bd5376a19b7ae83bbba960dcac",
+    "fileLabel": {
+      "classification": "origin_not_fully_known",
+      "format": "sceneforge.provenance.v1",
+      "notice": "User declarations and system observations are distinct. Not a C2PA credential or a legal compliance certification.",
+      "sources": [
+        {
+          "generatedAt": "",
+          "key": "media:06c8e85d-cc18-4cb0-8bc2-37a8e1049fe1",
+          "observedOrigin": "unknown",
+          "service": "",
+          "sha256": "ccf6262186e6b2a3614272a1ff1a684c84c54d31f9bb608dd9a06a5a7aa6ad75",
+          "userDeclaredOrigin": "unknown"
+        },
+        {
+          "generatedAt": "",
+          "key": "sequence:a026f2ac-d4ac-413e-afcf-52b3107bcbae",
+          "observedOrigin": "unknown",
+          "service": "",
+          "sha256": null,
+          "userDeclaredOrigin": "unknown"
+        }
+      ],
+      "target": {
+        "contentType": "一般短视频",
+        "platform": "通用交付",
+        "region": "未指定"
+      },
+      "versionKey": "sequence:a026f2ac-d4ac-413e-afcf-52b3107bcbae"
+    },
+    "readBack": "ffprobe matched format and manifest SHA-256",
+    "frame": "required-label-1797314880629.png"
+  }
+]

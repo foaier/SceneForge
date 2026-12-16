@@ -1,0 +1,30 @@
+[
+  {
+    "name": "cac-label-measures",
+    "url": "https://www.cac.gov.cn/2025-03/14/c_1743654684782215.htm",
+    "accessedAt": "2026-12-15T13:09:37.614577+08:00",
+    "status": 200,
+    "finalUrl": "https://www.cac.gov.cn/2025-03/14/c_1743654684782215.htm",
+    "bytes": 23354,
+    "sha256": "3686321b6f2fca2e245e210209dff4af75b5adc3be36d912695d28b5a681f642",
+    "localFile": "specs/008-rights-privacy-compliance/evidence/cac-label-measures.html"
+  },
+  {
+    "name": "c2pa-specification",
+    "url": "https://spec.c2pa.org/specifications/specifications/2.2/specs/C2PA_Specification.html",
+    "accessedAt": "2026-12-15T13:09:37.615582+08:00",
+    "error": "The read operation timed out"
+  },
+  {
+    "name": "c2patool-0.29.1",
+    "url": "https://github.com/contentauth/c2patool/releases/tag/v0.29.1",
+    "releaseId": 478875759,
+    "localFile": "specs/008-rights-privacy-compliance/evidence/c2patool-release.json",
+    "sha256": "1228b463f8b297a489257ea593d3eeb55267dfeac77fda174cd637b275db4871",
+    "archiveSha256": "3cbcdd94b351df5024b6a36c9569624ce7d45ea730f7fbb024f4ea0f7ff1d93e",
+    "executableSha256": "83977351b9fb8c2ff662efca60e316bf7e69ffd547a721103c0c252cd69a6b51",
+    "retrieval": "Official release metadata; archive retrieved through ghfast.top after direct timeouts, matched official SHA-256",
+    "sdk": "0.92.0",
+    "networkPolicy": "Local only; no hosts, remote manifests, redirects or online OCSP"
+  }
+]

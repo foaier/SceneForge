@@ -1,0 +1,1283 @@
+{
+  "date": "2026-12-15",
+  "timezone": "Asia/Shanghai",
+  "gitHead": "024d472e04300c34e2ad73c83bab80c0a23d0b22",
+  "engineeringAcceptance": "passed",
+  "requirements": 57,
+  "acceptanceScenarios": 41,
+  "latestResults": {
+    "fullUiPassed": 488,
+    "portableUi": {
+      "tst_trustrights": 6,
+      "tst_privacyrecords": 5,
+      "tst_trustrisk": 3,
+      "tst_projectpackage": 8,
+      "tst_sequenceexport": 14
+    },
+    "coreCases": 157,
+    "coreFullRunTimeouts": 1,
+    "isolatedTimeoutRerun": "passed",
+    "packagedFilesVerified": 2434
+  },
+  "workingTree": "Uncommitted combined RFC-007 and RFC-008 changes; no reset, merge or publication.",
+  "environment": "Windows 11, Qt 6.11.2, MinGW 13.1, Release, full media dependencies",
+  "sources": [
+    {
+      "path": "app/CMakeLists.txt",
+      "sha256": "e8e55113ebf6c4ec7e2a514e43e0908ede847d5b11a5dbe2f6810da1fadb44c4"
+    },
+    {
+      "path": "app/README.md",
+      "sha256": "4f02a4eb36e6f5ca81031947d41b97ccf1750ecbe0168ef296ba6b421250da51"
+    },
+    {
+      "path": "app/cmake/BundleNativeRuntime.cmake",
+      "sha256": "3be963bd4b83cadd7bc46a9157f3d9c0ae41bff689b460cf7840fc1e2c6bde0d"
+    },
+    {
+      "path": "app/cmake/BundleSequenceWorker.cmake",
+      "sha256": "48ed2a893c9e03e54bd255f89e21f532139f7bfe2b60b1779cf64c47218306b7"
+    },
+    {
+      "path": "app/cmake/ContentCredentials.cmake",
+      "sha256": "5f852cdb956ead870a2b441533c76626fa1be3c941f953e0c16666b2da3da309"
+    },
+    {
+      "path": "app/cmake/MediaProbe.cmake",
+      "sha256": "a40f911771bc2dd2f7a9ecd036abd68a74f221f288eedae5f31ed7a62d9d5d8d"
+    },
+    {
+      "path": "app/licenses/c2patool/LICENSE-APACHE",
+      "sha256": "86bdd5dafab77451044b6fd6d2efab23e3410ce658eb097f04c04f4f54aed62f"
+    },
+    {
+      "path": "app/licenses/c2patool/LICENSE-MIT",
+      "sha256": "89375a50de90d2dcaa04406086da832ad452ebcaf6ab402ef3d51b8401a67c71"
+    },
+    {
+      "path": "app/licenses/c2patool/README.md",
+      "sha256": "a4faedc804b055be74debe3df363ea2c5a263121e48ba1907f6e81a116d73c8d"
+    },
+    {
+      "path": "app/licenses/c2patool/sbom-v0.29.1.json",
+      "sha256": "6c587cf0c5d0f2978cb8e1abb16753140361ef68ac8737c70c12c3cbaa8a22ed"
+    },
+    {
+      "path": "app/qml/AiServiceSettingsDialog.qml",
+      "sha256": "89b861961547ab1a31792e4863d962409c1dd051e9def9352cec9ec604a2aca4"
+    },
+    {
+      "path": "app/qml/DialogueEditorDialog.qml",
+      "sha256": "cb691fde5ad1d1a58a420964594e870b667925c2cbd6330dea4395ae5a8bb390"
+    },
+    {
+      "path": "app/qml/DialogueManagerDialog.qml",
+      "sha256": "71ecfbd5260dd223a5253f55761946a98c8db64ee74058dabe5a389c0405af49"
+    },
+    {
+      "path": "app/qml/Main.qml",
+      "sha256": "ff4f2daf0c3b51f3d09bfc7b0dbd4c1ff0713289087ba898c9aab14665723e43"
+    },
+    {
+      "path": "app/qml/PrivacyRecordsDialog.qml",
+      "sha256": "c33e5e5e0fda99468bbe8b50935cf3553838dfb744559b23d374662731ae0c03"
+    },
+    {
+      "path": "app/qml/ProjectPackageDialog.qml",
+      "sha256": "875d217a9436a725cf40c311c1ebfcf01d6beb254a7524e1f9df3f4591bca542"
+    },
+    {
+      "path": "app/qml/ProjectRemovalDialog.qml",
+      "sha256": "7f2443f3ea1e00f7b40806705cdf2c8b34957fc800e4ced48630c9a1ee3df306"
+    },
+    {
+      "path": "app/qml/SequenceExportDialog.qml",
+      "sha256": "4bedf2d0102d78fca50ec06474a9675216c5e7c55732ffdab73bc560ee595909"
+    },
+    {
+      "path": "app/qml/SequenceFormatDialog.qml",
+      "sha256": "1cded9e90874ecd3cd60b4fff2a70e4ccb59230c5d1019dc3af10e5ad4e93a83"
+    },
+    {
+      "path": "app/qml/SequenceManagerDialog.qml",
+      "sha256": "3380fb8d291530645702c60bb04f746621e740f519b11d1a42d567a13ce2f22f"
+    },
+    {
+      "path": "app/qml/ShotAssociationsPanel.qml",
+      "sha256": "edc80883b43d9f1d8fa42eedd5a3fed766407e9684653b7b78cfe6f6e7574520"
+    },
+    {
+      "path": "app/qml/SubtitleSegmentDialog.qml",
+      "sha256": "5ea457a95c81a91d0c739a5bc63a36655ea41cc6cc6cb7aaae9f42b5551364bc"
+    },
+    {
+      "path": "app/qml/TrustRightsDialog.qml",
+      "sha256": "a9003da0d6821453eba7614a07aac8da49331760348081cfb11ee24a8a0463f9"
+    },
+    {
+      "path": "app/qml/TrustRiskDialog.qml",
+      "sha256": "1481bc32923ad14c281f279cfc710f7d95af2c052a61d279fa5123cd9bc486c1"
+    },
+    {
+      "path": "app/src/ai/aigenerationcontroller.cpp",
+      "sha256": "9ddc977747e0273b4aad05deb954ffab302f19489a7204d9a24d9704d45e2638"
+    },
+    {
+      "path": "app/src/ai/aiimagegenerationcontroller.cpp",
+      "sha256": "3ddc63769ffb5be2a8235949aff145c03a6b6d175d06ff90d86d281f6cd36fd6"
+    },
+    {
+      "path": "app/src/ai/aiserviceprofile.cpp",
+      "sha256": "55371ed8e7c3c1c582ed02539399c8f35572fa36abc8c56601bdfd41c1422095"
+    },
+    {
+      "path": "app/src/ai/aiserviceprofile.h",
+      "sha256": "e4c8d41d6ef99568929edc1c5dc4bf7a3eed5c5e8c57bd1bac64942e7b5af922"
+    },
+    {
+      "path": "app/src/ai/aisettingscontroller.cpp",
+      "sha256": "209eabf2dd43d8955b96c637a081baaa9ff61adff2795a04c087e3a86b78a205"
+    },
+    {
+      "path": "app/src/ai/aivideogenerationcontroller.cpp",
+      "sha256": "9ba2c9ec494a62fbc5ddec7076516ca9f0e67e833c4040150a01e13424e3f5f2"
+    },
+    {
+      "path": "app/src/media/contentcredentials.cpp",
+      "sha256": "cf7eceedadbba93494303fe5671e73450af28a4dc4bd2c158b5b4cd26822155d"
+    },
+    {
+      "path": "app/src/media/contentcredentials.h",
+      "sha256": "3a6dbc3c34d4aa515b8d0e1eb1c1a572a8d105ae4a402d9c2adea9bf2f291c01"
+    },
+    {
+      "path": "app/src/media/decodedmediaprobe.cpp",
+      "sha256": "3f8d600dabf9621a8cb8353bbccff6cc77a7cf0d94263279216776ccb7b802ab"
+    },
+    {
+      "path": "app/src/media/decodedprobereader.cpp",
+      "sha256": "b5c10c73db06fe17a30eb13a974181b1f7c3435f8b08c8ab7d6552ae168ead99"
+    },
+    {
+      "path": "app/src/media/sequencedeliverycomparison.cpp",
+      "sha256": "32b78cdeb765393cf8ef881f324cf322e72cc3a77ce17e25c948dcf9f693f34e"
+    },
+    {
+      "path": "app/src/media/sequenceexportcontroller.cpp",
+      "sha256": "3838429c319675e75cfef8b1463498d8b7cffd0130bd24458ea99b28032f99e3"
+    },
+    {
+      "path": "app/src/media/sequenceexportcontroller.h",
+      "sha256": "22a0142fb51136c958feb3eae0a1033272b0e9bd5f10b018fc38adf41cd1a671"
+    },
+    {
+      "path": "app/src/media/sequenceexportplan.cpp",
+      "sha256": "1e0fee97bb533dcb1f0174b4d65df45cae4cc8cce3eb804c132b0ed85ed5945b"
+    },
+    {
+      "path": "app/src/media/sequenceexportplan.h",
+      "sha256": "7a7cba08f783e76010d540eff9477b5cb64d87077e1d260cae706a65a75d1428"
+    },
+    {
+      "path": "app/src/media/sequenceexportprogress.cpp",
+      "sha256": "a9e261d12071adc3417944dfba2e7e0aacf5444fb061f3f5bf3971106faae25e"
+    },
+    {
+      "path": "app/src/media/sequenceexportprogress.h",
+      "sha256": "ee15fd83270238c1a9ecdcebd92755bc02a47003c6816025fa7cf3c6f528749c"
+    },
+    {
+      "path": "app/src/media/sequenceexportrender.cpp",
+      "sha256": "7095f16b3b3926f970e225dbe783691361f4b0a7ed91e3011b8ab7837bf1af5e"
+    },
+    {
+      "path": "app/src/media/sequenceexportrequest.cpp",
+      "sha256": "20d36e6e4b053d1bb8515b40c4add266396f1277a06efecff5940978e6e0d426"
+    },
+    {
+      "path": "app/src/media/sequenceformatinspector.h",
+      "sha256": "540d50f52e4cb7556f027da5acd4f9a579903c55438b45319a3c414427b6ef00"
+    },
+    {
+      "path": "app/src/project/dialogueline.cpp",
+      "sha256": "f91cd028c270c3058802df2bf187c671fabed160de858cf0f77e154daf4a2918"
+    },
+    {
+      "path": "app/src/project/dialogueline.h",
+      "sha256": "3d87c0d6d67d5f425a0ff7bd828d5e7a99c67d5a44b4882d383a84793aa88346"
+    },
+    {
+      "path": "app/src/project/editsequencestore.cpp",
+      "sha256": "2738696cd34ffe265f8a658d76ac67990e430f412ce5c000c03b1f1bca1063d3"
+    },
+    {
+      "path": "app/src/project/projectcontroller.cpp",
+      "sha256": "dcae66e6b2ef27eb38f20aa72fd3636b0f3ce27c2072a6ecd9fae721fc84c632"
+    },
+    {
+      "path": "app/src/project/projectcontroller.h",
+      "sha256": "20fbc18eabee18f68d43ef9f90d7b61dea0482a5654d91712ac6a09d17279d18"
+    },
+    {
+      "path": "app/src/project/projectcontrollerdelivery.cpp",
+      "sha256": "8c798d8d58895a974ad512b48459af189de168410637b72857d442206cf29bf1"
+    },
+    {
+      "path": "app/src/project/projectcontrollerdialogue.cpp",
+      "sha256": "de512c137f0362cf3e968df0175235319d26ae50ef4492c4ba685036a6478b2c"
+    },
+    {
+      "path": "app/src/project/projectcontrollermediaassets.cpp",
+      "sha256": "cc6797319526f695ba4d005e3ec44c016cfad646bf0f6f0909a4e7a4f85c5b0f"
+    },
+    {
+      "path": "app/src/project/projectcontrollerpackages.cpp",
+      "sha256": "b2a36da11280402afd92d9f78fa1a86817a321394fb8516c7969276559e6b660"
+    },
+    {
+      "path": "app/src/project/projectcontrollerprivacy.cpp",
+      "sha256": "ffa68f907fef1831bab89e7ec5ea91ecfdef86aa4a653e654a00dff3f246ded6"
+    },
+    {
+      "path": "app/src/project/projectcontrollersequenceformat.cpp",
+      "sha256": "83406ab34c37aade85100cff9f4d815090ec05e46eaf813fcc605682a6cf1e05"
+    },
+    {
+      "path": "app/src/project/projectcontrollertrust.cpp",
+      "sha256": "3c209e308b44f583e039b19dffbb22ee910721305a3f5f338cd36d9a1c1dba5a"
+    },
+    {
+      "path": "app/src/project/projectcontrollertrustrisk.cpp",
+      "sha256": "229a7c71511703d26cf16d5daceea41ba2aac7ad5e89e15a78af71c721602979"
+    },
+    {
+      "path": "app/src/project/projectcontrollervideocandidates.cpp",
+      "sha256": "5fc07e5229737c31cee9166925164b98e16d0e65c488975f623cee587f207706"
+    },
+    {
+      "path": "app/src/project/projectcontrollervisualassets.cpp",
+      "sha256": "5586bdb37a67cdccfd8db1767bf3568fccf24aed1a533d367ddf3cbd7ad4d226"
+    },
+    {
+      "path": "app/src/project/projectlifecycleservice.cpp",
+      "sha256": "ad3d0a18d49af965cacd408f89bbe533a8e84d821cd91cd78a0f298538782701"
+    },
+    {
+      "path": "app/src/project/projectpackageinspection.cpp",
+      "sha256": "6bd2aeaab65d856496ba350eaa17f732acc3c77b2d5a2d69da872c5f5d079252"
+    },
+    {
+      "path": "app/src/project/projectpackagemanifest.cpp",
+      "sha256": "8691f29108d56e997ccdd83a4d68c8b24064ddaac7f54bde8b075cb32a19f6fd"
+    },
+    {
+      "path": "app/src/project/projectpackageservice.cpp",
+      "sha256": "1fb3f136a4f90eb227b7cfd391e33b5dfe825cdddecc8dbe8e803fa07fa7f56e"
+    },
+    {
+      "path": "app/src/project/projectpackageservice.h",
+      "sha256": "14f2b68230045212344d58658022b77b17a6431b855e931337c26e364a70a73f"
+    },
+    {
+      "path": "app/src/project/projectrepository.cpp",
+      "sha256": "f0966274feab8a45bda4b2aad1d5982c7419ff854dacc53e6c94d35a720e0633"
+    },
+    {
+      "path": "app/src/project/projectrepository.h",
+      "sha256": "684659e0b7435070ccd88e20fca0c1c2d02c2de705ef24fe419de59494bbd2b9"
+    },
+    {
+      "path": "app/src/project/shotmediaasset.cpp",
+      "sha256": "d8095437f870777ddbd5076c74538dfe26a3df3b506c74086ce7663383eb32c3"
+    },
+    {
+      "path": "app/src/project/trustassessment.cpp",
+      "sha256": "3b0dd5d7809b70b9ef0723afa198c3fa38e6de770f6359472433e9316b62b33a"
+    },
+    {
+      "path": "app/src/project/trustcatalog.cpp",
+      "sha256": "ba65f71c5f1728fc4481d22d75cee3601d0f634842e0c840fd71f3cc470351cb"
+    },
+    {
+      "path": "app/src/project/trustcatalog.h",
+      "sha256": "9e7276a66a602af57c4c5392f6af3e83c8bcba9a7c66bf48e64a5282c76774b9"
+    },
+    {
+      "path": "app/src/project/trustderivation.cpp",
+      "sha256": "beb60fb5832d057db02ad232a897b5971a1d63215bb3f201f8ce93afd77c936b"
+    },
+    {
+      "path": "app/src/project/trustderivation.h",
+      "sha256": "95a28db72aa4f8c1d4295439348a652f346a7d22d09f1aaa2ec6538c67992808"
+    },
+    {
+      "path": "app/src/project/trustlabelrules.cpp",
+      "sha256": "d9ba8d1842738c1e9efeb3ddad07447608fb252ee4b1d4aa687af12ccced0573"
+    },
+    {
+      "path": "app/src/project/trustlabelrules.h",
+      "sha256": "2f7e061d1ed4d69651b89ddccbbf7d2ae6adff1ad21c631d6adc34351aa6153b"
+    },
+    {
+      "path": "app/src/project/trustpackage.cpp",
+      "sha256": "9ee5b794b1a56003004e9232a41d208f7e94d65d6314b3d19f766b0bfce964e4"
+    },
+    {
+      "path": "app/src/project/trustpackage.h",
+      "sha256": "e673658e2134a82735a1e74bf2fefdd62c3950e05e793ac3abf09af4d74e3b13"
+    },
+    {
+      "path": "app/src/project/trustprovenance.cpp",
+      "sha256": "e529fc78a9e4174cfbb63cf8f1e9cd6a8b96e605bf46cd725bcdc9ceb284b85d"
+    },
+    {
+      "path": "app/src/project/trustprovenance.h",
+      "sha256": "13b2c7268d092e06eeaf10ac9140a9d6036fe3b13dbefd86e3286c71ecb26ee5"
+    },
+    {
+      "path": "app/src/project/trustrecordstore.cpp",
+      "sha256": "e2c912ee9b551511bceafc16057428dac202ad19d90377d92fb96654c1a1fc44"
+    },
+    {
+      "path": "app/src/project/trustrecordstore.h",
+      "sha256": "1a1e752fd4d4badb6f83c7b49c6621645fc6ed0b0f0f464d1ba106f96beae181"
+    },
+    {
+      "path": "app/src/project/trustriskrules.cpp",
+      "sha256": "6d7c9d897c9a484dadc61d957e082ad1f90b56465d8a7357d7009d326f5f3b09"
+    },
+    {
+      "path": "app/src/project/trustriskrules.h",
+      "sha256": "1a4e57531ca5f6e9d34e48337324e1798fa81baaf8c0cad4311d4d78823b5b6e"
+    },
+    {
+      "path": "app/src/project/visualasset.cpp",
+      "sha256": "06a3546677690d91ecb39f06af88c01354921076664f4d8f39c62202f7b9c645"
+    },
+    {
+      "path": "app/tests/aisettings_tests.cpp",
+      "sha256": "9ee6cae3eef23c6e24c357382d597fd206642a077a77cf04ce4cc387ed7f4f7e"
+    },
+    {
+      "path": "app/tests/aivideoprojecttests.cpp",
+      "sha256": "5c87bb3000b2c1a0f3893b53a42135d9d813b88fd0ed9b2b129287704a0607ea"
+    },
+    {
+      "path": "app/tests/contentcredentialtests.cpp",
+      "sha256": "5562dae9a21e619b568e0dcbc0b781b518d1a1788ebdc76176b8bd6b8994e328"
+    },
+    {
+      "path": "app/tests/dialogueaudiotests.cpp",
+      "sha256": "f5762426d32c83aa0bc666fc9b1347df251e5d0b13f2b8feb66f1e163c1182fc"
+    },
+    {
+      "path": "app/tests/dialoguelinetests.cpp",
+      "sha256": "4dedc45fad137f89c5445c0bf47bbcf75323458ab1996eb96bf76dbce6699d7c"
+    },
+    {
+      "path": "app/tests/fixtures/c2pa/C.jpg",
+      "sha256": "5f57bc22ad54aab1228874e831a6feb5514e5875307945c4e4b11aae6c53e8b7"
+    },
+    {
+      "path": "app/tests/fixtures/c2pa/README.md",
+      "sha256": "a93bc156b6c68c960d70dd50ac94f0e7208a94a10da3bd4ecee1be7252a5ec21"
+    },
+    {
+      "path": "app/tests/native/tst_trustaccessibility.qml",
+      "sha256": "92bc09bbe65a1665f3b0d3be3e6ba10063e0ab7475d39364bd32d7c688f71fe2"
+    },
+    {
+      "path": "app/tests/privacyrecordstests.cpp",
+      "sha256": "8770e2c704b9d08cade9d8211ab25302c018c2c7a42d9e63d580507d9d8c8d1a"
+    },
+    {
+      "path": "app/tests/projectstoragetests.cpp",
+      "sha256": "f77a61c286a13b3261b3ce7bbc7f4973904d01fa92601b53d8a25128893b1c68"
+    },
+    {
+      "path": "app/tests/projectuitests.cpp",
+      "sha256": "0612ea0358d33cddb570ae6aee1043432030510c3484db7a08383921dbc24d4f"
+    },
+    {
+      "path": "app/tests/qml/tst_dialoguelines.qml",
+      "sha256": "02c2ad78cbd47b1f8ec1e80a72f1daae9bd0682e75ef6ef8cbb59e9a429c3b1b"
+    },
+    {
+      "path": "app/tests/qml/tst_privacyrecords.qml",
+      "sha256": "ff3e3eff1a45ea9f8e805b95cb05ee7b1b834288028dd26eae361843b5c85e10"
+    },
+    {
+      "path": "app/tests/qml/tst_projectworkflow.qml",
+      "sha256": "26f8e171f6d12216af80a367cff59001211a285b35d846855917af93e9d7457c"
+    },
+    {
+      "path": "app/tests/qml/tst_sequenceexport.qml",
+      "sha256": "8664e952cf6ea7468d963e316ec5ca3ff32047c5f3943ea9408547cec0be1119"
+    },
+    {
+      "path": "app/tests/qml/tst_sequenceformat.qml",
+      "sha256": "801049980f6836af1e650ae1f22f7881cfff516dd324f5e19672197715fcf339"
+    },
+    {
+      "path": "app/tests/qml/tst_subtitles.qml",
+      "sha256": "e2e9552f6c9e2dc120e9944aca93e230ca2e7257cbfa406f557e070c0b1f996a"
+    },
+    {
+      "path": "app/tests/qml/tst_trustrights.qml",
+      "sha256": "0d56ff339f3e6021db4d48242eb30ee95a1761de5f2d875414b171425cde8dac"
+    },
+    {
+      "path": "app/tests/qml/tst_trustrisk.qml",
+      "sha256": "0de9d677c649844a0c4c4c323c05858126cac0abc908abef0073925989084ace"
+    },
+    {
+      "path": "app/tests/sequenceexportplantests.cpp",
+      "sha256": "b29ac0aa962f3f6f638e61580537b6a14a59a718cbe6d46231e2788637584b0a"
+    },
+    {
+      "path": "app/tests/sequenceformatinspectortests.cpp",
+      "sha256": "9febce986eba509e8b77f4af14e05fa26ba2b7a3759c6037f8b840cacd5121b9"
+    },
+    {
+      "path": "app/tests/sequenceformattests.cpp",
+      "sha256": "642bad223ab2a196c2bcfdd9860afd714c9ef0179262f92434128d73d0e20ae7"
+    },
+    {
+      "path": "app/tests/shotmediaassettests.cpp",
+      "sha256": "3268bdfbe6fe961960e20cb82124c3dc9b6091c662ae043e1475b16e6532f664"
+    },
+    {
+      "path": "app/tests/trustpackagetests.cpp",
+      "sha256": "e90f161997297d982b2c9660ade22de5575532778ca454acebdfd690db74dc03"
+    },
+    {
+      "path": "app/tests/trustrightstests.cpp",
+      "sha256": "9ce31baad485cfbc9d909c9f2381602fed77728479c79c59d0793956fd208ff3"
+    },
+    {
+      "path": "app/tests/trustrisktests.cpp",
+      "sha256": "47c15c6a633e498285f44384bdf53a55adb98ab578410a255b15731ab8cd0005"
+    },
+    {
+      "path": "app/tests/visualassettests.cpp",
+      "sha256": "e694649b368e65ecf1fcc0fd569fe8cd97c6e8470b81478abc1c2a85c06b680c"
+    },
+    {
+      "path": "app/tools/Audit-WindowsRuntime.cmake",
+      "sha256": "838a81ebdc28ddb86030285ae62eac3ac0c370ae10c23be17af1d64b0332b623"
+    },
+    {
+      "path": "app/tools/Deploy-Windows.ps1",
+      "sha256": "e5e89b4351878d574a5a4420480a5db757868f9f35d1c0501a787093efb9212b"
+    },
+    {
+      "path": "app/tools/README.md",
+      "sha256": "e5209debc74ab54108f7ac52fd9a6f248ede088dfa0076b6532d283c20d59d91"
+    },
+    {
+      "path": "app/tools/Record-Rfc008Evidence.py",
+      "sha256": "0687f77fd699b338445674d66a3de36d38372275fdb1100f3220365e924bdd9a"
+    },
+    {
+      "path": "app/tools/Test-WindowsPortable.ps1",
+      "sha256": "cd2ad57d9a777e17539212e26339562dc698ed16ad52a730ac28d7c321e01add"
+    }
+  ],
+  "logs": [
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/ctest-core-final.txt",
+      "sha256": "6e33ea8d85bfcf0306a160e6a1bd0d28262ec55a4f50f35b6771aac33a1c1c50",
+      "summary": [
+        "99% tests passed, 1 tests failed out of 157",
+        "Total Test time (real) = 1267.80 sec"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/project-ui-full.txt",
+      "sha256": "4c58abef5fe27469cd87cd84867c711abe44b74186d5d0acf36cb3efe822a152",
+      "summary": [
+        "Totals: 487 passed, 1 failed, 0 skipped, 0 blacklisted, 720272ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/affected-final.txt",
+      "sha256": "931eec95084130a835371c46c639d9dcb8d9c0ab83f49990c25f66a4699dbd43",
+      "summary": [
+        "100% tests passed, 0 tests failed out of 8",
+        "Total Test time (real) =  21.46 sec"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/compatibility-regression.txt",
+      "sha256": "c6b010a4ed25643da133063874d4682a6e74a2d48a4a0aadf2737b824acbcc7a",
+      "summary": [
+        "100% tests passed, 0 tests failed out of 3",
+        "Total Test time (real) =  25.16 sec"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/package-report-final.txt",
+      "sha256": "f9cc7920d166faf2c8fa1366da93d47efe98d729705679b0c6e51959093a0e7a",
+      "summary": [
+        "100% tests passed, 0 tests failed out of 1",
+        "Total Test time (real) =   1.06 sec"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/sequenceexport-final.txt",
+      "sha256": "c81b1b56a32b94050b31a189a622f89c6d02d382270fa28ad3d7ebad6deaf872",
+      "summary": [
+        "Totals: 14 passed, 0 failed, 0 skipped, 0 blacklisted, 84736ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/sequenceexport-latest.txt",
+      "sha256": "6b214a4c4fd194326e2031b6e783c8dadfa379e4ceeec3d158e692a808fd4bf4",
+      "summary": [
+        "Totals: 14 passed, 0 failed, 0 skipped, 0 blacklisted, 109260ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/native-trust-100.txt",
+      "sha256": "445faf0b8979e17e6c1ff24bdee1a2d0228b3a3794b24565863c5454409c86ce",
+      "summary": [
+        "Totals: 3 passed, 0 failed, 0 skipped, 0 blacklisted, 10016ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/native-trust-150.txt",
+      "sha256": "bda365f894ca2bb898f717b58683f9b59a5a2328fa8f92f242edc5016d53d506",
+      "summary": [
+        "Totals: 3 passed, 0 failed, 0 skipped, 0 blacklisted, 7312ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/service-disclosure-final.txt",
+      "sha256": "2380332baa84b6ea48944695424a553f0fd4d37e759bc9c316795ea9c9316a40",
+      "summary": [
+        "Totals: 3 passed, 0 failed, 0 skipped, 0 blacklisted, 1298ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/labels-ai-final.txt",
+      "sha256": "df64cda940929c94c53af0e711a34cd35d09aad748dcfd24ef62c8e490bcdc23",
+      "summary": [
+        "Totals: 3 passed, 0 failed, 0 skipped, 0 blacklisted, 5823ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/final-ui-affected.txt",
+      "sha256": "e63a99b7906021a47cac27c54035676cfc7400284d95dff970b60c7c52201cab",
+      "summary": [
+        "Totals: 6 passed, 0 failed, 0 skipped, 0 blacklisted, 6290ms",
+        "Totals: 5 passed, 0 failed, 0 skipped, 0 blacklisted, 1480ms",
+        "Totals: 3 passed, 0 failed, 0 skipped, 0 blacklisted, 775ms",
+        "Totals: 8 passed, 0 failed, 0 skipped, 0 blacklisted, 3680ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/final-core-affected.txt",
+      "sha256": "bbd1bf4032a102fd9fdc02f4b691635d94b82514a4af79c82f3f556ba7db452d",
+      "summary": [
+        "100% tests passed, 0 tests failed out of 9",
+        "Total Test time (real) =  27.23 sec"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/final-link.txt",
+      "sha256": "706701918327f2b40bf5104cf7bc9eb5d0242a48e2edc04c20f98a56242adbd1",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/final-product-build.txt",
+      "sha256": "8d848a6219899608ec9267470f595aaec14e5dd34a49cd331d1d7159ba76eb5a",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/install-check.txt",
+      "sha256": "18bbac95b2dbafc46d2d3147c72ebc83e81a559f4ddd8dedccb5420b92a9dda4",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/independent-file-readbacks.json",
+      "sha256": "75a4ef678b0b52bf747ce4436ba11796a8e5d5af2262e6e3c3cbde9d39dea649",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/core-complete-rerun.txt",
+      "sha256": "151ad27f9bfcb7dee669d3b5f39291352d0516dc4b59eae329a3e83bf754427c",
+      "summary": [
+        "99% tests passed, 1 tests failed out of 157",
+        "Total Test time (real) = 1504.72 sec"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/ui-complete-rerun.txt",
+      "sha256": "1e0ad31c2e96d31e1e83544d7f486cf98372c33af3d3c272c4b4db006e5a99aa",
+      "summary": [
+        "Totals: 488 passed, 0 failed, 0 skipped, 0 blacklisted, 996581ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-deploy-final.txt",
+      "sha256": "0b865a814bc6a15311a7d6e8ad7a2b6cc5ec459675838c6b36d3f86fdd2c9ddb",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-runtime-audit-final.txt",
+      "sha256": "cd1b091455d04b2c5add5805d1f1bb102d9c33f84d7769cc8e9c8f0e473131a9",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-runtime-audit-final.json",
+      "sha256": "41c4488f0b79e60da5038a44206f77ad30b2f0c20bff678c3f823432d52c53ae",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-workflows.txt",
+      "sha256": "5625a7dfcd41024998fce9ec57cbcc6af43295b46f6ddc1cf1abe5371b1a72d7",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-workflows-retest.txt",
+      "sha256": "6cdcf83a1aad8041babdb053a246b75124bd81b3c911244ae64fbc00ee7a551a",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-workflows-relocated.txt",
+      "sha256": "13a1e81190c2f9acb10f5828036384e493558b54427d92c313297a2efab3eaa9",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-workflows-complete.txt",
+      "sha256": "baaf55353dfae3d47045202e2da5a11cbd40853440aa96f6326fcd3ac0a9ed41",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-workflows-verified.txt",
+      "sha256": "5088d5be5a3327c98d118b063de1c9862191be38114376209cfccb4db5150ded",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-workflows-release.txt",
+      "sha256": "8c4a07190605f541909a13e44a0028a830da5f1783b13ba323248b13f9507cf1",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/progress-fix-build.txt",
+      "sha256": "2222f3555b8778e676d0780581f0455104ef1d91fd8edf7f9da454ed1fec3d06",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/progress-lock-regression.txt",
+      "sha256": "4585a55db5917f3aa9740c188ed44d8b2044a6c699c4857728aa33ac5dcef94c",
+      "summary": [
+        "100% tests passed, 0 tests failed out of 1",
+        "Total Test time (real) =   2.33 sec"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/private-runtime-build.txt",
+      "sha256": "248b383c5a7109092845eb702acc7631ba57bb06b9a73dd27fdb8c6801ce18c4",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-runtime-audit-complete.txt",
+      "sha256": "3864daa4ce55994200b78a36418dfee3dc141f500f451ca2e064f4196c4965df",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-runtime-audit-complete.json",
+      "sha256": "908097d3b7e5e6264aee20cad56d374697abddef064466ad7597757952737645",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-runtime-audit-release.json",
+      "sha256": "908097d3b7e5e6264aee20cad56d374697abddef064466ad7597757952737645",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-runtime-audit-release.txt",
+      "sha256": "3864daa4ce55994200b78a36418dfee3dc141f500f451ca2e064f4196c4965df",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-diagnostic-runner.txt",
+      "sha256": "7cef7d1659387bd8394aedfa5a43e84cf11713f2d25b96621f75a90e059c1873",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/product-relocation-build.txt",
+      "sha256": "4e0ea9402b2bd053ae320f22dc99b2a3489a1c0d211eeffa6f83fba788a5e69a",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-offscreen-audit.txt",
+      "sha256": "9e80c56f19d5f870b528e1792836578644e06df024bf142cc8e2a2c7823e0e1e",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-offscreen-audit.json",
+      "sha256": "f0b9359c88dd832110a00df134592b2874870f37ace202d66241ef1cee31eb96",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/nvda-verification.json",
+      "sha256": "18962beaf6e20ee0fa964375307f49169596b1f5c62be5f294ab4b93fda06893",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/native-screenreader.txt",
+      "sha256": "238ed5ffc7ff1dcd8d4dae24483b3de2dfd77e2bbf2fc5602b36532ec69b71cf",
+      "summary": [
+        "Totals: 2 passed, 1 failed, 0 skipped, 0 blacklisted, 24055ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/native-screenreader-final.txt",
+      "sha256": "169d77cde2723a1cf4ecff59faf77f8ca06ef347cc35f9bd5b78ed20494a4944",
+      "summary": [
+        "Totals: 3 passed, 0 failed, 0 skipped, 0 blacklisted, 19464ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/native-expanded-without-reader.txt",
+      "sha256": "521ea729d581ab12faa605ffa5f74fc349a741d2a61dc6ea33aa8a53e11b538c",
+      "summary": [
+        "Totals: 3 passed, 0 failed, 0 skipped, 0 blacklisted, 24571ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/harness-build-final.txt",
+      "sha256": "9862501a691ec794923315f8cb97dbff8e2f234a5e3376ed23776685262462e7",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/completion-all-build.txt",
+      "sha256": "3b293dcaf5fc74d56f5223a2ee90b7fe96af2ff53cee2caae77691d074b0a950",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/core-timeout-isolated.txt",
+      "sha256": "b7601140555c2fe7eeded400e6443031116d6ab7b4e21c053a6715f6411d4e21",
+      "summary": [
+        "100% tests passed, 0 tests failed out of 1",
+        "Total Test time (real) = 150.23 sec"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/nvda-installer-signature.json",
+      "sha256": "89f326d37fea4e90a2cbe59872e1c782ae869bc9cfcee53bb561129bb536c2f9",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-runtime-audit.txt",
+      "sha256": "7234961f2f66b8bb6183f6d41a2092856321eb21ff99b490c847dfa4a77b7a45",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-runtime-audit-candidate2.txt",
+      "sha256": "cd1b091455d04b2c5add5805d1f1bb102d9c33f84d7769cc8e9c8f0e473131a9",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-package-manifest.json",
+      "sha256": "3c0ddadc7d28438476cf0882647a84c9418573f99a33204b5f3b614d779085bd",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-complete/application-loaded-qt.json",
+      "sha256": "6b6fe27132e68374d08737c3d851dcb558f863495f595ac4bbf2cda4daf7dfd9",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-complete/application-startup-stderr.txt",
+      "sha256": "0d75b18adbf4f3957036801e141cda1d9360a16cc46f27d2b6d276366ddd06d3",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-complete/application-startup-stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-complete/credential.txt",
+      "sha256": "4199a85965ffa67d8cfbd068c09af8c340e3e904b834d1e53ac5bbcd63df59bf",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-complete/tst_privacyrecords-runner.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-complete/tst_privacyrecords.txt",
+      "sha256": "868cdb0d4d999b0b2d85c4489a81abf808712535532a206a74356be8deac574c",
+      "summary": [
+        "Totals: 5 passed, 0 failed, 0 skipped, 0 blacklisted, 1652ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-complete/tst_projectpackage-runner.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-complete/tst_projectpackage.txt",
+      "sha256": "e92d80f4f2ba6b60e4d03ba0f3ad87487501230da6d70c7ec6520c1ca8311be8",
+      "summary": [
+        "Totals: 8 passed, 0 failed, 0 skipped, 0 blacklisted, 2534ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-complete/tst_sequenceexport-runner.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-complete/tst_sequenceexport.txt",
+      "sha256": "97695d5fcfa9c94b26c4798a5e3cc34e8495df7012d8aad1531c2ce9a107a936",
+      "summary": [
+        "Totals: 14 passed, 0 failed, 0 skipped, 0 blacklisted, 84393ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-complete/tst_trustrights-runner.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-complete/tst_trustrights.txt",
+      "sha256": "fda245e46d6c1aa52d01164a3d4060d87d9a3dc83df12abeb4a3fabc17b47e5b",
+      "summary": [
+        "Totals: 6 passed, 0 failed, 0 skipped, 0 blacklisted, 2463ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-complete/tst_trustrisk-runner.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-complete/tst_trustrisk.txt",
+      "sha256": "11cd7ec822e1eed9824db3b3f6d4b2873e76cc0c62d42f18ec22e7fb32c2585a",
+      "summary": [
+        "Totals: 3 passed, 0 failed, 0 skipped, 0 blacklisted, 523ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-final/application-loaded-qt.json",
+      "sha256": "ec647a928e903dea0c167ae61106b9287e74ba237cdbfe00e30b0b23271e0b57",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-final/application-startup-stderr.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-final/application-startup-stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-final/credential.txt",
+      "sha256": "4199a85965ffa67d8cfbd068c09af8c340e3e904b834d1e53ac5bbcd63df59bf",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-release/application-loaded-qt.json",
+      "sha256": "e61af27a3ddaf75c21c0b76ee2994711fb9b704b1b7c311e5619c089e7c46a5b",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-release/application-startup-stderr.txt",
+      "sha256": "60397384da81ea296e45c3f01b5bea7caab679182c5711ec87b1e856e63cd928",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-release/application-startup-stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-release/credential.txt",
+      "sha256": "4199a85965ffa67d8cfbd068c09af8c340e3e904b834d1e53ac5bbcd63df59bf",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-release/tst_privacyrecords-runner.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-release/tst_privacyrecords.txt",
+      "sha256": "afd641f79201dcc3450769d4a6f0f6807f7c44568c289245973a337eeb099389",
+      "summary": [
+        "Totals: 5 passed, 0 failed, 0 skipped, 0 blacklisted, 1528ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-release/tst_projectpackage-runner.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-release/tst_projectpackage.txt",
+      "sha256": "cde606949a1c69230e2040a86209adb8dcd4123a67d7c4b8c9132e32d62c6f6a",
+      "summary": [
+        "Totals: 8 passed, 0 failed, 0 skipped, 0 blacklisted, 2861ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-release/tst_sequenceexport-runner.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-release/tst_sequenceexport.txt",
+      "sha256": "d2ae8349fa783f24a059ac35e84df762412e0109b34005def4c31622db763b61",
+      "summary": [
+        "Totals: 14 passed, 0 failed, 0 skipped, 0 blacklisted, 82179ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-release/tst_trustrights-runner.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-release/tst_trustrights.txt",
+      "sha256": "af4a6ef35374752172221e49c8c82063976744da2a7e73328a3aa22d201b8160",
+      "summary": [
+        "Totals: 6 passed, 0 failed, 0 skipped, 0 blacklisted, 2526ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-release/tst_trustrisk-runner.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-release/tst_trustrisk.txt",
+      "sha256": "61f7c645c2a64b7b7370be20a931bab12c053b988fbd55a833550f05af953ecf",
+      "summary": [
+        "Totals: 3 passed, 0 failed, 0 skipped, 0 blacklisted, 604ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-relocated/application-loaded-qt.json",
+      "sha256": "202d4db7e415aa6810b2f4d6aef03cc2268b135c2be78faaa49b1663de1e20b9",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-relocated/application-startup-stderr.txt",
+      "sha256": "92ab6cc5e814b01f426f0a3443ca6e12e3f1979475445bec058e09967aa3f7a9",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-relocated/application-startup-stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-relocated/credential.txt",
+      "sha256": "4199a85965ffa67d8cfbd068c09af8c340e3e904b834d1e53ac5bbcd63df59bf",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-relocated/tst_privacyrecords-runner.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-relocated/tst_privacyrecords.txt",
+      "sha256": "7a768932bf28c329df36bc6eb443a1205b1d4acc54f9f576e9ff539785e8b3ac",
+      "summary": [
+        "Totals: 5 passed, 0 failed, 0 skipped, 0 blacklisted, 1830ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-relocated/tst_projectpackage-runner.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-relocated/tst_projectpackage.txt",
+      "sha256": "3aa0f849a4bc1fa6dcaeea8e8aa05490e16ad0f798b3ea9ce2d67a97f04b638b",
+      "summary": [
+        "Totals: 8 passed, 0 failed, 0 skipped, 0 blacklisted, 2900ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-relocated/tst_sequenceexport-runner.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-relocated/tst_sequenceexport.txt",
+      "sha256": "5d70fa8b32fd00bfa9dab30aacaed95c9ac3dfe85367c712a9b55986dbceaf8f",
+      "summary": [
+        "Totals: 2 passed, 12 failed, 0 skipped, 0 blacklisted, 11204ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-relocated/tst_trustrights-runner.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-relocated/tst_trustrights.txt",
+      "sha256": "6bdd6f46b0757c977772b679bc89d91d0c7d4f928dbac4499d5f75d487d3ae51",
+      "summary": [
+        "Totals: 6 passed, 0 failed, 0 skipped, 0 blacklisted, 3239ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-relocated/tst_trustrisk-runner.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-relocated/tst_trustrisk.txt",
+      "sha256": "5d77e48ca3e9cd58f11531c8691383409cd0d4969ec4c7cee3bf645f55196623",
+      "summary": [
+        "Totals: 3 passed, 0 failed, 0 skipped, 0 blacklisted, 532ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-retest/application-startup-stderr.txt",
+      "sha256": "fde7dc2520119bb05ae6e10d56d1f655b93699d8d3f2b6b9b9e7d21548b85e42",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-retest/application-startup-stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-verified/application-loaded-qt.json",
+      "sha256": "291178ed511af422f743b9befdf5b3a48b72bafaa6fe69506ad4cbdd4a2c9bb5",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-verified/application-startup-stderr.txt",
+      "sha256": "9127a67d463a6fb02fe77911b6e475e29304182fdd3a68a801c51fbafd08bb4c",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-verified/application-startup-stdout.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-verified/credential.txt",
+      "sha256": "4199a85965ffa67d8cfbd068c09af8c340e3e904b834d1e53ac5bbcd63df59bf",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-verified/tst_privacyrecords-runner.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-verified/tst_privacyrecords.txt",
+      "sha256": "0f4bb055b2181b18447bfa66429171d1a04517534e85fa4e8b96e10af206ee1b",
+      "summary": [
+        "Totals: 5 passed, 0 failed, 0 skipped, 0 blacklisted, 1480ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-verified/tst_projectpackage-runner.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-verified/tst_projectpackage.txt",
+      "sha256": "34cafaca3c6eb75962f2805eae3b30133c09c6a8130b224118c947c3aa7d9791",
+      "summary": [
+        "Totals: 8 passed, 0 failed, 0 skipped, 0 blacklisted, 2690ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-verified/tst_sequenceexport-runner.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-verified/tst_sequenceexport.txt",
+      "sha256": "520c16ef2a2fcb57c9ec2bf0e8b3e8d17707c8e8b9a9d30c94285e86ce5292f7",
+      "summary": [
+        "Totals: 13 passed, 1 failed, 0 skipped, 0 blacklisted, 88568ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-verified/tst_trustrights-runner.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-verified/tst_trustrights.txt",
+      "sha256": "8ddfe075d76d21767f78c27559d8da633727bbbfc0aed5e15cfef2549f86c65b",
+      "summary": [
+        "Totals: 6 passed, 0 failed, 0 skipped, 0 blacklisted, 2963ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-verified/tst_trustrisk-runner.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/portable-verified/tst_trustrisk.txt",
+      "sha256": "2e29c6303e6fb626fef2111ca1c03f4f96e04a6ac9da9d1da8500425278648ad",
+      "summary": [
+        "Totals: 3 passed, 0 failed, 0 skipped, 0 blacklisted, 738ms"
+      ]
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "app/build/rfc008-evidence/media/master-dnxhr_hqx-1797314875921.mov",
+      "sha256": "b494f2f620e445795c9b61a6d6da66e6cd9c76cf871d9b646457f817bf05aba1",
+      "bytes": 1151166
+    },
+    {
+      "path": "app/build/rfc008-evidence/media/master-dnxhr_hqx-1797314875921.png",
+      "sha256": "f8b9079899694f8582d4fa354a588f20c092224e23943602614c647060d41047",
+      "bytes": 5253
+    },
+    {
+      "path": "app/build/rfc008-evidence/media/master-dnxhr_hqx-1797314875921.sceneforge.json",
+      "sha256": "7837a2aa97e2be2c44463a70cfffd7805483881a188bcb7bf83488782f6a3b90",
+      "bytes": 80336
+    },
+    {
+      "path": "app/build/rfc008-evidence/media/master-prores_422_hq-1797314869534.mov",
+      "sha256": "dbc2d9b5b178c205d7bb727cacd130f5f502caf083bb5667ea6beccf6148d5b6",
+      "bytes": 451888
+    },
+    {
+      "path": "app/build/rfc008-evidence/media/master-prores_422_hq-1797314869534.png",
+      "sha256": "d95d4b4ab68fe32ab1810c6dce813d6dd5de2012777ad382188319fb0087a38c",
+      "bytes": 6163
+    },
+    {
+      "path": "app/build/rfc008-evidence/media/master-prores_422_hq-1797314869534.sceneforge.json",
+      "sha256": "e5bea255e952bdabb0f7c3c62f8a45f0a4b743b6814a55c88a56f46fb896e197",
+      "bytes": 80346
+    },
+    {
+      "path": "app/build/rfc008-evidence/media/required-label-1797314880629.mp4",
+      "sha256": "12e406ad989996db3fd6eb28ad85f35427eb19bd5376a19b7ae83bbba960dcac",
+      "bytes": 6877
+    },
+    {
+      "path": "app/build/rfc008-evidence/media/required-label-1797314880629.png",
+      "sha256": "351377b7019ff16793c3cb215572b56c948cfbccc6d44dae02bce4e82130bc00",
+      "bytes": 4711
+    },
+    {
+      "path": "app/build/rfc008-evidence/media/required-label-1797314880629.sceneforge.json",
+      "sha256": "f78fd2e39a7f7d0093514107e2da7770fd1a8485ce806d2d92275d104b3097d6",
+      "bytes": 56206
+    },
+    {
+      "path": "app/build/rfc008-portable-final/package-manifest.json",
+      "sha256": "3c0ddadc7d28438476cf0882647a84c9418573f99a33204b5f3b614d779085bd",
+      "bytes": 476601
+    }
+  ],
+  "documentation": [
+    {
+      "path": "specs/008-rights-privacy-compliance/acceptance.md",
+      "sha256": "94127423454f2b833b9e6623566f9e70cac4b84f065837e8fb7b8824b5321d62"
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/completion-scope.md",
+      "sha256": "14233198983ccd2c973dca5ca312e545160980cfe90daa48d8707428d52bd2ee"
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/before-completion-acceptance.md",
+      "sha256": "d56cf4ae406990c605accc4566079a534bfbfa0d45da2fc0a14380267093756e"
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/before-completion-manual-acceptance.md",
+      "sha256": "5e4a9788df4da5cc47d299eae6a1e6c5c0d9161eba069efbea834c05db14eccd"
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/before-completion-tasks.md",
+      "sha256": "a80b466b94e5ef87faba88f80fb96bc2313dec3be0b8897d7351ce92b39d1378"
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/before-completion-validation-receipt.json",
+      "sha256": "d4f185d2e1594aa8a264d8cc26d8c79f5f020bd3a00aeb7e7684ffb9613f58d9"
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/manual-acceptance.md",
+      "sha256": "c3cf72ed057e95daca9fe4ce63b6a62e0e7b1f8e8e2e2550d788d06585c93bd0"
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/spec.md",
+      "sha256": "8a8012ed154c98aee7e59949fe5008d55be4bcb7808409bfec9bbee0f692ff9b"
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/tasks.md",
+      "sha256": "8b940c78ffe7e2b94373ded897ec2e83830ce3b07ff25528b8fa3813c13014f7"
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/usage.md",
+      "sha256": "6b9e61cdc46de2616666c6c51d14116d390cba6e60ded17a472adba793ee0cef"
+    },
+    {
+      "path": "specs/README.md",
+      "sha256": "a21b0455be905febbdddbd68e23eb12598be8644bee73fa0a59ed0037c41f76c"
+    }
+  ],
+  "historicalFailures": [
+    {
+      "suite": "portable-verified/tst_sequenceexport.txt",
+      "test": "test_exportProvenanceIncludesUsedVisualImage",
+      "cause": "Windows reader briefly prevented QSaveFile replacement of progress.json. Atomic progress publication now retries bounded rename conflicts; deterministic transient/persistent lock tests and fresh actual media exports verify the fix."
+    },
+    {
+      "suite": "portable-workflows-relocated.txt",
+      "test": "prior portable startup attempts",
+      "cause": "Validation bundle needed qoffscreen; real app needed its QML resource prefix under /qt/qml. Earlier startup observations were invalidated and the fixed main is tested again. The probe worker also required its own Qt/compiler DLLs; the audit now checks each executable directory separately."
+    },
+    {
+      "suite": "core-complete-rerun.txt",
+      "test": "SequenceEngineVideoTests",
+      "cause": "179.84-second test timeout during concurrent core/UI/deployment verification; isolated rerun recorded separately."
+    },
+    {
+      "suite": "portable-runtime-audit.txt",
+      "test": "unused SQL plugins",
+      "cause": "Qt deployment included unrelated SQL clients; bundle now selects SQLite only."
+    },
+    {
+      "suite": "native-screenreader.txt",
+      "test": "WindowsTrustAccessibility",
+      "cause": "First Escape may close an IME composition or combo popup; native test now closes the popup before asserting dialog closure."
+    },
+    {
+      "suite": "ctest-core-final.txt",
+      "test": "DialogueMediaLinkTests",
+      "cause": "Legacy schema did not contain subtitle_tracks; report collector now checks available tables."
+    },
+    {
+      "suite": "project-ui-full.txt",
+      "test": "ProjectWorkflow::test_aiServicesUseSeparateTextImageAndVideoDefaults",
+      "cause": "Test searched popup object instead of contentItem for dynamic Repeater fields."
+    }
+  ],
+  "externalConditions": {
+    "realNarratorOrNvda": "attempted_native_workflow_passed_target_speech_not_verified",
+    "windowsDisplaySettingChanged": "not_performed",
+    "realServiceTermsAndDeletion": "no_configured_external_service_terms_remain_unknown",
+    "completeInstaller": "portable_engineering_bundle_tested_not_public_distribution",
+    "gb45438Certification": "not_claimed",
+    "platformPublicationApproval": "not_claimed",
+    "scope": "Supplemental deployment, legal and human experience checks are distinct from the 41 RFC-008 software acceptance scenarios."
+  }
+}

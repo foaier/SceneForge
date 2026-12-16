@@ -1,0 +1,263 @@
+[0/1] Re-running CMake...
+-- Could NOT find WrapVulkanHeaders (missing: Vulkan_INCLUDE_DIR) 
+-- Could NOT find Qt6TaskTree (missing: Qt6TaskTree_DIR)
+CMake Warning at E:/Program Files/CMake/share/cmake-4.2/Modules/CMakeFindDependencyMacro.cmake:93 (find_package):
+  Found package configuration file:
+
+    E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6QmlAssetDownloaderPrivate/Qt6QmlAssetDownloaderPrivateConfig.cmake
+
+  but it set Qt6QmlAssetDownloaderPrivate_FOUND to FALSE so package
+  "Qt6QmlAssetDownloaderPrivate" is considered to be NOT FOUND.  Reason given
+  by package:
+
+  Qt6QmlAssetDownloaderPrivate could not be found because dependency
+  Qt6TaskTree could not be found.
+
+  Configuring with --debug-find-pkg=Qt6TaskTree might reveal details why the
+  package was not found.
+
+  Configuring with -DQT_DEBUG_FIND_PACKAGE=ON will print the values of some
+  of the path variables that find_package uses to try and find the package.
+
+Call Stack (most recent call first):
+  E:/Program Files/CMake/share/cmake-4.2/Modules/CMakeFindDependencyMacro.cmake:125 (__find_dependency_common)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6/QtPublicDependencyHelpers.cmake:142 (find_dependency)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6Qml/QmlPlugins/Qt6QmlAssetDownloaderPrivatepluginDependencies.cmake:22 (_qt_internal_find_qt_dependencies)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6Qml/QmlPlugins/Qt6QmlAssetDownloaderPrivatepluginConfig.cmake:40 (include)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6/QtPublicPluginHelpers.cmake:638 (include)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6Qml/Qt6QmlPlugins.cmake:6 (__qt_internal_include_qml_plugin_packages)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6Qml/Qt6QmlConfig.cmake:199 (include)
+  E:/Program Files/CMake/share/cmake-4.2/Modules/CMakeFindDependencyMacro.cmake:93 (find_package)
+  E:/Program Files/CMake/share/cmake-4.2/Modules/CMakeFindDependencyMacro.cmake:125 (__find_dependency_common)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6/QtPublicDependencyHelpers.cmake:142 (find_dependency)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6Quick/Qt6QuickDependencies.cmake:51 (_qt_internal_find_qt_dependencies)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6Quick/Qt6QuickConfig.cmake:40 (include)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6/Qt6Config.cmake:257 (find_package)
+  CMakeLists.txt:10 (find_package)
+
+
+-- Could NOT find WrapVulkanHeaders (missing: Vulkan_INCLUDE_DIR) 
+CMake Warning (dev) at E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6Core/Qt6CoreMacros.cmake:3573 (message):
+  Qt policy QTP0004 is not set: You need qmldir files for each extra
+  directory that contains .qml files for your module.  Check
+  https://doc.qt.io/qt-6/qt-cmake-policy-qtp0004.html for policy details.
+  Use the qt_policy command to set the policy and suppress this warning.
+
+Call Stack (most recent call first):
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6Qml/Qt6QmlMacros.cmake:4040 (__qt_internal_setup_policy)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6Qml/Qt6QmlMacros.cmake:1035 (qt6_target_qml_sources)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6Qml/Qt6QmlMacros.cmake:1513 (qt6_add_qml_module)
+  CMakeLists.txt:477 (qt_add_qml_module)
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+-- Found ZLIB: D:/MyCode/SceneForge/app/build/rfc007-deps/install/lib/libzs.a (found suitable version "1.4", minimum required is "1.1.2")
+-- Found ZLIB: D:/MyCode/SceneForge/app/build/rfc007-deps/install/lib/libzs.a (found suitable exact version "1.4")
+-- Configuring done (21.6s)
+-- Generating done (3.5s)
+-- Build files have been written to: D:/MyCode/SceneForge/app/build/rfc007-full
+[1/223] C:\Windows\system32\cmd.exe /C "cd /D D:\MyCode\SceneForge\app\build\rfc007-full && "E:\Program Files\CMake\bin\cmake.exe" -E make_directory D:/MyCode/SceneForge/app/build/rfc007-full/licenses/media && "E:\Program Files\CMake\bin\cmake.exe" -E copy_if_different D:/MyCode/SceneForge/app/build/media-deps/ffmpeg-855357352/ffmpeg-n8.1.4-6-gb017be31ff-win64-lgpl-shared-8.1/LICENSE.txt D:/MyCode/SceneForge/app/build/rfc007-full/licenses/media/FFmpeg-LICENSE.txt && "E:\Program Files\CMake\bin\cmake.exe" -E copy_if_different D:/MyCode/SceneForge/app/licenses/media/README.md D:/MyCode/SceneForge/app/build/rfc007-full/licenses/media/README.md"
+[2/223] Automatic MOC for target SceneForgeExportWorker
+[3/221] Automatic MOC for target SceneForgeDocumentWorker
+[4/219] C:\Windows\system32\cmd.exe /C "cd /D D:\MyCode\SceneForge\app\build\rfc007-full && "E:\Program Files\CMake\bin\cmake.exe" -E make_directory D:/MyCode/SceneForge/app/build/rfc007-full/content-credentials && "E:\Program Files\CMake\bin\cmake.exe" -E copy_if_different D:/MyCode/SceneForge/app/build/rfc008-deps/c2patool-v0.29.1/bin/c2patool/c2patool.exe D:/MyCode/SceneForge/app/build/rfc007-full/content-credentials/c2patool.exe && "E:\Program Files\CMake\bin\cmake.exe" -E copy_directory D:/MyCode/SceneForge/app/licenses/c2patool D:/MyCode/SceneForge/app/build/rfc007-full/content-credentials/licenses"
+[5/219] Running utility command for SceneForgeMediaNotices
+[6/219] Automatic MOC for target sceneforge_core
+[7/213] C:\Windows\system32\cmd.exe /C "cd /D D:\MyCode\SceneForge\app\build\rfc007-full && "E:\Program Files\CMake\bin\cmake.exe" -E copy_directory D:/MyCode/SceneForge/app/licenses/documents D:/MyCode/SceneForge/app/build/rfc007-full/licenses/documents"
+[8/213] Automatic MOC for target sceneforge_sequence_ui
+[9/211] Running qmlimportscanner for SceneForge
+[10/211] Automatic MOC for target SceneForge
+[11/210] Running rcc for resource qmake_SceneForge
+[12/210] Running rcc for resource SceneForge_raw_qml_0
+[13/210] Running AUTOMOC file extraction for target SceneForge
+[14/207] Generating .rcc/qmlcache/SceneForge_qmlcache_loader.cpp
+[15/207] Generating .rcc/qmlcache/SceneForge_qml_FocusNavigation_js.cpp
+[16/207] Generating .rcc/qmlcache/SceneForge_qml_ProjectDuplicateDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_ProjectDuplicateDialog_qml.cpp.aotstats
+[17/207] Generating .rcc/qmlcache/SceneForge_qml_ShotboardVersionsPanel_qml.cpp, .rcc/qmlcache/SceneForge_qml_ShotboardVersionsPanel_qml.cpp.aotstats
+[18/207] Generating .rcc/qmlcache/SceneForge_qml_ShotDesignDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_ShotDesignDialog_qml.cpp.aotstats
+[19/207] Generating .rcc/qmlcache/SceneForge_qml_ProjectRemovalDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_ProjectRemovalDialog_qml.cpp.aotstats
+[20/207] Generating .rcc/qmlcache/SceneForge_qml_ShotWorkflowControl_qml.cpp, .rcc/qmlcache/SceneForge_qml_ShotWorkflowControl_qml.cpp.aotstats
+[21/207] Generating .rcc/qmlcache/SceneForge_qml_ShotAssociationsPanel_qml.cpp, .rcc/qmlcache/SceneForge_qml_ShotAssociationsPanel_qml.cpp.aotstats
+[22/207] Generating .rcc/qmlcache/SceneForge_qml_VoiceProfileDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_VoiceProfileDialog_qml.cpp.aotstats
+[23/207] Generating .rcc/qmlcache/SceneForge_qml_SceneDetailsDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SceneDetailsDialog_qml.cpp.aotstats
+[24/207] Generating .rcc/qmlcache/SceneForge_qml_VoiceAuthorizationDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_VoiceAuthorizationDialog_qml.cpp.aotstats
+[25/207] Generating .rcc/qmlcache/SceneForge_qml_TrustRightsDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_TrustRightsDialog_qml.cpp.aotstats
+[26/207] Generating .rcc/qmlcache/SceneForge_qml_PrivacyRecordsDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_PrivacyRecordsDialog_qml.cpp.aotstats
+[27/207] Generating .rcc/qmlcache/SceneForge_qml_TrustRiskDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_TrustRiskDialog_qml.cpp.aotstats
+[28/207] Generating .rcc/qmlcache/SceneForge_qml_SubtitleSegmentDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SubtitleSegmentDialog_qml.cpp.aotstats
+[29/207] Generating .rcc/qmlcache/SceneForge_qml_DialogueEditorDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_DialogueEditorDialog_qml.cpp.aotstats
+[30/207] Generating .rcc/qmlcache/SceneForge_qml_SubtitleManagerDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SubtitleManagerDialog_qml.cpp.aotstats
+[31/207] Generating .rcc/qmlcache/SceneForge_qml_DialogueManagerDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_DialogueManagerDialog_qml.cpp.aotstats
+[32/207] Generating .rcc/qmlcache/SceneForge_qml_SoundMixDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SoundMixDialog_qml.cpp.aotstats
+[33/207] Generating .rcc/qmlcache/SceneForge_qml_SoundMixPreviewDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SoundMixPreviewDialog_qml.cpp.aotstats
+[34/207] Generating .rcc/qmlcache/SceneForge_qml_AudioCandidateDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_AudioCandidateDialog_qml.cpp.aotstats
+[35/207] Generating .rcc/qmlcache/SceneForge_qml_SoundManagerDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SoundManagerDialog_qml.cpp.aotstats
+[36/207] Generating .rcc/qmlcache/SceneForge_qml_SequenceHistoryDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequenceHistoryDialog_qml.cpp.aotstats
+[37/207] Generating .rcc/qmlcache/SceneForge_qml_SequenceFormatDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequenceFormatDialog_qml.cpp.aotstats
+[38/207] Generating .rcc/qmlcache/SceneForge_qml_SequenceExportDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequenceExportDialog_qml.cpp.aotstats
+[39/207] Generating .rcc/qmlcache/SceneForge_qml_SequenceAnnotationsDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequenceAnnotationsDialog_qml.cpp.aotstats
+[40/207] Generating .rcc/qmlcache/SceneForge_qml_SequenceAnnotationDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequenceAnnotationDialog_qml.cpp.aotstats
+[41/207] Generating .rcc/qmlcache/SceneForge_qml_SequenceOriginsDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequenceOriginsDialog_qml.cpp.aotstats
+[42/207] Generating .rcc/qmlcache/SceneForge_qml_SequenceManagerDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequenceManagerDialog_qml.cpp.aotstats
+[43/207] Generating .rcc/qmlcache/SceneForge_qml_SequenceGroupsDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequenceGroupsDialog_qml.cpp.aotstats
+[44/207] Generating .rcc/qmlcache/SceneForge_qml_SequenceLocksDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequenceLocksDialog_qml.cpp.aotstats
+[45/207] Generating .rcc/qmlcache/SceneForge_qml_SequenceMoveDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequenceMoveDialog_qml.cpp.aotstats
+[46/207] Generating .rcc/qmlcache/SceneForge_qml_SequenceSyncDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequenceSyncDialog_qml.cpp.aotstats
+[47/207] Generating .rcc/qmlcache/SceneForge_qml_SequenceMulticamDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequenceMulticamDialog_qml.cpp.aotstats
+[48/207] Generating .rcc/qmlcache/SceneForge_qml_SequenceProductionDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequenceProductionDialog_qml.cpp.aotstats
+[49/207] Generating .rcc/qmlcache/SceneForge_qml_SequenceCutDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequenceCutDialog_qml.cpp.aotstats
+[50/207] Generating .rcc/qmlcache/SceneForge_qml_SequenceAssemblyDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequenceAssemblyDialog_qml.cpp.aotstats
+[51/207] Generating .rcc/qmlcache/SceneForge_qml_SequenceFineEditDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequenceFineEditDialog_qml.cpp.aotstats
+[52/207] Generating .rcc/qmlcache/SceneForge_qml_SequenceEffectReferencePanel_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequenceEffectReferencePanel_qml.cpp.aotstats
+[53/207] Generating .rcc/qmlcache/SceneForge_qml_SequenceVideoEffectsDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequenceVideoEffectsDialog_qml.cpp.aotstats
+[54/207] Generating .rcc/qmlcache/SceneForge_qml_SequenceMotionPanel_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequenceMotionPanel_qml.cpp.aotstats
+[55/207] Generating .rcc/qmlcache/SceneForge_qml_SequenceMotionView_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequenceMotionView_qml.cpp.aotstats
+[56/207] Generating .rcc/qmlcache/SceneForge_qml_SequenceChromaKeyEditor_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequenceChromaKeyEditor_qml.cpp.aotstats
+[57/207] Generating .rcc/qmlcache/SceneForge_qml_SequenceVideoRetimeDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequenceVideoRetimeDialog_qml.cpp.aotstats
+[58/207] Generating .rcc/qmlcache/SceneForge_qml_SequenceVideoTransitionsDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequenceVideoTransitionsDialog_qml.cpp.aotstats
+[59/207] Generating .rcc/qmlcache/SceneForge_qml_SequenceEffectCurveEditor_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequenceEffectCurveEditor_qml.cpp.aotstats
+[60/207] Generating .rcc/qmlcache/SceneForge_qml_SequenceMaskEditor_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequenceMaskEditor_qml.cpp.aotstats
+[61/207] Generating .rcc/qmlcache/SceneForge_qml_SequenceGraphicsDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequenceGraphicsDialog_qml.cpp.aotstats
+[62/207] Generating .rcc/qmlcache/SceneForge_qml_GraphicAnimationDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_GraphicAnimationDialog_qml.cpp.aotstats
+[63/207] Generating .rcc/qmlcache/SceneForge_qml_SequenceSubtitleStyleDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequenceSubtitleStyleDialog_qml.cpp.aotstats
+[64/207] Generating .rcc/qmlcache/SceneForge_qml_SequenceAudioAutomationDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequenceAudioAutomationDialog_qml.cpp.aotstats
+[65/207] Generating .rcc/qmlcache/SceneForge_qml_SequenceScopesPanel_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequenceScopesPanel_qml.cpp.aotstats
+[66/207] Generating .rcc/qmlcache/SceneForge_qml_MediaSupportDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_MediaSupportDialog_qml.cpp.aotstats
+[67/207] Generating .rcc/qmlcache/SceneForge_qml_SequencePreviewDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequencePreviewDialog_qml.cpp.aotstats
+[68/207] Generating .rcc/qmlcache/SceneForge_qml_MediaProcessingDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_MediaProcessingDialog_qml.cpp.aotstats
+[69/207] Generating .rcc/qmlcache/SceneForge_qml_VideoProxyDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_VideoProxyDialog_qml.cpp.aotstats
+[70/207] Generating .rcc/qmlcache/SceneForge_qml_SequenceLimitedSourceDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequenceLimitedSourceDialog_qml.cpp.aotstats
+[71/207] Generating .rcc/qmlcache/SceneForge_qml_SequenceSubtitleDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequenceSubtitleDialog_qml.cpp.aotstats
+[72/207] Generating .rcc/qmlcache/SceneForge_qml_SequenceClipDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SequenceClipDialog_qml.cpp.aotstats
+[73/207] Generating .rcc/qmlcache/SceneForge_qml_NativeSpeechDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_NativeSpeechDialog_qml.cpp.aotstats
+[74/207] Generating .rcc/qmlcache/SceneForge_qml_VoiceSelectionDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_VoiceSelectionDialog_qml.cpp.aotstats
+[75/207] Generating .rcc/qmlcache/SceneForge_qml_SpeechPlanDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SpeechPlanDialog_qml.cpp.aotstats
+[76/207] Generating .rcc/qmlcache/SceneForge_qml_SpeechPlanSummary_js.cpp
+[77/207] Generating .rcc/qmlcache/SceneForge_qml_AudioSignalCheckDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_AudioSignalCheckDialog_qml.cpp.aotstats
+[78/207] Generating .rcc/qmlcache/SceneForge_qml_MediaTemporaryCleanupDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_MediaTemporaryCleanupDialog_qml.cpp.aotstats
+[79/207] Generating .rcc/qmlcache/SceneForge_qml_NativeSpeechBatchDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_NativeSpeechBatchDialog_qml.cpp.aotstats
+[80/207] Generating .rcc/qmlcache/SceneForge_qml_DialogueAudioDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_DialogueAudioDialog_qml.cpp.aotstats
+[81/207] Generating .rcc/qmlcache/SceneForge_qml_DialoguePreviewDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_DialoguePreviewDialog_qml.cpp.aotstats
+[82/207] Generating .rcc/qmlcache/SceneForge_qml_DialogueMediaBatchDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_DialogueMediaBatchDialog_qml.cpp.aotstats
+[83/207] Generating .rcc/qmlcache/SceneForge_qml_DialogueMediaCheckDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_DialogueMediaCheckDialog_qml.cpp.aotstats
+[84/207] Generating .rcc/qmlcache/SceneForge_qml_DialogueAudioReviewDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_DialogueAudioReviewDialog_qml.cpp.aotstats
+[85/207] Generating .rcc/qmlcache/SceneForge_qml_SceneReviewDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SceneReviewDialog_qml.cpp.aotstats
+[86/207] Generating .rcc/qmlcache/SceneForge_qml_StoryStructureDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_StoryStructureDialog_qml.cpp.aotstats
+[87/207] Generating .rcc/qmlcache/SceneForge_qml_SceneExtractionDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_SceneExtractionDialog_qml.cpp.aotstats
+[88/207] Generating .rcc/qmlcache/SceneForge_qml_VisualReferenceSplitDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_VisualReferenceSplitDialog_qml.cpp.aotstats
+[89/207] Generating .rcc/qmlcache/SceneForge_qml_VisualAssetsDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_VisualAssetsDialog_qml.cpp.aotstats
+[90/207] Generating .rcc/qmlcache/SceneForge_qml_ImageGenerationDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_ImageGenerationDialog_qml.cpp.aotstats
+[91/207] Generating .rcc/qmlcache/SceneForge_qml_VideoGenerationDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_VideoGenerationDialog_qml.cpp.aotstats
+[92/207] Generating .rcc/qmlcache/SceneForge_qml_VideoContextSources_qml.cpp, .rcc/qmlcache/SceneForge_qml_VideoContextSources_qml.cpp.aotstats
+[93/207] Generating .rcc/qmlcache/SceneForge_qml_SceneBibleReferences_qml.cpp, .rcc/qmlcache/SceneForge_qml_SceneBibleReferences_qml.cpp.aotstats
+[94/207] Generating .rcc/qmlcache/SceneForge_qml_VideoCandidateReviewDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_VideoCandidateReviewDialog_qml.cpp.aotstats
+[95/207] Generating .rcc/qmlcache/SceneForge_qml_StoryboardDurationReport_qml.cpp, .rcc/qmlcache/SceneForge_qml_StoryboardDurationReport_qml.cpp.aotstats
+[96/207] Generating .rcc/qmlcache/SceneForge_qml_StoryboardCheckControls_qml.cpp, .rcc/qmlcache/SceneForge_qml_StoryboardCheckControls_qml.cpp.aotstats
+[97/207] Generating .rcc/qmlcache/SceneForge_qml_QualityIntentionalDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_QualityIntentionalDialog_qml.cpp.aotstats
+[98/207] Generating .rcc/qmlcache/SceneForge_qml_ImportSourceRecoveryDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_ImportSourceRecoveryDialog_qml.cpp.aotstats
+[99/207] Generating .rcc/qmlcache/SceneForge_qml_ProjectPackageRestoreDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_ProjectPackageRestoreDialog_qml.cpp.aotstats
+[100/207] Generating .rcc/qmlcache/SceneForge_qml_ProjectPackageDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_ProjectPackageDialog_qml.cpp.aotstats
+[101/207] Generating .rcc/qmlcache/SceneForge_qml_DocumentImportPlanDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_DocumentImportPlanDialog_qml.cpp.aotstats
+[102/207] Generating .rcc/qmlcache/SceneForge_qml_DocumentExportDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_DocumentExportDialog_qml.cpp.aotstats
+[103/207] Generating .rcc/qmlcache/SceneForge_qml_ImportStructureDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_ImportStructureDialog_qml.cpp.aotstats
+[104/207] Generating .rcc/qmlcache/SceneForge_qml_ImportDraftsDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_ImportDraftsDialog_qml.cpp.aotstats
+[105/207] Generating .rcc/qmlcache/SceneForge_qml_DocumentImportDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_DocumentImportDialog_qml.cpp.aotstats
+[106/207] Generating .rcc/qmlcache/SceneForge_qml_AiServiceSettingsDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_AiServiceSettingsDialog_qml.cpp.aotstats
+[107/207] Generating .rcc/qmlcache/SceneForge_qml_AiGenerationDialog_qml.cpp, .rcc/qmlcache/SceneForge_qml_AiGenerationDialog_qml.cpp.aotstats
+[108/207] Generating .rcc/qmlcache/SceneForge_qml_Main_qml.cpp, .rcc/qmlcache/SceneForge_qml_Main_qml.cpp.aotstats
+[109/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.qt/rcc/qrc_qmake_SceneForge.cpp.obj
+[110/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_ProjectDuplicateDialog_qml.cpp.obj
+[111/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_FocusNavigation_js.cpp.obj
+[112/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_ProjectRemovalDialog_qml.cpp.obj
+[113/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_ShotDesignDialog_qml.cpp.obj
+[114/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qmlcache_loader.cpp.obj
+[115/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_ShotWorkflowControl_qml.cpp.obj
+[116/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_ShotboardVersionsPanel_qml.cpp.obj
+[117/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_ShotAssociationsPanel_qml.cpp.obj
+[118/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SceneDetailsDialog_qml.cpp.obj
+[119/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_VoiceAuthorizationDialog_qml.cpp.obj
+[120/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_VoiceProfileDialog_qml.cpp.obj
+[121/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_TrustRightsDialog_qml.cpp.obj
+[122/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_PrivacyRecordsDialog_qml.cpp.obj
+[123/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_TrustRiskDialog_qml.cpp.obj
+[124/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_DialogueManagerDialog_qml.cpp.obj
+[125/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SubtitleSegmentDialog_qml.cpp.obj
+[126/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_DialogueEditorDialog_qml.cpp.obj
+[127/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SubtitleManagerDialog_qml.cpp.obj
+[128/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_AudioCandidateDialog_qml.cpp.obj
+[129/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SoundManagerDialog_qml.cpp.obj
+[130/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SoundMixDialog_qml.cpp.obj
+[131/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SoundMixPreviewDialog_qml.cpp.obj
+[132/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequenceManagerDialog_qml.cpp.obj
+[133/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequenceExportDialog_qml.cpp.obj
+[134/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequenceHistoryDialog_qml.cpp.obj
+[135/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequenceFormatDialog_qml.cpp.obj
+[136/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequenceAnnotationsDialog_qml.cpp.obj
+[137/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequenceAnnotationDialog_qml.cpp.obj
+[138/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequenceOriginsDialog_qml.cpp.obj
+[139/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequenceGroupsDialog_qml.cpp.obj
+[140/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequenceLocksDialog_qml.cpp.obj
+[141/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequenceMoveDialog_qml.cpp.obj
+[142/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequenceSyncDialog_qml.cpp.obj
+[143/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequenceMulticamDialog_qml.cpp.obj
+[144/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequenceProductionDialog_qml.cpp.obj
+[145/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequenceCutDialog_qml.cpp.obj
+[146/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequenceAssemblyDialog_qml.cpp.obj
+[147/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequenceFineEditDialog_qml.cpp.obj
+[148/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequenceVideoEffectsDialog_qml.cpp.obj
+[149/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequenceEffectReferencePanel_qml.cpp.obj
+[150/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequenceMotionPanel_qml.cpp.obj
+[151/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequenceMotionView_qml.cpp.obj
+[152/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequenceChromaKeyEditor_qml.cpp.obj
+[153/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequenceVideoRetimeDialog_qml.cpp.obj
+[154/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequenceVideoTransitionsDialog_qml.cpp.obj
+[155/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequenceEffectCurveEditor_qml.cpp.obj
+[156/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequenceGraphicsDialog_qml.cpp.obj
+[157/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequenceMaskEditor_qml.cpp.obj
+[158/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_GraphicAnimationDialog_qml.cpp.obj
+[159/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequenceSubtitleStyleDialog_qml.cpp.obj
+[160/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequenceAudioAutomationDialog_qml.cpp.obj
+[161/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequenceScopesPanel_qml.cpp.obj
+[162/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequencePreviewDialog_qml.cpp.obj
+[163/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_MediaSupportDialog_qml.cpp.obj
+[164/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_MediaProcessingDialog_qml.cpp.obj
+[165/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequenceLimitedSourceDialog_qml.cpp.obj
+[166/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_VideoProxyDialog_qml.cpp.obj
+[167/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequenceSubtitleDialog_qml.cpp.obj
+[168/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SequenceClipDialog_qml.cpp.obj
+[169/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_NativeSpeechDialog_qml.cpp.obj
+[170/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_VoiceSelectionDialog_qml.cpp.obj
+[171/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SpeechPlanSummary_js.cpp.obj
+[172/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SpeechPlanDialog_qml.cpp.obj
+[173/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_AudioSignalCheckDialog_qml.cpp.obj
+[174/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_MediaTemporaryCleanupDialog_qml.cpp.obj
+[175/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_DialogueAudioDialog_qml.cpp.obj
+[176/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_NativeSpeechBatchDialog_qml.cpp.obj
+[177/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_DialoguePreviewDialog_qml.cpp.obj
+[178/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_DialogueMediaBatchDialog_qml.cpp.obj
+[179/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_DialogueMediaCheckDialog_qml.cpp.obj
+[180/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_DialogueAudioReviewDialog_qml.cpp.obj
+[181/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SceneReviewDialog_qml.cpp.obj
+[182/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_StoryStructureDialog_qml.cpp.obj
+[183/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SceneExtractionDialog_qml.cpp.obj
+[184/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_VisualReferenceSplitDialog_qml.cpp.obj
+[185/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_ImageGenerationDialog_qml.cpp.obj
+[186/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_VisualAssetsDialog_qml.cpp.obj
+[187/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_VideoContextSources_qml.cpp.obj
+[188/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_VideoGenerationDialog_qml.cpp.obj
+[189/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_VideoCandidateReviewDialog_qml.cpp.obj
+[190/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_SceneBibleReferences_qml.cpp.obj
+[191/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_StoryboardDurationReport_qml.cpp.obj
+[192/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_StoryboardCheckControls_qml.cpp.obj
+[193/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_QualityIntentionalDialog_qml.cpp.obj
+[194/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_ImportSourceRecoveryDialog_qml.cpp.obj
+[195/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_ProjectPackageDialog_qml.cpp.obj
+[196/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_ProjectPackageRestoreDialog_qml.cpp.obj
+[197/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_DocumentExportDialog_qml.cpp.obj
+[198/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_DocumentImportPlanDialog_qml.cpp.obj
+[199/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_ImportStructureDialog_qml.cpp.obj
+[200/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_ImportDraftsDialog_qml.cpp.obj
+[201/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_DocumentImportDialog_qml.cpp.obj
+[202/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.qt/rcc/qrc_SceneForge_raw_qml_0.cpp.obj
+[203/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_AiServiceSettingsDialog_qml.cpp.obj
+[204/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_AiGenerationDialog_qml.cpp.obj
+[205/207] Building CXX object CMakeFiles/SceneForge.dir/build/rfc007-full/.rcc/qmlcache/SceneForge_qml_Main_qml.cpp.obj
+[206/207] Linking CXX executable SceneForge.exe; Bundling the fixed FFmpeg command line tools for independent media processing

@@ -1,0 +1,20 @@
+********* Start testing of SceneForgeProjectUi *********
+Config: Using QtTest library 6.11.2, Qt 6.11.2 (x86_64-little_endian-llp64 shared (dynamic) release build; by GCC 13.1.0), windows 11
+PASS   : SceneForgeProjectUi::SequenceExportWorkflow::initTestCase()
+QWARN  : SceneForgeProjectUi::SequenceExportWorkflow::test_audioMixExportsAsPcmWavWithProvenanceAndNoOverwrite() QFontDatabase: Cannot find font directory D:/MyCode/SceneForge/app/build/rfc008-portable-final/lib/fonts.
+Note that Qt no longer ships fonts. Deploy some (from https://dejavu-fonts.github.io/ for example) or switch to fontconfig.
+PASS   : SceneForgeProjectUi::SequenceExportWorkflow::test_audioMixExportsAsPcmWavWithProvenanceAndNoOverwrite()
+PASS   : SceneForgeProjectUi::SequenceExportWorkflow::test_cancelAudioExportDoesNotPublishAnyPart()
+PASS   : SceneForgeProjectUi::SequenceExportWorkflow::test_cancelDoesNotPublishAnyPart()
+PASS   : SceneForgeProjectUi::SequenceExportWorkflow::test_completeExportIndependentDecodeProvenanceAndNoOverwrite()
+PASS   : SceneForgeProjectUi::SequenceExportWorkflow::test_deliveryScopeSubtitleExchangeAndReviewReasons()
+PASS   : SceneForgeProjectUi::SequenceExportWorkflow::test_exportProvenanceIncludesUsedVisualImage()
+PASS   : SceneForgeProjectUi::SequenceExportWorkflow::test_exportResolvesProxyPreviewBackToOriginal()
+PASS   : SceneForgeProjectUi::SequenceExportWorkflow::test_extractedAudioProvenanceFlowsIntoSequenceExport()
+PASS   : SceneForgeProjectUi::SequenceExportWorkflow::test_pqSourceExportsAsCheckedRec709()
+PASS   : SceneForgeProjectUi::SequenceExportWorkflow::test_professionalMasters(ProRes422HQ)
+PASS   : SceneForgeProjectUi::SequenceExportWorkflow::test_professionalMasters(DNxHRHQX)
+PASS   : SceneForgeProjectUi::SequenceExportWorkflow::test_requiredFileLabelsWrittenAndReadBack()
+PASS   : SceneForgeProjectUi::SequenceExportWorkflow::cleanupTestCase()
+Totals: 14 passed, 0 failed, 0 skipped, 0 blacklisted, 82179ms
+********* Finished testing of SceneForgeProjectUi *********

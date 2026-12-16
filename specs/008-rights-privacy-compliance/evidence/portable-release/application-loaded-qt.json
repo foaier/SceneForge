@@ -1,0 +1,94 @@
+﻿[
+    {
+        "ModuleName":  "Qt6Network.dll",
+        "FileName":  "D:\\MyCode\\SceneForge\\app\\build\\rfc008-portable-final\\Qt6Network.dll"
+    },
+    {
+        "ModuleName":  "Qt6Qml.dll",
+        "FileName":  "D:\\MyCode\\SceneForge\\app\\build\\rfc008-portable-final\\Qt6Qml.dll"
+    },
+    {
+        "ModuleName":  "Qt6Gui.dll",
+        "FileName":  "D:\\MyCode\\SceneForge\\app\\build\\rfc008-portable-final\\Qt6Gui.dll"
+    },
+    {
+        "ModuleName":  "Qt6Quick.dll",
+        "FileName":  "D:\\MyCode\\SceneForge\\app\\build\\rfc008-portable-final\\Qt6Quick.dll"
+    },
+    {
+        "ModuleName":  "Qt6Core.dll",
+        "FileName":  "D:\\MyCode\\SceneForge\\app\\build\\rfc008-portable-final\\Qt6Core.dll"
+    },
+    {
+        "ModuleName":  "Qt6Sql.dll",
+        "FileName":  "D:\\MyCode\\SceneForge\\app\\build\\rfc008-portable-final\\Qt6Sql.dll"
+    },
+    {
+        "ModuleName":  "Qt6OpenGL.dll",
+        "FileName":  "D:\\MyCode\\SceneForge\\app\\build\\rfc008-portable-final\\Qt6OpenGL.dll"
+    },
+    {
+        "ModuleName":  "Qt6QmlModels.dll",
+        "FileName":  "D:\\MyCode\\SceneForge\\app\\build\\rfc008-portable-final\\Qt6QmlModels.dll"
+    },
+    {
+        "ModuleName":  "Qt6QmlMeta.dll",
+        "FileName":  "D:\\MyCode\\SceneForge\\app\\build\\rfc008-portable-final\\Qt6QmlMeta.dll"
+    },
+    {
+        "ModuleName":  "Qt6QmlWorkerScript.dll",
+        "FileName":  "D:\\MyCode\\SceneForge\\app\\build\\rfc008-portable-final\\Qt6QmlWorkerScript.dll"
+    },
+    {
+        "ModuleName":  "Qt6QuickControls2.dll",
+        "FileName":  "D:\\MyCode\\SceneForge\\app\\build\\rfc008-portable-final\\Qt6QuickControls2.dll"
+    },
+    {
+        "ModuleName":  "Qt6QuickTemplates2.dll",
+        "FileName":  "D:\\MyCode\\SceneForge\\app\\build\\rfc008-portable-final\\Qt6QuickTemplates2.dll"
+    },
+    {
+        "ModuleName":  "Qt6QuickControls2Basic.dll",
+        "FileName":  "D:\\MyCode\\SceneForge\\app\\build\\rfc008-portable-final\\Qt6QuickControls2Basic.dll"
+    },
+    {
+        "ModuleName":  "Qt6QuickControls2Fusion.dll",
+        "FileName":  "D:\\MyCode\\SceneForge\\app\\build\\rfc008-portable-final\\Qt6QuickControls2Fusion.dll"
+    },
+    {
+        "ModuleName":  "Qt6QuickDialogs2.dll",
+        "FileName":  "D:\\MyCode\\SceneForge\\app\\build\\rfc008-portable-final\\Qt6QuickDialogs2.dll"
+    },
+    {
+        "ModuleName":  "Qt6QuickDialogs2Utils.dll",
+        "FileName":  "D:\\MyCode\\SceneForge\\app\\build\\rfc008-portable-final\\Qt6QuickDialogs2Utils.dll"
+    },
+    {
+        "ModuleName":  "Qt6QuickDialogs2QuickImpl.dll",
+        "FileName":  "D:\\MyCode\\SceneForge\\app\\build\\rfc008-portable-final\\Qt6QuickDialogs2QuickImpl.dll"
+    },
+    {
+        "ModuleName":  "Qt6QuickControls2Impl.dll",
+        "FileName":  "D:\\MyCode\\SceneForge\\app\\build\\rfc008-portable-final\\Qt6QuickControls2Impl.dll"
+    },
+    {
+        "ModuleName":  "Qt6QuickLayouts.dll",
+        "FileName":  "D:\\MyCode\\SceneForge\\app\\build\\rfc008-portable-final\\Qt6QuickLayouts.dll"
+    },
+    {
+        "ModuleName":  "Qt6QuickControls2WindowsStyleImpl.dll",
+        "FileName":  "D:\\MyCode\\SceneForge\\app\\build\\rfc008-portable-final\\Qt6QuickControls2WindowsStyleImpl.dll"
+    },
+    {
+        "ModuleName":  "Qt6QuickEffects.dll",
+        "FileName":  "D:\\MyCode\\SceneForge\\app\\build\\rfc008-portable-final\\Qt6QuickEffects.dll"
+    },
+    {
+        "ModuleName":  "Qt6QuickControls2BasicStyleImpl.dll",
+        "FileName":  "D:\\MyCode\\SceneForge\\app\\build\\rfc008-portable-final\\Qt6QuickControls2BasicStyleImpl.dll"
+    },
+    {
+        "ModuleName":  "Qt6Svg.dll",
+        "FileName":  "D:\\MyCode\\SceneForge\\app\\build\\rfc008-portable-final\\Qt6Svg.dll"
+    }
+]

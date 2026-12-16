@@ -1,0 +1,12 @@
+********* Start testing of SceneForgeProjectUi *********
+Config: Using QtTest library 6.11.2, Qt 6.11.2 (x86_64-little_endian-llp64 shared (dynamic) release build; by GCC 13.1.0), windows 11
+PASS   : SceneForgeProjectUi::TrustRightsWorkflow::initTestCase()
+QWARN  : SceneForgeProjectUi::TrustRightsWorkflow::test_importedCredentialClaimsAndOfflineCheck() QFontDatabase: Cannot find font directory D:/MyCode/SceneForge/app/build/rfc008-portable-final/lib/fonts.
+Note that Qt no longer ships fonts. Deploy some (from https://dejavu-fonts.github.io/ for example) or switch to fontconfig.
+PASS   : SceneForgeProjectUi::TrustRightsWorkflow::test_importedCredentialClaimsAndOfflineCheck()
+PASS   : SceneForgeProjectUi::TrustRightsWorkflow::test_invalidCycleAndStaleDraft()
+PASS   : SceneForgeProjectUi::TrustRightsWorkflow::test_keyboardNamesAndFocusVisibility()
+PASS   : SceneForgeProjectUi::TrustRightsWorkflow::test_rightsFieldsReviewAndReopen()
+PASS   : SceneForgeProjectUi::TrustRightsWorkflow::cleanupTestCase()
+Totals: 6 passed, 0 failed, 0 skipped, 0 blacklisted, 2963ms
+********* Finished testing of SceneForgeProjectUi *********

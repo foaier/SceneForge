@@ -1,0 +1,23 @@
+Test project D:/MyCode/SceneForge/app/build/rfc007-full
+    Start  43: ShotMediaAssetTests
+    Start 127: DialogueMediaLinkTests
+    Start  32: VisualAssetTests
+1/9 Test  #43: ShotMediaAssetTests ..............   Passed   16.00 sec
+    Start 107: SequenceFormatTests
+2/9 Test  #32: VisualAssetTests .................   Passed   19.18 sec
+    Start 103: ContentCredentialTests
+3/9 Test #103: ContentCredentialTests ...........   Passed    2.59 sec
+    Start 105: PrivacyRecordsTests
+4/9 Test #107: SequenceFormatTests ..............   Passed    8.23 sec
+    Start 104: TrustRiskTests
+5/9 Test #105: PrivacyRecordsTests ..............   Passed    1.71 sec
+    Start 106: TrustRightsTests
+6/9 Test #127: DialogueMediaLinkTests ...........   Passed   25.09 sec
+    Start 102: TrustPackageTests
+7/9 Test #104: TrustRiskTests ...................   Passed    2.23 sec
+8/9 Test #106: TrustRightsTests .................   Passed    2.02 sec
+9/9 Test #102: TrustPackageTests ................   Passed    1.42 sec
+
+100% tests passed, 0 tests failed out of 9
+
+Total Test time (real) =  27.23 sec

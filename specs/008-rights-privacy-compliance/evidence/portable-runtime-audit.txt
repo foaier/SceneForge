@@ -1,0 +1,4 @@
+CMake Error at app/tools/Audit-WindowsRuntime.cmake:25 (message):
+  Unresolved bundle dependencies: LIBPQ.dll;MIMAPI64.dll;OCI.dll;fbclient.dll
+
+

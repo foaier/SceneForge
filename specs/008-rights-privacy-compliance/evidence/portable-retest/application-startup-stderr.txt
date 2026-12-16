@@ -1,0 +1,4 @@
+QQmlApplicationEngine failed to load component
+<Unknown File>: Module "SceneForge" contains no type named "Main"
+<Unknown File>: Module "SceneForge" contains no type named "Main"
+Unable to load the main application window.

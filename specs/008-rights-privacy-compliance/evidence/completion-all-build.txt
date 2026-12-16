@@ -1,0 +1,193 @@
+[0/1] Re-running CMake...
+-- Could NOT find WrapVulkanHeaders (missing: Vulkan_INCLUDE_DIR) 
+-- Could NOT find Qt6TaskTree (missing: Qt6TaskTree_DIR)
+CMake Warning at E:/Program Files/CMake/share/cmake-4.2/Modules/CMakeFindDependencyMacro.cmake:93 (find_package):
+  Found package configuration file:
+
+    E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6QmlAssetDownloaderPrivate/Qt6QmlAssetDownloaderPrivateConfig.cmake
+
+  but it set Qt6QmlAssetDownloaderPrivate_FOUND to FALSE so package
+  "Qt6QmlAssetDownloaderPrivate" is considered to be NOT FOUND.  Reason given
+  by package:
+
+  Qt6QmlAssetDownloaderPrivate could not be found because dependency
+  Qt6TaskTree could not be found.
+
+  Configuring with --debug-find-pkg=Qt6TaskTree might reveal details why the
+  package was not found.
+
+  Configuring with -DQT_DEBUG_FIND_PACKAGE=ON will print the values of some
+  of the path variables that find_package uses to try and find the package.
+
+Call Stack (most recent call first):
+  E:/Program Files/CMake/share/cmake-4.2/Modules/CMakeFindDependencyMacro.cmake:125 (__find_dependency_common)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6/QtPublicDependencyHelpers.cmake:142 (find_dependency)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6Qml/QmlPlugins/Qt6QmlAssetDownloaderPrivatepluginDependencies.cmake:22 (_qt_internal_find_qt_dependencies)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6Qml/QmlPlugins/Qt6QmlAssetDownloaderPrivatepluginConfig.cmake:40 (include)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6/QtPublicPluginHelpers.cmake:638 (include)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6Qml/Qt6QmlPlugins.cmake:6 (__qt_internal_include_qml_plugin_packages)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6Qml/Qt6QmlConfig.cmake:199 (include)
+  E:/Program Files/CMake/share/cmake-4.2/Modules/CMakeFindDependencyMacro.cmake:93 (find_package)
+  E:/Program Files/CMake/share/cmake-4.2/Modules/CMakeFindDependencyMacro.cmake:125 (__find_dependency_common)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6/QtPublicDependencyHelpers.cmake:142 (find_dependency)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6Quick/Qt6QuickDependencies.cmake:51 (_qt_internal_find_qt_dependencies)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6Quick/Qt6QuickConfig.cmake:40 (include)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6/Qt6Config.cmake:257 (find_package)
+  CMakeLists.txt:10 (find_package)
+
+
+-- Could NOT find WrapVulkanHeaders (missing: Vulkan_INCLUDE_DIR) 
+CMake Warning (dev) at E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6Core/Qt6CoreMacros.cmake:3573 (message):
+  Qt policy QTP0004 is not set: You need qmldir files for each extra
+  directory that contains .qml files for your module.  Check
+  https://doc.qt.io/qt-6/qt-cmake-policy-qtp0004.html for policy details.
+  Use the qt_policy command to set the policy and suppress this warning.
+
+Call Stack (most recent call first):
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6Qml/Qt6QmlMacros.cmake:4040 (__qt_internal_setup_policy)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6Qml/Qt6QmlMacros.cmake:1035 (qt6_target_qml_sources)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6Qml/Qt6QmlMacros.cmake:1513 (qt6_add_qml_module)
+  CMakeLists.txt:477 (qt_add_qml_module)
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+-- Found ZLIB: D:/MyCode/SceneForge/app/build/rfc007-deps/install/lib/libzs.a (found suitable version "1.4", minimum required is "1.1.2")
+-- Found ZLIB: D:/MyCode/SceneForge/app/build/rfc007-deps/install/lib/libzs.a (found suitable exact version "1.4")
+-- Configuring done (17.9s)
+-- Generating done (3.5s)
+-- Build files have been written to: D:/MyCode/SceneForge/app/build/rfc007-full
+[1/605] Automatic MOC for target SceneForgeExportWorker
+[2/603] Automatic MOC for target SceneForgeDocumentWorker
+[3/601] C:\Windows\system32\cmd.exe /C "cd /D D:\MyCode\SceneForge\app\build\rfc007-full && "E:\Program Files\CMake\bin\cmake.exe" -E make_directory D:/MyCode/SceneForge/app/build/rfc007-full/licenses/media && "E:\Program Files\CMake\bin\cmake.exe" -E copy_if_different D:/MyCode/SceneForge/app/build/media-deps/ffmpeg-855357352/ffmpeg-n8.1.4-6-gb017be31ff-win64-lgpl-shared-8.1/LICENSE.txt D:/MyCode/SceneForge/app/build/rfc007-full/licenses/media/FFmpeg-LICENSE.txt && "E:\Program Files\CMake\bin\cmake.exe" -E copy_if_different D:/MyCode/SceneForge/app/licenses/media/README.md D:/MyCode/SceneForge/app/build/rfc007-full/licenses/media/README.md"
+[4/601] C:\Windows\system32\cmd.exe /C "cd /D D:\MyCode\SceneForge\app\build\rfc007-full && "E:\Program Files\CMake\bin\cmake.exe" -E make_directory D:/MyCode/SceneForge/app/build/rfc007-full/content-credentials && "E:\Program Files\CMake\bin\cmake.exe" -E copy_if_different D:/MyCode/SceneForge/app/build/rfc008-deps/c2patool-v0.29.1/bin/c2patool/c2patool.exe D:/MyCode/SceneForge/app/build/rfc007-full/content-credentials/c2patool.exe && "E:\Program Files\CMake\bin\cmake.exe" -E copy_directory D:/MyCode/SceneForge/app/licenses/c2patool D:/MyCode/SceneForge/app/build/rfc007-full/content-credentials/licenses"
+[5/601] Running utility command for SceneForgeMediaNotices
+[6/601] Automatic MOC for target ChromaKeyFrameTests
+[7/599] C:\Windows\system32\cmd.exe /C "cd /D D:\MyCode\SceneForge\app\build\rfc007-full && "E:\Program Files\CMake\bin\cmake.exe" -E copy_directory D:/MyCode/SceneForge/app/licenses/documents D:/MyCode/SceneForge/app/build/rfc007-full/licenses/documents"
+[8/599] Automatic MOC for target sceneforge_core
+[9/584] Automatic MOC for target FrameColorSampleTests
+[10/582] Automatic MOC for target FrameFilterTests
+[11/580] Automatic MOC for target AudioEnvelopeTests
+[12/578] Automatic MOC for target sceneforge_sequence_ui
+[13/566] Linking CXX executable sequence-engine\SceneForgeSequenceWorker.exe
+[14/566] Automatic MOC for target DocumentExportTests
+[15/564] Automatic MOC for target ImportStructureTests
+[16/562] Automatic MOC for target ProjectPermissionTests
+[17/560] Automatic MOC for target ProjectRecoveryTests
+[18/558] Automatic MOC for target VisualAssetTests
+[19/556] Automatic MOC for target SceneExtractionTests
+[20/554] Automatic MOC for target StoryStructureTests
+[21/552] Automatic MOC for target SceneReviewTests
+[22/550] Automatic MOC for target SceneReferenceTests
+[23/548] Automatic MOC for target SceneDetailsTests
+[24/546] Automatic MOC for target QualityReviewTests
+[25/544] Automatic MOC for target StoryboardScopeTests
+[26/542] Automatic MOC for target ContinuityAnalyzerTests
+[27/540] Automatic MOC for target StoryboardAnalysisTests
+[28/538] Automatic MOC for target ShotDesignTests
+[29/536] Automatic MOC for target ShotMediaAssetTests
+[30/534] Automatic MOC for target ProjectDuplicateTests
+[31/532] Automatic MOC for target ProjectRemovalTests
+[32/530] Automatic MOC for target ProjectPackageRestorePreviewTests
+[33/528] Automatic MOC for target RemovalPreviewTests
+[34/526] Automatic MOC for target RemovalBackupTests
+[35/524] Automatic MOC for target ProjectPackagePreviewTests
+[36/522] Automatic MOC for target ProjectPackageCreateTests
+[37/520] Automatic MOC for target ProjectPackageRestoreTests
+[38/518] Automatic MOC for target ProjectPackageTests
+[39/516] Automatic MOC for target FountainExchangeTests
+[40/514] Automatic MOC for target DocumentImportTests
+[41/512] Automatic MOC for target ProjectStorageTests
+[42/510] Automatic MOC for target AiSettingsTests
+[43/508] Automatic MOC for target AiTextAdapterTests
+[44/506] Automatic MOC for target AiImageGenerationTests
+[45/504] Automatic MOC for target AiVideoContractTests
+[46/502] Automatic MOC for target VoiceProfileTests
+[47/500] Automatic MOC for target VoiceAuthorizationTests
+[48/498] Automatic MOC for target EditSequenceTests
+[49/496] Automatic MOC for target SequenceVideoRetimeTests
+[50/494] Automatic MOC for target SequenceVideoRetimeStorageTests
+[51/492] Automatic MOC for target SequenceVideoTransitionStorageTests
+[52/490] Automatic MOC for target SequenceHistoryTests
+[53/488] Automatic MOC for target SequenceFormatTests
+[54/486] Automatic MOC for target SequenceTimingStorageTests
+[55/484] Automatic MOC for target SequenceAnnotationTests
+[56/482] Automatic MOC for target SequenceOriginsTests
+[57/480] Automatic MOC for target SequenceGroupTests
+[58/478] Automatic MOC for target SequenceLockTests
+[59/476] Automatic MOC for target SequenceMoveTests
+[60/474] Automatic MOC for target SequenceSyncTests
+[61/472] Automatic MOC for target SequenceVideoEffectStorageTests
+[62/470] Automatic MOC for target SequenceColorGradeStorageTests
+[63/468] Automatic MOC for target SequenceColorGradeTests
+[64/466] Linking CXX executable sequence-video\SceneForgePictureWorker.exe
+[65/466] Linking CXX executable sequence-export\SceneForgeSequenceExportWorker.exe
+[66/466] Automatic MOC for target SequenceVideoMaskStorageTests
+[67/464] Automatic MOC for target SequenceMaskEffectTests
+[68/462] Automatic MOC for target MaskGeometryControllerTests
+[69/460] Automatic MOC for target SequenceEffectInputPlanTests
+[70/458] Automatic MOC for target SequenceChromaKeyTests
+[71/456] Automatic MOC for target SequenceFilterTests
+[72/454] Automatic MOC for target SequenceFilterStorageTests
+[73/452] Automatic MOC for target SequenceChromaKeyStorageTests
+[74/450] Automatic MOC for target DisplayScopesControllerTests
+[75/448] Automatic MOC for target SequenceVideoEffectTests
+[76/446] Automatic MOC for target SequenceMulticamTests
+[77/444] Automatic MOC for target SequenceMulticamStorageTests
+[78/442] Linking CXX executable sequence-motion\SceneForgeMotionWorker.exe
+[79/442] Automatic MOC for target SequenceProductionTests
+[80/440] Automatic MOC for target SequenceCutTests
+[81/438] Automatic MOC for target SequenceFineEditTests
+[82/436] Automatic MOC for target SceneForge
+[83/435] Automatic MOC for target SequenceAssemblyTests
+[84/433] Automatic MOC for target SequenceCrossReuseTests
+[85/431] Automatic MOC for target TrustRightsTests
+[86/429] Running AUTOMOC file extraction for target SceneForge
+[87/237] Automatic MOC for target TrustRiskTests
+[88/235] Automatic MOC for target TrustPackageTests
+[89/233] Automatic MOC for target ContentCredentialTests
+[90/231] Automatic MOC for target PrivacyRecordsTests
+[91/229] Automatic MOC for target TimecodeTests
+[92/227] Automatic MOC for target SequenceGraphicsTests
+[93/225] Automatic MOC for target GraphicAnimationTests
+[94/223] Automatic MOC for target StillImageTests
+[95/221] Automatic MOC for target SequenceSubtitleTests
+[96/219] Automatic MOC for target SequenceSubtitleStyleTests
+[97/217] Automatic MOC for target SequenceSubtitleStyleWorkflowTests
+[98/215] Automatic MOC for target SequenceSubtitlePresentationTests
+[99/213] Automatic MOC for target EditSequenceStorageTests
+[100/211] Automatic MOC for target SequenceAssetSnapshotTests
+[101/209] Automatic MOC for target SubtitleTrackTests
+[102/207] Automatic MOC for target SubtitleCueExchangeTests
+[103/205] Automatic MOC for target SubtitleTrackExchangeTests
+[104/203] Automatic MOC for target DialogueLineTests
+[105/201] Automatic MOC for target WaveStreamTests
+[106/199] Automatic MOC for target SoundMixPreviewTests
+[107/197] Automatic MOC for target DialoguePreviewTests
+[108/195] Automatic MOC for target NativePreviewTests
+[109/193] Automatic MOC for target MediaTimingTests
+[110/191] Automatic MOC for target DialogueMediaCheckTests
+[111/189] Automatic MOC for target DialogueMediaBatchTests
+[112/187] Automatic MOC for target DialogueMediaLinkTests
+[113/185] Automatic MOC for target NativeRecordingTests
+[114/183] Automatic MOC for target SoundCueTests
+[115/181] Automatic MOC for target SequenceAudioAutomationTests
+[116/179] Automatic MOC for target SequenceAudioAutomationWorkflowTests
+[117/177] Automatic MOC for target PcmResamplerTests
+[118/175] Automatic MOC for target PcmFormatTests
+[119/173] Automatic MOC for target HighResolutionAudioTests
+[120/171] Automatic MOC for target SpeechGenerationTests
+[121/169] Automatic MOC for target SpeechBatchTests
+[122/167] Automatic MOC for target VoiceSelectionTests
+[123/165] Automatic MOC for target SpeechPlanTests
+[124/163] Automatic MOC for target AudioSignalCheckTests
+[125/161] Automatic MOC for target PcmLoudnessTests
+[126/159] Automatic MOC for target MediaTemporaryTests
+[127/157] Automatic MOC for target DialogueMixTests
+[128/155] Automatic MOC for target AudioSignalBatchTests
+[129/153] Automatic MOC for target StreamingMixTests
+[130/151] Automatic MOC for target PcmMixTests
+[131/149] Automatic MOC for target DialogueAudioTests
+[132/147] Automatic MOC for target AiVideoProjectTests
+[133/145] Automatic MOC for target AiVideoGenerationControllerTests
+[134/143] Automatic MOC for target AiBatchScriptCandidateTests
+[135/141] Automatic MOC for target AiStoryboardCandidateTests
+[136/139] Automatic MOC for target ProjectUiTests

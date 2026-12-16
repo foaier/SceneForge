@@ -1,0 +1,81 @@
+[0/1] Re-running CMake...
+-- Could NOT find WrapVulkanHeaders (missing: Vulkan_INCLUDE_DIR) 
+-- Could NOT find Qt6TaskTree (missing: Qt6TaskTree_DIR)
+CMake Warning at E:/Program Files/CMake/share/cmake-4.2/Modules/CMakeFindDependencyMacro.cmake:93 (find_package):
+  Found package configuration file:
+
+    E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6QmlAssetDownloaderPrivate/Qt6QmlAssetDownloaderPrivateConfig.cmake
+
+  but it set Qt6QmlAssetDownloaderPrivate_FOUND to FALSE so package
+  "Qt6QmlAssetDownloaderPrivate" is considered to be NOT FOUND.  Reason given
+  by package:
+
+  Qt6QmlAssetDownloaderPrivate could not be found because dependency
+  Qt6TaskTree could not be found.
+
+  Configuring with --debug-find-pkg=Qt6TaskTree might reveal details why the
+  package was not found.
+
+  Configuring with -DQT_DEBUG_FIND_PACKAGE=ON will print the values of some
+  of the path variables that find_package uses to try and find the package.
+
+Call Stack (most recent call first):
+  E:/Program Files/CMake/share/cmake-4.2/Modules/CMakeFindDependencyMacro.cmake:125 (__find_dependency_common)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6/QtPublicDependencyHelpers.cmake:142 (find_dependency)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6Qml/QmlPlugins/Qt6QmlAssetDownloaderPrivatepluginDependencies.cmake:22 (_qt_internal_find_qt_dependencies)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6Qml/QmlPlugins/Qt6QmlAssetDownloaderPrivatepluginConfig.cmake:40 (include)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6/QtPublicPluginHelpers.cmake:638 (include)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6Qml/Qt6QmlPlugins.cmake:6 (__qt_internal_include_qml_plugin_packages)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6Qml/Qt6QmlConfig.cmake:199 (include)
+  E:/Program Files/CMake/share/cmake-4.2/Modules/CMakeFindDependencyMacro.cmake:93 (find_package)
+  E:/Program Files/CMake/share/cmake-4.2/Modules/CMakeFindDependencyMacro.cmake:125 (__find_dependency_common)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6/QtPublicDependencyHelpers.cmake:142 (find_dependency)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6Quick/Qt6QuickDependencies.cmake:51 (_qt_internal_find_qt_dependencies)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6Quick/Qt6QuickConfig.cmake:40 (include)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6/Qt6Config.cmake:257 (find_package)
+  CMakeLists.txt:10 (find_package)
+
+
+-- Could NOT find WrapVulkanHeaders (missing: Vulkan_INCLUDE_DIR) 
+CMake Warning (dev) at E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6Core/Qt6CoreMacros.cmake:3573 (message):
+  Qt policy QTP0004 is not set: You need qmldir files for each extra
+  directory that contains .qml files for your module.  Check
+  https://doc.qt.io/qt-6/qt-cmake-policy-qtp0004.html for policy details.
+  Use the qt_policy command to set the policy and suppress this warning.
+
+Call Stack (most recent call first):
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6Qml/Qt6QmlMacros.cmake:4040 (__qt_internal_setup_policy)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6Qml/Qt6QmlMacros.cmake:1035 (qt6_target_qml_sources)
+  E:/Qt/6.11.2/mingw_64/lib/cmake/Qt6Qml/Qt6QmlMacros.cmake:1513 (qt6_add_qml_module)
+  CMakeLists.txt:477 (qt_add_qml_module)
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+-- Found ZLIB: D:/MyCode/SceneForge/app/build/rfc007-deps/install/lib/libzs.a (found suitable version "1.4", minimum required is "1.1.2")
+-- Found ZLIB: D:/MyCode/SceneForge/app/build/rfc007-deps/install/lib/libzs.a (found suitable exact version "1.4")
+-- Configuring done (16.7s)
+-- Generating done (2.8s)
+-- Build files have been written to: D:/MyCode/SceneForge/app/build/rfc007-full
+[1/228] C:\Windows\system32\cmd.exe /C "cd /D D:\MyCode\SceneForge\app\build\rfc007-full && "E:\Program Files\CMake\bin\cmake.exe" -E make_directory D:/MyCode/SceneForge/app/build/rfc007-full/licenses/media && "E:\Program Files\CMake\bin\cmake.exe" -E copy_if_different D:/MyCode/SceneForge/app/build/media-deps/ffmpeg-855357352/ffmpeg-n8.1.4-6-gb017be31ff-win64-lgpl-shared-8.1/LICENSE.txt D:/MyCode/SceneForge/app/build/rfc007-full/licenses/media/FFmpeg-LICENSE.txt && "E:\Program Files\CMake\bin\cmake.exe" -E copy_if_different D:/MyCode/SceneForge/app/licenses/media/README.md D:/MyCode/SceneForge/app/build/rfc007-full/licenses/media/README.md"
+[2/228] Automatic MOC for target SceneForgeDocumentWorker
+[3/226] Automatic MOC for target SceneForgeExportWorker
+[4/224] Running utility command for SceneForgeMediaNotices
+[5/224] C:\Windows\system32\cmd.exe /C "cd /D D:\MyCode\SceneForge\app\build\rfc007-full && "E:\Program Files\CMake\bin\cmake.exe" -E copy_directory D:/MyCode/SceneForge/app/licenses/documents D:/MyCode/SceneForge/app/build/rfc007-full/licenses/documents"
+[6/224] C:\Windows\system32\cmd.exe /C "cd /D D:\MyCode\SceneForge\app\build\rfc007-full && "E:\Program Files\CMake\bin\cmake.exe" -E make_directory D:/MyCode/SceneForge/app/build/rfc007-full/content-credentials && "E:\Program Files\CMake\bin\cmake.exe" -E copy_if_different D:/MyCode/SceneForge/app/build/rfc008-deps/c2patool-v0.29.1/bin/c2patool/c2patool.exe D:/MyCode/SceneForge/app/build/rfc007-full/content-credentials/c2patool.exe && "E:\Program Files\CMake\bin\cmake.exe" -E copy_directory D:/MyCode/SceneForge/app/licenses/c2patool D:/MyCode/SceneForge/app/build/rfc007-full/content-credentials/licenses"
+[7/224] Automatic MOC for target sceneforge_core
+[8/222] Automatic MOC for target DocumentExportTests
+[9/220] Building CXX object CMakeFiles/sceneforge_sequence_probe.dir/src/media/sequenceexportprogress.cpp.obj
+[10/220] Linking CXX static library libsceneforge_sequence_probe.a
+[11/220] Automatic MOC for target sceneforge_sequence_ui
+[12/218] Building CXX object CMakeFiles/sceneforge_sequence_export.dir/src/media/sequenceexportrender.cpp.obj
+[13/218] Linking CXX static library libsceneforge_sequence_export.a
+[14/218] Building CXX object CMakeFiles/SequenceExportPlanTests.dir/tests/sequenceexportplantests.cpp.obj
+[15/218] Linking CXX executable sequence-engine\SceneForgeSequenceWorker.exe
+[16/218] Linking CXX executable SequenceExportPlanTests.exe
+[17/218] Linking CXX executable sequence-video\SceneForgePictureWorker.exe
+[18/218] Linking CXX executable sequence-export\SceneForgeSequenceExportWorker.exe
+[19/218] Linking CXX executable sequence-motion\SceneForgeMotionWorker.exe
+[20/218] Automatic MOC for target SceneForge
+[21/217] Automatic MOC for target ProjectUiTests
+[22/216] Running AUTOMOC file extraction for target SceneForge
+[23/25] Linking CXX executable ProjectUiTests.exe
+[24/25] Linking CXX executable SceneForge.exe; Bundling the fixed FFmpeg command line tools for independent media processing

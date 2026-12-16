@@ -1,0 +1,617 @@
+{
+  "date": "2026-12-15",
+  "timezone": "Asia/Shanghai",
+  "gitHead": "024d472e04300c34e2ad73c83bab80c0a23d0b22",
+  "workingTree": "Uncommitted combined RFC-007 and RFC-008 changes; no reset, merge or publication.",
+  "environment": "Windows 11, Qt 6.11.2, MinGW 13.1, Release, full media dependencies",
+  "sources": [
+    {
+      "path": "app/CMakeLists.txt",
+      "sha256": "97ad2862ead67ddb0599be307d15519c29480265b9b09f1d87ea046f668bb1e6"
+    },
+    {
+      "path": "app/README.md",
+      "sha256": "4f02a4eb36e6f5ca81031947d41b97ccf1750ecbe0168ef296ba6b421250da51"
+    },
+    {
+      "path": "app/cmake/ContentCredentials.cmake",
+      "sha256": "5f852cdb956ead870a2b441533c76626fa1be3c941f953e0c16666b2da3da309"
+    },
+    {
+      "path": "app/licenses/c2patool/LICENSE-APACHE",
+      "sha256": "86bdd5dafab77451044b6fd6d2efab23e3410ce658eb097f04c04f4f54aed62f"
+    },
+    {
+      "path": "app/licenses/c2patool/LICENSE-MIT",
+      "sha256": "89375a50de90d2dcaa04406086da832ad452ebcaf6ab402ef3d51b8401a67c71"
+    },
+    {
+      "path": "app/licenses/c2patool/README.md",
+      "sha256": "a4faedc804b055be74debe3df363ea2c5a263121e48ba1907f6e81a116d73c8d"
+    },
+    {
+      "path": "app/licenses/c2patool/sbom-v0.29.1.json",
+      "sha256": "6c587cf0c5d0f2978cb8e1abb16753140361ef68ac8737c70c12c3cbaa8a22ed"
+    },
+    {
+      "path": "app/qml/AiServiceSettingsDialog.qml",
+      "sha256": "89b861961547ab1a31792e4863d962409c1dd051e9def9352cec9ec604a2aca4"
+    },
+    {
+      "path": "app/qml/DialogueEditorDialog.qml",
+      "sha256": "cb691fde5ad1d1a58a420964594e870b667925c2cbd6330dea4395ae5a8bb390"
+    },
+    {
+      "path": "app/qml/DialogueManagerDialog.qml",
+      "sha256": "71ecfbd5260dd223a5253f55761946a98c8db64ee74058dabe5a389c0405af49"
+    },
+    {
+      "path": "app/qml/Main.qml",
+      "sha256": "ff4f2daf0c3b51f3d09bfc7b0dbd4c1ff0713289087ba898c9aab14665723e43"
+    },
+    {
+      "path": "app/qml/PrivacyRecordsDialog.qml",
+      "sha256": "c33e5e5e0fda99468bbe8b50935cf3553838dfb744559b23d374662731ae0c03"
+    },
+    {
+      "path": "app/qml/ProjectPackageDialog.qml",
+      "sha256": "875d217a9436a725cf40c311c1ebfcf01d6beb254a7524e1f9df3f4591bca542"
+    },
+    {
+      "path": "app/qml/ProjectRemovalDialog.qml",
+      "sha256": "7f2443f3ea1e00f7b40806705cdf2c8b34957fc800e4ced48630c9a1ee3df306"
+    },
+    {
+      "path": "app/qml/SequenceExportDialog.qml",
+      "sha256": "4bedf2d0102d78fca50ec06474a9675216c5e7c55732ffdab73bc560ee595909"
+    },
+    {
+      "path": "app/qml/SequenceFormatDialog.qml",
+      "sha256": "1cded9e90874ecd3cd60b4fff2a70e4ccb59230c5d1019dc3af10e5ad4e93a83"
+    },
+    {
+      "path": "app/qml/SequenceManagerDialog.qml",
+      "sha256": "3380fb8d291530645702c60bb04f746621e740f519b11d1a42d567a13ce2f22f"
+    },
+    {
+      "path": "app/qml/ShotAssociationsPanel.qml",
+      "sha256": "edc80883b43d9f1d8fa42eedd5a3fed766407e9684653b7b78cfe6f6e7574520"
+    },
+    {
+      "path": "app/qml/SubtitleSegmentDialog.qml",
+      "sha256": "5ea457a95c81a91d0c739a5bc63a36655ea41cc6cc6cb7aaae9f42b5551364bc"
+    },
+    {
+      "path": "app/qml/TrustRightsDialog.qml",
+      "sha256": "a9003da0d6821453eba7614a07aac8da49331760348081cfb11ee24a8a0463f9"
+    },
+    {
+      "path": "app/qml/TrustRiskDialog.qml",
+      "sha256": "1481bc32923ad14c281f279cfc710f7d95af2c052a61d279fa5123cd9bc486c1"
+    },
+    {
+      "path": "app/src/ai/aigenerationcontroller.cpp",
+      "sha256": "9ddc977747e0273b4aad05deb954ffab302f19489a7204d9a24d9704d45e2638"
+    },
+    {
+      "path": "app/src/ai/aiimagegenerationcontroller.cpp",
+      "sha256": "3ddc63769ffb5be2a8235949aff145c03a6b6d175d06ff90d86d281f6cd36fd6"
+    },
+    {
+      "path": "app/src/ai/aiserviceprofile.cpp",
+      "sha256": "55371ed8e7c3c1c582ed02539399c8f35572fa36abc8c56601bdfd41c1422095"
+    },
+    {
+      "path": "app/src/ai/aiserviceprofile.h",
+      "sha256": "e4c8d41d6ef99568929edc1c5dc4bf7a3eed5c5e8c57bd1bac64942e7b5af922"
+    },
+    {
+      "path": "app/src/ai/aisettingscontroller.cpp",
+      "sha256": "209eabf2dd43d8955b96c637a081baaa9ff61adff2795a04c087e3a86b78a205"
+    },
+    {
+      "path": "app/src/ai/aivideogenerationcontroller.cpp",
+      "sha256": "9ba2c9ec494a62fbc5ddec7076516ca9f0e67e833c4040150a01e13424e3f5f2"
+    },
+    {
+      "path": "app/src/media/contentcredentials.cpp",
+      "sha256": "cf7eceedadbba93494303fe5671e73450af28a4dc4bd2c158b5b4cd26822155d"
+    },
+    {
+      "path": "app/src/media/contentcredentials.h",
+      "sha256": "3a6dbc3c34d4aa515b8d0e1eb1c1a572a8d105ae4a402d9c2adea9bf2f291c01"
+    },
+    {
+      "path": "app/src/media/decodedmediaprobe.cpp",
+      "sha256": "3f8d600dabf9621a8cb8353bbccff6cc77a7cf0d94263279216776ccb7b802ab"
+    },
+    {
+      "path": "app/src/media/decodedprobereader.cpp",
+      "sha256": "b5c10c73db06fe17a30eb13a974181b1f7c3435f8b08c8ab7d6552ae168ead99"
+    },
+    {
+      "path": "app/src/media/sequencedeliverycomparison.cpp",
+      "sha256": "32b78cdeb765393cf8ef881f324cf322e72cc3a77ce17e25c948dcf9f693f34e"
+    },
+    {
+      "path": "app/src/media/sequenceexportcontroller.cpp",
+      "sha256": "3838429c319675e75cfef8b1463498d8b7cffd0130bd24458ea99b28032f99e3"
+    },
+    {
+      "path": "app/src/media/sequenceexportcontroller.h",
+      "sha256": "22a0142fb51136c958feb3eae0a1033272b0e9bd5f10b018fc38adf41cd1a671"
+    },
+    {
+      "path": "app/src/media/sequenceexportplan.cpp",
+      "sha256": "1e0fee97bb533dcb1f0174b4d65df45cae4cc8cce3eb804c132b0ed85ed5945b"
+    },
+    {
+      "path": "app/src/media/sequenceexportplan.h",
+      "sha256": "7a7cba08f783e76010d540eff9477b5cb64d87077e1d260cae706a65a75d1428"
+    },
+    {
+      "path": "app/src/media/sequenceexportrender.cpp",
+      "sha256": "ab31c13329623daa917e7ff3611d2eec032aaf09659c4e83240ec528fa1204f3"
+    },
+    {
+      "path": "app/src/media/sequenceexportrequest.cpp",
+      "sha256": "20d36e6e4b053d1bb8515b40c4add266396f1277a06efecff5940978e6e0d426"
+    },
+    {
+      "path": "app/src/media/sequenceformatinspector.h",
+      "sha256": "540d50f52e4cb7556f027da5acd4f9a579903c55438b45319a3c414427b6ef00"
+    },
+    {
+      "path": "app/src/project/dialogueline.cpp",
+      "sha256": "f91cd028c270c3058802df2bf187c671fabed160de858cf0f77e154daf4a2918"
+    },
+    {
+      "path": "app/src/project/dialogueline.h",
+      "sha256": "3d87c0d6d67d5f425a0ff7bd828d5e7a99c67d5a44b4882d383a84793aa88346"
+    },
+    {
+      "path": "app/src/project/editsequencestore.cpp",
+      "sha256": "2738696cd34ffe265f8a658d76ac67990e430f412ce5c000c03b1f1bca1063d3"
+    },
+    {
+      "path": "app/src/project/projectcontroller.cpp",
+      "sha256": "dcae66e6b2ef27eb38f20aa72fd3636b0f3ce27c2072a6ecd9fae721fc84c632"
+    },
+    {
+      "path": "app/src/project/projectcontroller.h",
+      "sha256": "20fbc18eabee18f68d43ef9f90d7b61dea0482a5654d91712ac6a09d17279d18"
+    },
+    {
+      "path": "app/src/project/projectcontrollerdelivery.cpp",
+      "sha256": "8c798d8d58895a974ad512b48459af189de168410637b72857d442206cf29bf1"
+    },
+    {
+      "path": "app/src/project/projectcontrollerdialogue.cpp",
+      "sha256": "de512c137f0362cf3e968df0175235319d26ae50ef4492c4ba685036a6478b2c"
+    },
+    {
+      "path": "app/src/project/projectcontrollermediaassets.cpp",
+      "sha256": "cc6797319526f695ba4d005e3ec44c016cfad646bf0f6f0909a4e7a4f85c5b0f"
+    },
+    {
+      "path": "app/src/project/projectcontrollerpackages.cpp",
+      "sha256": "b2a36da11280402afd92d9f78fa1a86817a321394fb8516c7969276559e6b660"
+    },
+    {
+      "path": "app/src/project/projectcontrollerprivacy.cpp",
+      "sha256": "ffa68f907fef1831bab89e7ec5ea91ecfdef86aa4a653e654a00dff3f246ded6"
+    },
+    {
+      "path": "app/src/project/projectcontrollersequenceformat.cpp",
+      "sha256": "83406ab34c37aade85100cff9f4d815090ec05e46eaf813fcc605682a6cf1e05"
+    },
+    {
+      "path": "app/src/project/projectcontrollertrust.cpp",
+      "sha256": "3c209e308b44f583e039b19dffbb22ee910721305a3f5f338cd36d9a1c1dba5a"
+    },
+    {
+      "path": "app/src/project/projectcontrollertrustrisk.cpp",
+      "sha256": "229a7c71511703d26cf16d5daceea41ba2aac7ad5e89e15a78af71c721602979"
+    },
+    {
+      "path": "app/src/project/projectcontrollervideocandidates.cpp",
+      "sha256": "5fc07e5229737c31cee9166925164b98e16d0e65c488975f623cee587f207706"
+    },
+    {
+      "path": "app/src/project/projectcontrollervisualassets.cpp",
+      "sha256": "5586bdb37a67cdccfd8db1767bf3568fccf24aed1a533d367ddf3cbd7ad4d226"
+    },
+    {
+      "path": "app/src/project/projectlifecycleservice.cpp",
+      "sha256": "ad3d0a18d49af965cacd408f89bbe533a8e84d821cd91cd78a0f298538782701"
+    },
+    {
+      "path": "app/src/project/projectpackageinspection.cpp",
+      "sha256": "6bd2aeaab65d856496ba350eaa17f732acc3c77b2d5a2d69da872c5f5d079252"
+    },
+    {
+      "path": "app/src/project/projectpackagemanifest.cpp",
+      "sha256": "8691f29108d56e997ccdd83a4d68c8b24064ddaac7f54bde8b075cb32a19f6fd"
+    },
+    {
+      "path": "app/src/project/projectpackageservice.cpp",
+      "sha256": "1fb3f136a4f90eb227b7cfd391e33b5dfe825cdddecc8dbe8e803fa07fa7f56e"
+    },
+    {
+      "path": "app/src/project/projectpackageservice.h",
+      "sha256": "14f2b68230045212344d58658022b77b17a6431b855e931337c26e364a70a73f"
+    },
+    {
+      "path": "app/src/project/projectrepository.cpp",
+      "sha256": "f0966274feab8a45bda4b2aad1d5982c7419ff854dacc53e6c94d35a720e0633"
+    },
+    {
+      "path": "app/src/project/projectrepository.h",
+      "sha256": "684659e0b7435070ccd88e20fca0c1c2d02c2de705ef24fe419de59494bbd2b9"
+    },
+    {
+      "path": "app/src/project/shotmediaasset.cpp",
+      "sha256": "d8095437f870777ddbd5076c74538dfe26a3df3b506c74086ce7663383eb32c3"
+    },
+    {
+      "path": "app/src/project/trustassessment.cpp",
+      "sha256": "3b0dd5d7809b70b9ef0723afa198c3fa38e6de770f6359472433e9316b62b33a"
+    },
+    {
+      "path": "app/src/project/trustcatalog.cpp",
+      "sha256": "ba65f71c5f1728fc4481d22d75cee3601d0f634842e0c840fd71f3cc470351cb"
+    },
+    {
+      "path": "app/src/project/trustcatalog.h",
+      "sha256": "9e7276a66a602af57c4c5392f6af3e83c8bcba9a7c66bf48e64a5282c76774b9"
+    },
+    {
+      "path": "app/src/project/trustderivation.cpp",
+      "sha256": "beb60fb5832d057db02ad232a897b5971a1d63215bb3f201f8ce93afd77c936b"
+    },
+    {
+      "path": "app/src/project/trustderivation.h",
+      "sha256": "95a28db72aa4f8c1d4295439348a652f346a7d22d09f1aaa2ec6538c67992808"
+    },
+    {
+      "path": "app/src/project/trustlabelrules.cpp",
+      "sha256": "d9ba8d1842738c1e9efeb3ddad07447608fb252ee4b1d4aa687af12ccced0573"
+    },
+    {
+      "path": "app/src/project/trustlabelrules.h",
+      "sha256": "2f7e061d1ed4d69651b89ddccbbf7d2ae6adff1ad21c631d6adc34351aa6153b"
+    },
+    {
+      "path": "app/src/project/trustpackage.cpp",
+      "sha256": "9ee5b794b1a56003004e9232a41d208f7e94d65d6314b3d19f766b0bfce964e4"
+    },
+    {
+      "path": "app/src/project/trustpackage.h",
+      "sha256": "e673658e2134a82735a1e74bf2fefdd62c3950e05e793ac3abf09af4d74e3b13"
+    },
+    {
+      "path": "app/src/project/trustprovenance.cpp",
+      "sha256": "e529fc78a9e4174cfbb63cf8f1e9cd6a8b96e605bf46cd725bcdc9ceb284b85d"
+    },
+    {
+      "path": "app/src/project/trustprovenance.h",
+      "sha256": "13b2c7268d092e06eeaf10ac9140a9d6036fe3b13dbefd86e3286c71ecb26ee5"
+    },
+    {
+      "path": "app/src/project/trustrecordstore.cpp",
+      "sha256": "e2c912ee9b551511bceafc16057428dac202ad19d90377d92fb96654c1a1fc44"
+    },
+    {
+      "path": "app/src/project/trustrecordstore.h",
+      "sha256": "1a1e752fd4d4badb6f83c7b49c6621645fc6ed0b0f0f464d1ba106f96beae181"
+    },
+    {
+      "path": "app/src/project/trustriskrules.cpp",
+      "sha256": "6d7c9d897c9a484dadc61d957e082ad1f90b56465d8a7357d7009d326f5f3b09"
+    },
+    {
+      "path": "app/src/project/trustriskrules.h",
+      "sha256": "1a4e57531ca5f6e9d34e48337324e1798fa81baaf8c0cad4311d4d78823b5b6e"
+    },
+    {
+      "path": "app/src/project/visualasset.cpp",
+      "sha256": "06a3546677690d91ecb39f06af88c01354921076664f4d8f39c62202f7b9c645"
+    },
+    {
+      "path": "app/tests/aisettings_tests.cpp",
+      "sha256": "9ee6cae3eef23c6e24c357382d597fd206642a077a77cf04ce4cc387ed7f4f7e"
+    },
+    {
+      "path": "app/tests/aivideoprojecttests.cpp",
+      "sha256": "5c87bb3000b2c1a0f3893b53a42135d9d813b88fd0ed9b2b129287704a0607ea"
+    },
+    {
+      "path": "app/tests/contentcredentialtests.cpp",
+      "sha256": "5562dae9a21e619b568e0dcbc0b781b518d1a1788ebdc76176b8bd6b8994e328"
+    },
+    {
+      "path": "app/tests/dialogueaudiotests.cpp",
+      "sha256": "f5762426d32c83aa0bc666fc9b1347df251e5d0b13f2b8feb66f1e163c1182fc"
+    },
+    {
+      "path": "app/tests/dialoguelinetests.cpp",
+      "sha256": "4dedc45fad137f89c5445c0bf47bbcf75323458ab1996eb96bf76dbce6699d7c"
+    },
+    {
+      "path": "app/tests/fixtures/c2pa/C.jpg",
+      "sha256": "5f57bc22ad54aab1228874e831a6feb5514e5875307945c4e4b11aae6c53e8b7"
+    },
+    {
+      "path": "app/tests/fixtures/c2pa/README.md",
+      "sha256": "a93bc156b6c68c960d70dd50ac94f0e7208a94a10da3bd4ecee1be7252a5ec21"
+    },
+    {
+      "path": "app/tests/native/tst_trustaccessibility.qml",
+      "sha256": "7786a27417ae157688231985f6f9c22928395d54e64cb33bd7eb595d51ab77f3"
+    },
+    {
+      "path": "app/tests/privacyrecordstests.cpp",
+      "sha256": "8770e2c704b9d08cade9d8211ab25302c018c2c7a42d9e63d580507d9d8c8d1a"
+    },
+    {
+      "path": "app/tests/projectstoragetests.cpp",
+      "sha256": "f77a61c286a13b3261b3ce7bbc7f4973904d01fa92601b53d8a25128893b1c68"
+    },
+    {
+      "path": "app/tests/projectuitests.cpp",
+      "sha256": "ad1db2d547ed5948e3bbd967d6834cda76ca166fed601b96b165afba42d45c20"
+    },
+    {
+      "path": "app/tests/qml/tst_dialoguelines.qml",
+      "sha256": "02c2ad78cbd47b1f8ec1e80a72f1daae9bd0682e75ef6ef8cbb59e9a429c3b1b"
+    },
+    {
+      "path": "app/tests/qml/tst_privacyrecords.qml",
+      "sha256": "ff3e3eff1a45ea9f8e805b95cb05ee7b1b834288028dd26eae361843b5c85e10"
+    },
+    {
+      "path": "app/tests/qml/tst_projectworkflow.qml",
+      "sha256": "26f8e171f6d12216af80a367cff59001211a285b35d846855917af93e9d7457c"
+    },
+    {
+      "path": "app/tests/qml/tst_sequenceexport.qml",
+      "sha256": "8664e952cf6ea7468d963e316ec5ca3ff32047c5f3943ea9408547cec0be1119"
+    },
+    {
+      "path": "app/tests/qml/tst_sequenceformat.qml",
+      "sha256": "801049980f6836af1e650ae1f22f7881cfff516dd324f5e19672197715fcf339"
+    },
+    {
+      "path": "app/tests/qml/tst_subtitles.qml",
+      "sha256": "e2e9552f6c9e2dc120e9944aca93e230ca2e7257cbfa406f557e070c0b1f996a"
+    },
+    {
+      "path": "app/tests/qml/tst_trustrights.qml",
+      "sha256": "0d56ff339f3e6021db4d48242eb30ee95a1761de5f2d875414b171425cde8dac"
+    },
+    {
+      "path": "app/tests/qml/tst_trustrisk.qml",
+      "sha256": "0de9d677c649844a0c4c4c323c05858126cac0abc908abef0073925989084ace"
+    },
+    {
+      "path": "app/tests/sequenceexportplantests.cpp",
+      "sha256": "939dcffc2875bb6bcae5a9317e4f1bccac60188511143bcdbe72c37c217788dc"
+    },
+    {
+      "path": "app/tests/sequenceformatinspectortests.cpp",
+      "sha256": "9febce986eba509e8b77f4af14e05fa26ba2b7a3759c6037f8b840cacd5121b9"
+    },
+    {
+      "path": "app/tests/sequenceformattests.cpp",
+      "sha256": "642bad223ab2a196c2bcfdd9860afd714c9ef0179262f92434128d73d0e20ae7"
+    },
+    {
+      "path": "app/tests/shotmediaassettests.cpp",
+      "sha256": "3268bdfbe6fe961960e20cb82124c3dc9b6091c662ae043e1475b16e6532f664"
+    },
+    {
+      "path": "app/tests/trustpackagetests.cpp",
+      "sha256": "e90f161997297d982b2c9660ade22de5575532778ca454acebdfd690db74dc03"
+    },
+    {
+      "path": "app/tests/trustrightstests.cpp",
+      "sha256": "9ce31baad485cfbc9d909c9f2381602fed77728479c79c59d0793956fd208ff3"
+    },
+    {
+      "path": "app/tests/trustrisktests.cpp",
+      "sha256": "47c15c6a633e498285f44384bdf53a55adb98ab578410a255b15731ab8cd0005"
+    },
+    {
+      "path": "app/tests/visualassettests.cpp",
+      "sha256": "e694649b368e65ecf1fcc0fd569fe8cd97c6e8470b81478abc1c2a85c06b680c"
+    }
+  ],
+  "logs": [
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/ctest-core-final.txt",
+      "sha256": "6e33ea8d85bfcf0306a160e6a1bd0d28262ec55a4f50f35b6771aac33a1c1c50",
+      "summary": [
+        "99% tests passed, 1 tests failed out of 157",
+        "Total Test time (real) = 1267.80 sec"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/project-ui-full.txt",
+      "sha256": "4c58abef5fe27469cd87cd84867c711abe44b74186d5d0acf36cb3efe822a152",
+      "summary": [
+        "Totals: 487 passed, 1 failed, 0 skipped, 0 blacklisted, 720272ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/affected-final.txt",
+      "sha256": "931eec95084130a835371c46c639d9dcb8d9c0ab83f49990c25f66a4699dbd43",
+      "summary": [
+        "100% tests passed, 0 tests failed out of 8",
+        "Total Test time (real) =  21.46 sec"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/compatibility-regression.txt",
+      "sha256": "c6b010a4ed25643da133063874d4682a6e74a2d48a4a0aadf2737b824acbcc7a",
+      "summary": [
+        "100% tests passed, 0 tests failed out of 3",
+        "Total Test time (real) =  25.16 sec"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/package-report-final.txt",
+      "sha256": "f9cc7920d166faf2c8fa1366da93d47efe98d729705679b0c6e51959093a0e7a",
+      "summary": [
+        "100% tests passed, 0 tests failed out of 1",
+        "Total Test time (real) =   1.06 sec"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/sequenceexport-final.txt",
+      "sha256": "c81b1b56a32b94050b31a189a622f89c6d02d382270fa28ad3d7ebad6deaf872",
+      "summary": [
+        "Totals: 14 passed, 0 failed, 0 skipped, 0 blacklisted, 84736ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/sequenceexport-latest.txt",
+      "sha256": "6b214a4c4fd194326e2031b6e783c8dadfa379e4ceeec3d158e692a808fd4bf4",
+      "summary": [
+        "Totals: 14 passed, 0 failed, 0 skipped, 0 blacklisted, 109260ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/native-trust-100.txt",
+      "sha256": "445faf0b8979e17e6c1ff24bdee1a2d0228b3a3794b24565863c5454409c86ce",
+      "summary": [
+        "Totals: 3 passed, 0 failed, 0 skipped, 0 blacklisted, 10016ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/native-trust-150.txt",
+      "sha256": "bda365f894ca2bb898f717b58683f9b59a5a2328fa8f92f242edc5016d53d506",
+      "summary": [
+        "Totals: 3 passed, 0 failed, 0 skipped, 0 blacklisted, 7312ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/service-disclosure-final.txt",
+      "sha256": "2380332baa84b6ea48944695424a553f0fd4d37e759bc9c316795ea9c9316a40",
+      "summary": [
+        "Totals: 3 passed, 0 failed, 0 skipped, 0 blacklisted, 1298ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/labels-ai-final.txt",
+      "sha256": "df64cda940929c94c53af0e711a34cd35d09aad748dcfd24ef62c8e490bcdc23",
+      "summary": [
+        "Totals: 3 passed, 0 failed, 0 skipped, 0 blacklisted, 5823ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/final-ui-affected.txt",
+      "sha256": "e63a99b7906021a47cac27c54035676cfc7400284d95dff970b60c7c52201cab",
+      "summary": [
+        "Totals: 6 passed, 0 failed, 0 skipped, 0 blacklisted, 6290ms",
+        "Totals: 5 passed, 0 failed, 0 skipped, 0 blacklisted, 1480ms",
+        "Totals: 3 passed, 0 failed, 0 skipped, 0 blacklisted, 775ms",
+        "Totals: 8 passed, 0 failed, 0 skipped, 0 blacklisted, 3680ms"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/final-core-affected.txt",
+      "sha256": "bbd1bf4032a102fd9fdc02f4b691635d94b82514a4af79c82f3f556ba7db452d",
+      "summary": [
+        "100% tests passed, 0 tests failed out of 9",
+        "Total Test time (real) =  27.23 sec"
+      ]
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/final-link.txt",
+      "sha256": "706701918327f2b40bf5104cf7bc9eb5d0242a48e2edc04c20f98a56242adbd1",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/final-product-build.txt",
+      "sha256": "8d848a6219899608ec9267470f595aaec14e5dd34a49cd331d1d7159ba76eb5a",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/install-check.txt",
+      "sha256": "18bbac95b2dbafc46d2d3147c72ebc83e81a559f4ddd8dedccb5420b92a9dda4",
+      "summary": []
+    },
+    {
+      "path": "specs/008-rights-privacy-compliance/evidence/independent-file-readbacks.json",
+      "sha256": "75a4ef678b0b52bf747ce4436ba11796a8e5d5af2262e6e3c3cbde9d39dea649",
+      "summary": []
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "app/build/rfc008-evidence/media/master-dnxhr_hqx-1797314875921.mov",
+      "sha256": "b494f2f620e445795c9b61a6d6da66e6cd9c76cf871d9b646457f817bf05aba1",
+      "bytes": 1151166
+    },
+    {
+      "path": "app/build/rfc008-evidence/media/master-dnxhr_hqx-1797314875921.png",
+      "sha256": "f8b9079899694f8582d4fa354a588f20c092224e23943602614c647060d41047",
+      "bytes": 5253
+    },
+    {
+      "path": "app/build/rfc008-evidence/media/master-dnxhr_hqx-1797314875921.sceneforge.json",
+      "sha256": "7837a2aa97e2be2c44463a70cfffd7805483881a188bcb7bf83488782f6a3b90",
+      "bytes": 80336
+    },
+    {
+      "path": "app/build/rfc008-evidence/media/master-prores_422_hq-1797314869534.mov",
+      "sha256": "dbc2d9b5b178c205d7bb727cacd130f5f502caf083bb5667ea6beccf6148d5b6",
+      "bytes": 451888
+    },
+    {
+      "path": "app/build/rfc008-evidence/media/master-prores_422_hq-1797314869534.png",
+      "sha256": "d95d4b4ab68fe32ab1810c6dce813d6dd5de2012777ad382188319fb0087a38c",
+      "bytes": 6163
+    },
+    {
+      "path": "app/build/rfc008-evidence/media/master-prores_422_hq-1797314869534.sceneforge.json",
+      "sha256": "e5bea255e952bdabb0f7c3c62f8a45f0a4b743b6814a55c88a56f46fb896e197",
+      "bytes": 80346
+    },
+    {
+      "path": "app/build/rfc008-evidence/media/required-label-1797314880629.mp4",
+      "sha256": "12e406ad989996db3fd6eb28ad85f35427eb19bd5376a19b7ae83bbba960dcac",
+      "bytes": 6877
+    },
+    {
+      "path": "app/build/rfc008-evidence/media/required-label-1797314880629.png",
+      "sha256": "351377b7019ff16793c3cb215572b56c948cfbccc6d44dae02bce4e82130bc00",
+      "bytes": 4711
+    },
+    {
+      "path": "app/build/rfc008-evidence/media/required-label-1797314880629.sceneforge.json",
+      "sha256": "f78fd2e39a7f7d0093514107e2da7770fd1a8485ce806d2d92275d104b3097d6",
+      "bytes": 56206
+    }
+  ],
+  "historicalFailures": [
+    {
+      "suite": "ctest-core-final.txt",
+      "test": "DialogueMediaLinkTests",
+      "cause": "Legacy schema did not contain subtitle_tracks; report collector now checks available tables."
+    },
+    {
+      "suite": "project-ui-full.txt",
+      "test": "ProjectWorkflow::test_aiServicesUseSeparateTextImageAndVideoDefaults",
+      "cause": "Test searched popup object instead of contentItem for dynamic Repeater fields."
+    }
+  ],
+  "externalConditions": {
+    "realNarratorOrNvda": "not_performed",
+    "windowsDisplaySettingChanged": "not_performed",
+    "realServiceTermsAndDeletion": "not_verified",
+    "completeInstaller": "not_produced",
+    "gb45438Certification": "not_claimed",
+    "platformPublicationApproval": "not_claimed"
+  }
+}

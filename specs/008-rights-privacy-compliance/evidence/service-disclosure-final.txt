@@ -1,0 +1,9 @@
+********* Start testing of SceneForgeProjectUi *********
+Config: Using QtTest library 6.11.2, Qt 6.11.2 (x86_64-little_endian-llp64 shared (dynamic) release build; by GCC 13.1.0), windows 11
+PASS   : SceneForgeProjectUi::ProjectWorkflow::initTestCase()
+QWARN  : SceneForgeProjectUi::ProjectWorkflow::test_aiServicesUseSeparateTextImageAndVideoDefaults() QFontDatabase: Cannot find font directory E:/Qt/6.11.2/mingw_64/lib/fonts.
+Note that Qt no longer ships fonts. Deploy some (from https://dejavu-fonts.github.io/ for example) or switch to fontconfig.
+PASS   : SceneForgeProjectUi::ProjectWorkflow::test_aiServicesUseSeparateTextImageAndVideoDefaults()
+PASS   : SceneForgeProjectUi::ProjectWorkflow::cleanupTestCase()
+Totals: 3 passed, 0 failed, 0 skipped, 0 blacklisted, 1298ms
+********* Finished testing of SceneForgeProjectUi *********

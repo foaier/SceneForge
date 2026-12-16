@@ -1,0 +1,7 @@
+Packaged workflow failed: tst_trustrights (-1073740286)
+At D:\MyCode\SceneForge\app\tools\Test-WindowsPortable.ps1:50 char:36
++ ... DE -ne 0) { throw "Packaged workflow failed: $suite ($LASTEXITCODE)"  ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (Packaged workfl...s (-1073740286):String) [], RuntimeException
+    + FullyQualifiedErrorId : Packaged workflow failed: tst_trustrights (-1073740286)
+ 

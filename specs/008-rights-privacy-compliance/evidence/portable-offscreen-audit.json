@@ -1,0 +1,12 @@
+{
+  "schema": "sceneforge.runtime-audit.v1",
+  "scope": "additional-module",
+  "unresolved": [],
+  "dependencies": [
+    {"path": "Qt6Core.dll", "sha256": "a0bf79817c19768c4b2bd01258d7d8d15818c0d3a56f86dd65d80354e749cc16"},
+    {"path": "Qt6Gui.dll", "sha256": "67d3fd988e45f4aa31b9fe0144434465fa87a23c27cc3d573257eb1c6c5df2e7"},
+    {"path": "libgcc_s_seh-1.dll", "sha256": "5e27589147caa6d7a30f4cc058a14c455dc62233901ffff9a1797ede425e9f86"},
+    {"path": "libstdc++-6.dll", "sha256": "8013488c5528bad7966ca07f3ea2e7a9b743cacb258fe76b46a326f821cc83b0"},
+    {"path": "libwinpthread-1.dll", "sha256": "c7c7dced65fff71c7bb61f80c771c562f533d26d72722d9d6091129a3b03d5ce"}
+  ]
+}

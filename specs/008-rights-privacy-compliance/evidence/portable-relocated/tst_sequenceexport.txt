@@ -1,0 +1,56 @@
+********* Start testing of SceneForgeProjectUi *********
+Config: Using QtTest library 6.11.2, Qt 6.11.2 (x86_64-little_endian-llp64 shared (dynamic) release build; by GCC 13.1.0), windows 11
+PASS   : SceneForgeProjectUi::SequenceExportWorkflow::initTestCase()
+QWARN  : SceneForgeProjectUi::SequenceExportWorkflow::test_audioMixExportsAsPcmWavWithProvenanceAndNoOverwrite() QFontDatabase: Cannot find font directory D:/MyCode/SceneForge/app/build/rfc008-portable-final/lib/fonts.
+Note that Qt no longer ships fonts. Deploy some (from https://dejavu-fonts.github.io/ for example) or switch to fontconfig.
+FAIL!  : SceneForgeProjectUi::SequenceExportWorkflow::test_audioMixExportsAsPcmWavWithProvenanceAndNoOverwrite() 媒体任务组件无法启动或意外退出；可检查安装后重试。
+   Actual   (): failed
+   Expected (): completed
+D:\MyCode\SceneForge\app\build\rfc008-portable-final\validation\tests\qml\tst_sequenceexport.qml(64) : failure location
+FAIL!  : SceneForgeProjectUi::SequenceExportWorkflow::test_cancelAudioExportDoesNotPublishAnyPart() 媒体任务组件无法启动或意外退出；可检查安装后重试。
+   Actual   (): failed
+   Expected (): completed
+D:\MyCode\SceneForge\app\build\rfc008-portable-final\validation\tests\qml\tst_sequenceexport.qml(64) : failure location
+FAIL!  : SceneForgeProjectUi::SequenceExportWorkflow::test_cancelDoesNotPublishAnyPart() 媒体任务组件无法启动或意外退出；可检查安装后重试。
+   Actual   (): failed
+   Expected (): completed
+D:\MyCode\SceneForge\app\build\rfc008-portable-final\validation\tests\qml\tst_sequenceexport.qml(54) : failure location
+FAIL!  : SceneForgeProjectUi::SequenceExportWorkflow::test_completeExportIndependentDecodeProvenanceAndNoOverwrite() 媒体任务组件无法启动或意外退出；可检查安装后重试。
+   Actual   (): failed
+   Expected (): completed
+D:\MyCode\SceneForge\app\build\rfc008-portable-final\validation\tests\qml\tst_sequenceexport.qml(54) : failure location
+FAIL!  : SceneForgeProjectUi::SequenceExportWorkflow::test_deliveryScopeSubtitleExchangeAndReviewReasons() 媒体任务组件无法启动或意外退出；可检查安装后重试。
+   Actual   (): failed
+   Expected (): completed
+D:\MyCode\SceneForge\app\build\rfc008-portable-final\validation\tests\qml\tst_sequenceexport.qml(54) : failure location
+FAIL!  : SceneForgeProjectUi::SequenceExportWorkflow::test_exportProvenanceIncludesUsedVisualImage() 媒体任务组件无法启动或意外退出；可检查安装后重试。 未确认的字段保持未知；可检查文件或另存兼容副本后重试。 
+   Actual   (): failed
+   Expected (): completed
+D:\MyCode\SceneForge\app\build\rfc008-portable-final\validation\tests\qml\tst_sequenceexport.qml(356) : failure location
+FAIL!  : SceneForgeProjectUi::SequenceExportWorkflow::test_exportResolvesProxyPreviewBackToOriginal() 媒体任务组件无法启动或意外退出；可检查安装后重试。
+   Actual   (): failed
+   Expected (): completed
+D:\MyCode\SceneForge\app\build\rfc008-portable-final\validation\tests\qml\tst_sequenceexport.qml(54) : failure location
+FAIL!  : SceneForgeProjectUi::SequenceExportWorkflow::test_extractedAudioProvenanceFlowsIntoSequenceExport() 媒体任务组件无法启动或意外退出；可检查安装后重试。 未确认的字段保持未知；可检查文件或另存兼容副本后重试。 
+   Actual   (): failed
+   Expected (): completed
+D:\MyCode\SceneForge\app\build\rfc008-portable-final\validation\tests\qml\tst_sequenceexport.qml(287) : failure location
+FAIL!  : SceneForgeProjectUi::SequenceExportWorkflow::test_pqSourceExportsAsCheckedRec709() 媒体任务组件无法启动或意外退出；可检查安装后重试。
+   Actual   (): failed
+   Expected (): confirmation_required
+D:\MyCode\SceneForge\app\build\rfc008-portable-final\validation\tests\qml\tst_sequenceexport.qml(75) : failure location
+FAIL!  : SceneForgeProjectUi::SequenceExportWorkflow::test_professionalMasters(ProRes422HQ) 媒体任务组件无法启动或意外退出；可检查安装后重试。
+   Actual   (): failed
+   Expected (): completed
+D:\MyCode\SceneForge\app\build\rfc008-portable-final\validation\tests\qml\tst_sequenceexport.qml(54) : failure location
+FAIL!  : SceneForgeProjectUi::SequenceExportWorkflow::test_professionalMasters(DNxHRHQX) 媒体任务组件无法启动或意外退出；可检查安装后重试。
+   Actual   (): failed
+   Expected (): completed
+D:\MyCode\SceneForge\app\build\rfc008-portable-final\validation\tests\qml\tst_sequenceexport.qml(54) : failure location
+FAIL!  : SceneForgeProjectUi::SequenceExportWorkflow::test_requiredFileLabelsWrittenAndReadBack() 媒体任务组件无法启动或意外退出；可检查安装后重试。
+   Actual   (): failed
+   Expected (): completed
+D:\MyCode\SceneForge\app\build\rfc008-portable-final\validation\tests\qml\tst_sequenceexport.qml(54) : failure location
+PASS   : SceneForgeProjectUi::SequenceExportWorkflow::cleanupTestCase()
+Totals: 2 passed, 12 failed, 0 skipped, 0 blacklisted, 11204ms
+********* Finished testing of SceneForgeProjectUi *********

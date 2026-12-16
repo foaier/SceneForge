@@ -1,0 +1,7 @@
+Application exited during startup: 
+At D:\MyCode\SceneForge\app\tools\Test-WindowsPortable.ps1:31 char:35
++ ... asExited) { throw "Application exited during startup: $($process.Exit ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (Application exited during startup: :String) [], RuntimeException
+    + FullyQualifiedErrorId : Application exited during startup: 
+ 

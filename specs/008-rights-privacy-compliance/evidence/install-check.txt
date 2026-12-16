@@ -1,0 +1,7 @@
+-- Install configuration: "Release"
+-- Installing: D:/MyCode/SceneForge/app/build/rfc008-install-check/content-credentials/c2patool.exe
+-- Installing: D:/MyCode/SceneForge/app/build/rfc008-install-check/content-credentials/licenses
+-- Installing: D:/MyCode/SceneForge/app/build/rfc008-install-check/content-credentials/licenses/LICENSE-APACHE
+-- Installing: D:/MyCode/SceneForge/app/build/rfc008-install-check/content-credentials/licenses/LICENSE-MIT
+-- Installing: D:/MyCode/SceneForge/app/build/rfc008-install-check/content-credentials/licenses/README.md
+-- Installing: D:/MyCode/SceneForge/app/build/rfc008-install-check/content-credentials/licenses/sbom-v0.29.1.json
