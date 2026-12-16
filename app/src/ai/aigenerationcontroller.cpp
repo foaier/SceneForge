@@ -469,7 +469,8 @@ QString AiGenerationController::prepareTask(const QString& operation,
         manifest.insert(QStringLiteral("sources"), sources);
     }
     manifest.insert(QStringLiteral("dataHandlingNote"),
-                    profileValues.value(QStringLiteral("dataHandlingNote")).toString());
+                    profile.disclosureSummary());
+    manifest.insert(QStringLiteral("serviceDisclosure"), QJsonObject::fromVariantMap(profile.disclosure));
     manifest.insert(QStringLiteral("serviceFingerprint"),
                     profile.authorizationFingerprint());
     manifest.insert(QStringLiteral("networkScope"), profile.usesLoopbackEndpoint()

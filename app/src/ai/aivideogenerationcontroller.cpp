@@ -305,7 +305,7 @@ QVariantMap AiVideoGenerationController::buildPreparedTask(const QString& shotId
         {QStringLiteral("service"), profile.name}, {QStringLiteral("model"), profile.model},
         {QStringLiteral("networkScope"), profile.usesLoopbackEndpoint()
             ? QStringLiteral("local") : QStringLiteral("external")},
-        {QStringLiteral("dataHandlingNote"), profile.dataHandlingNote},
+        {QStringLiteral("dataHandlingNote"), profile.disclosureSummary()},
         {QStringLiteral("authorizationRequired"), !profile.usesLoopbackEndpoint()},
         {QStringLiteral("constraintsSource"), capabilities.constraintsSource},
         {QStringLiteral("referenceCount"), references.size()},
@@ -336,7 +336,8 @@ QVariantMap AiVideoGenerationController::buildPreparedTask(const QString& shotId
         {QStringLiteral("maximumCandidates"), capabilities.maximumCandidates}});
     manifest.insert(QStringLiteral("networkScope"), profile.usesLoopbackEndpoint()
         ? QStringLiteral("local") : QStringLiteral("external"));
-    manifest.insert(QStringLiteral("dataHandlingNote"), profile.dataHandlingNote);
+    manifest.insert(QStringLiteral("dataHandlingNote"), profile.disclosureSummary());
+    manifest.insert(QStringLiteral("serviceDisclosure"), QJsonObject::fromVariantMap(profile.disclosure));
     manifest.insert(QStringLiteral("preflightUnknowns"), QJsonArray::fromStringList(checks.unknowns));
     manifest.insert(QStringLiteral("preflightConstraints"), QJsonArray::fromStringList(checks.constraints));
     manifest.insert(QStringLiteral("preflightWarnings"), QJsonArray::fromStringList(checks.warnings));

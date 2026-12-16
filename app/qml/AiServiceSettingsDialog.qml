@@ -35,6 +35,15 @@ Dialog {
     }
 
     property string selectedProfileId: ""
+    property var disclosureDraft: ({})
+    readonly property var disclosureFields: [
+        {key: "retention", label: qsTr("输入保存期限")}, {key: "training", label: qsTr("是否用于模型训练")},
+        {key: "cost", label: qsTr("费用与估算限制")}, {key: "quota", label: qsTr("额度")},
+        {key: "limits", label: qsTr("生成限制")}, {key: "rights", label: qsTr("商业使用与权利条款")},
+        {key: "deletionChannel", label: qsTr("服务端删除渠道")}, {key: "deletionLimits", label: qsTr("服务端删除限制")},
+        {key: "sourceUrl", label: qsTr("资料来源链接")}, {key: "reviewedAt", label: qsTr("资料核对日期（YYYY-MM-DD）")},
+        {key: "reviewAfter", label: qsTr("下次复核日期（YYYY-MM-DD）")}
+    ]
     readonly property var selectedProfile: findSelectedProfile()
 
     function findSelectedProfile() {
@@ -63,6 +72,7 @@ Dialog {
         endpointField.text = profile.endpoint
         modelField.text = profile.model
         handlingNoteField.text = profile.dataHandlingNote
+        disclosureDraft = Object.assign({}, profile.disclosure || {})
         apiKeyField.clear()
     }
 
@@ -73,6 +83,7 @@ Dialog {
         endpointField.clear()
         modelField.clear()
         handlingNoteField.text = qsTr("服务的数据保留和训练方式未知。")
+        disclosureDraft = ({})
         apiKeyField.clear()
     }
 
@@ -291,6 +302,34 @@ Dialog {
                     selectByMouse: true
                 }
 
+                Label {
+                    text: qsTr("服务资料（未知项目留空）")
+                    color: "#ECEDEF"; font.bold: true
+                }
+                Repeater {
+                    model: dialog.disclosureFields
+                    ColumnLayout {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Label { text: parent.modelData.label; color: "#A5A8AE" }
+                        TextField {
+                            Layout.fillWidth: true; objectName: "serviceDisclosure_" + parent.modelData.key
+                            Accessible.name: parent.modelData.label; placeholderText: qsTr("未知")
+                            text: dialog.disclosureDraft[parent.modelData.key] || ""; maximumLength: 8000
+                            onTextEdited: { var next = Object.assign({}, dialog.disclosureDraft); next[parent.modelData.key] = text; dialog.disclosureDraft = next }
+                        }
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#A5A8AE"
+                    text: qsTr("资料由你登记，应用不独立验证服务承诺。撤销授权或清理本地记录不会删除服务端副本。变更资料后，外部服务授权及待发送预览需重新确认。")
+                }
+                Label {
+                    visible: dialog.selectedProfileId.length > 0
+                    Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; color: "#A5A8AE"
+                    text: dialog.selectedProfile.dataHandlingSummary || ""
+                    textFormat: Text.PlainText
+                }
                 Text {
                     visible: dialog.selectedProfileId.length > 0
                     Accessible.name: qsTr("服务授权状态")
@@ -349,7 +388,8 @@ Dialog {
                                              ? "video_unverified" : "openai_compatible",
                                 endpoint: endpointField.text,
                                 model: modelField.text,
-                                dataHandlingNote: handlingNoteField.text
+                                dataHandlingNote: handlingNoteField.text,
+                                disclosure: dialog.disclosureDraft
                             })
                             if (profileId.length === 0)
                                 return

@@ -365,6 +365,7 @@ void AiSettingsController::loadProfiles()
         profile.endpoint = settings.value(QStringLiteral("endpoint")).toString();
         profile.model = settings.value(QStringLiteral("model")).toString();
         profile.dataHandlingNote = settings.value(QStringLiteral("dataHandlingNote")).toString();
+        profile.disclosure = settings.value(QStringLiteral("disclosure")).toMap();
         if (!profile.id.isEmpty()) {
             m_profiles.append(profileValues(profile));
         }
@@ -387,6 +388,7 @@ bool AiSettingsController::saveProfiles(QString* errorMessage) const
         settings.setValue(QStringLiteral("endpoint"), profile.endpoint);
         settings.setValue(QStringLiteral("model"), profile.model);
         settings.setValue(QStringLiteral("dataHandlingNote"), profile.dataHandlingNote);
+        settings.setValue(QStringLiteral("disclosure"), profile.disclosure);
     }
     settings.endArray();
     settings.setValue(QStringLiteral("ai/default/text"), m_defaultTextServiceId);

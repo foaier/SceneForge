@@ -3,6 +3,7 @@
 #include "../src/platform/windowscredentialstore.h"
 
 #include <QCoreApplication>
+#include <QDate>
 #include <QFile>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -239,6 +240,41 @@ void verifySettingsAndCredentialSeparation()
     }
 }
 
+void verifyServiceDisclosure()
+{
+    QTemporaryDir settingsDirectory;
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDirectory.path());
+    QSettings::setPath(QSettings::IniFormat, QSettings::SystemScope, settingsDirectory.path());
+    auto values = serviceValues("Disclosure fixture", "text", "https://provider.example/v1", "fixture");
+    auto profile = sceneforge::ai::AiServiceProfile::fromVariantMap(values);
+    require(profile.disclosureState() == "unknown"
+        && profile.disclosureSummary().contains(QStringLiteral("服务端删除渠道：未知")), "missing provider information became known");
+    QVariantMap disclosure{{"retention", "30 days"}, {"training", "Provider claim: no training"},
+        {"cost", "Usage based; exact fee unknown"}, {"rights", "Check project-specific license"},
+        {"deletionChannel", "https://provider.example/delete"}, {"deletionLimits", "Backups may remain"},
+        {"sourceUrl", "https://provider.example/terms"}, {"reviewedAt", QDate::currentDate().toString(Qt::ISODate)},
+        {"reviewAfter", QDate::currentDate().addDays(30).toString(Qt::ISODate)}};
+    values["disclosure"] = disclosure;
+    MemoryCredentialStore credentials; sceneforge::ai::AiSettingsController settings(&credentials);
+    const auto id = settings.upsertProfile(values); require(!id.isEmpty(), settings.errorMessage());
+    values["id"] = id;
+    require(settings.authorizeExternalService(id) && settings.isServiceAuthorized(id), settings.errorMessage());
+    sceneforge::ai::AiSettingsController reopened(&credentials);
+    const auto stored = reopened.profiles().first().toMap();
+    require(stored.value("disclosure").toMap() == disclosure && stored.value("disclosureState") == "user_recorded", "service disclosure did not survive reopen");
+    disclosure["training"] = "Unknown after terms changed"; values["disclosure"] = disclosure;
+    require(settings.upsertProfile(values) == id && !settings.isServiceAuthorized(id), "changed data terms kept authorization");
+    profile = sceneforge::ai::AiServiceProfile::fromVariantMap(values);
+    const auto fresh = profile.authorizationFingerprint();
+    disclosure["reviewedAt"] = QDate::currentDate().addDays(-30).toString(Qt::ISODate);
+    disclosure["reviewAfter"] = QDate::currentDate().addDays(-1).toString(Qt::ISODate);
+    profile.disclosure = disclosure;
+    require(profile.disclosureState() == "expired" && fresh != profile.authorizationFingerprint()
+        && profile.disclosureSummary().contains(QStringLiteral("已过期")), "expired terms presented as current");
+    QString error; profile.disclosure["reviewAfter"] = "2026-02-30";
+    require(!profile.isValid(&error), "invalid disclosure date accepted");
+}
+
 void verifyWindowsCredentialStore()
 {
 #if defined(Q_OS_WIN)
@@ -273,6 +309,7 @@ int main(int argc, char* argv[])
     try {
         verifyProfileValidation();
         verifySettingsAndCredentialSeparation();
+        verifyServiceDisclosure();
         verifyWindowsCredentialStore();
         std::cout << "PASS: AI service profiles, routing, locality, and credential separation\n";
         return 0;

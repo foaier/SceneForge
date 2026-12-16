@@ -117,7 +117,8 @@ QString AiImageGenerationController::prepareTask(const QString& referenceId,
         {QStringLiteral("referenceAssetIds"), QJsonArray::fromStringList(selectedInputIds)},
         {QStringLiteral("serviceFingerprint"), profile.authorizationFingerprint()},
         {QStringLiteral("networkScope"), profile.usesLoopbackEndpoint() ? QStringLiteral("local") : QStringLiteral("external")},
-        {QStringLiteral("dataHandlingNote"), profile.dataHandlingNote},
+        {QStringLiteral("dataHandlingNote"), profile.disclosureSummary()},
+        {QStringLiteral("serviceDisclosure"), QJsonObject::fromVariantMap(profile.disclosure)},
         {QStringLiteral("size"), size},
         {QStringLiteral("candidateCount"), candidateCount}
     };
