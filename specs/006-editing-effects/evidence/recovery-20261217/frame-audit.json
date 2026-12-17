@@ -1,0 +1,226 @@
+{
+  "sourceSha256": "f6cc309d0b14e3687d98c787abc111d814889b3920ea734e07cae376bb30866b",
+  "decodedFrameCount": 17620,
+  "framemd5": {
+    "path": "D:\\MyCode\\SceneForge\\app\\build\\external-media\\tears_of_steel_review_cfr709.framemd5",
+    "sha256": "0bf2644fd8c3d8dc5cf6497b0edbaf974f74cb6ca9330f4e14871c1bd4690636"
+  },
+  "identicalAdjacentFrameRuns": [
+    {
+      "firstFrame": 0,
+      "endFrame": 37,
+      "md5": "5ceeb2155d50a7b1159f37d89801e775"
+    },
+    {
+      "firstFrame": 38,
+      "endFrame": 40,
+      "md5": "505881ac2f5f517af61fbae7b7b8f435"
+    },
+    {
+      "firstFrame": 41,
+      "endFrame": 44,
+      "md5": "02221253b3203b8b9f170d36f91f70a1"
+    },
+    {
+      "firstFrame": 45,
+      "endFrame": 48,
+      "md5": "b7fb4832d3b58f96f1e656ac8d312fee"
+    },
+    {
+      "firstFrame": 49,
+      "endFrame": 52,
+      "md5": "cec5480c99fdc13e3f8fd817d2b88c0f"
+    },
+    {
+      "firstFrame": 52,
+      "endFrame": 54,
+      "md5": "adaeb9800c300c332dfbdc2ea05e09e8"
+    },
+    {
+      "firstFrame": 55,
+      "endFrame": 58,
+      "md5": "e089c2c229f89bc2678c22a10f37dd9f"
+    },
+    {
+      "firstFrame": 59,
+      "endFrame": 62,
+      "md5": "d3c6aca5474a93b155892d2902583054"
+    },
+    {
+      "firstFrame": 63,
+      "endFrame": 66,
+      "md5": "de6afe5fc24b9e21ad44e97180df29e8"
+    },
+    {
+      "firstFrame": 67,
+      "endFrame": 70,
+      "md5": "de6afe5fc24b9e21ad44e97180df29e8"
+    },
+    {
+      "firstFrame": 70,
+      "endFrame": 72,
+      "md5": "72434f908f19f8912e3de39f1784b112"
+    },
+    {
+      "firstFrame": 73,
+      "endFrame": 76,
+      "md5": "e089c2c229f89bc2678c22a10f37dd9f"
+    },
+    {
+      "firstFrame": 77,
+      "endFrame": 80,
+      "md5": "d3c6aca5474a93b155892d2902583054"
+    },
+    {
+      "firstFrame": 81,
+      "endFrame": 84,
+      "md5": "de6afe5fc24b9e21ad44e97180df29e8"
+    },
+    {
+      "firstFrame": 85,
+      "endFrame": 88,
+      "md5": "de6afe5fc24b9e21ad44e97180df29e8"
+    },
+    {
+      "firstFrame": 88,
+      "endFrame": 90,
+      "md5": "72434f908f19f8912e3de39f1784b112"
+    },
+    {
+      "firstFrame": 91,
+      "endFrame": 94,
+      "md5": "e089c2c229f89bc2678c22a10f37dd9f"
+    },
+    {
+      "firstFrame": 95,
+      "endFrame": 98,
+      "md5": "d3c6aca5474a93b155892d2902583054"
+    },
+    {
+      "firstFrame": 99,
+      "endFrame": 126,
+      "md5": "5ceeb2155d50a7b1159f37d89801e775"
+    },
+    {
+      "firstFrame": 127,
+      "endFrame": 130,
+      "md5": "c4e0842d58a57501a5996408aab536da"
+    },
+    {
+      "firstFrame": 131,
+      "endFrame": 134,
+      "md5": "6b50fa67b6f73a01ac4bbb61f15e3448"
+    },
+    {
+      "firstFrame": 135,
+      "endFrame": 138,
+      "md5": "67acf19ab5a0dcfbcc6abf9c913bec0e"
+    },
+    {
+      "firstFrame": 139,
+      "endFrame": 142,
+      "md5": "67acf19ab5a0dcfbcc6abf9c913bec0e"
+    },
+    {
+      "firstFrame": 142,
+      "endFrame": 144,
+      "md5": "1f6ccaf7ff056799490929bc6d8a1baf"
+    },
+    {
+      "firstFrame": 145,
+      "endFrame": 148,
+      "md5": "c4e0842d58a57501a5996408aab536da"
+    },
+    {
+      "firstFrame": 149,
+      "endFrame": 152,
+      "md5": "6b50fa67b6f73a01ac4bbb61f15e3448"
+    },
+    {
+      "firstFrame": 153,
+      "endFrame": 156,
+      "md5": "67acf19ab5a0dcfbcc6abf9c913bec0e"
+    },
+    {
+      "firstFrame": 157,
+      "endFrame": 160,
+      "md5": "67acf19ab5a0dcfbcc6abf9c913bec0e"
+    },
+    {
+      "firstFrame": 160,
+      "endFrame": 162,
+      "md5": "1f6ccaf7ff056799490929bc6d8a1baf"
+    },
+    {
+      "firstFrame": 163,
+      "endFrame": 166,
+      "md5": "c4e0842d58a57501a5996408aab536da"
+    },
+    {
+      "firstFrame": 167,
+      "endFrame": 170,
+      "md5": "6b50fa67b6f73a01ac4bbb61f15e3448"
+    },
+    {
+      "firstFrame": 171,
+      "endFrame": 174,
+      "md5": "67acf19ab5a0dcfbcc6abf9c913bec0e"
+    },
+    {
+      "firstFrame": 175,
+      "endFrame": 178,
+      "md5": "67acf19ab5a0dcfbcc6abf9c913bec0e"
+    },
+    {
+      "firstFrame": 178,
+      "endFrame": 180,
+      "md5": "1f6ccaf7ff056799490929bc6d8a1baf"
+    },
+    {
+      "firstFrame": 181,
+      "endFrame": 184,
+      "md5": "c4e0842d58a57501a5996408aab536da"
+    },
+    {
+      "firstFrame": 185,
+      "endFrame": 188,
+      "md5": "6b50fa67b6f73a01ac4bbb61f15e3448"
+    },
+    {
+      "firstFrame": 190,
+      "endFrame": 192,
+      "md5": "caa85783f21c8410d636ddb360257f0a"
+    },
+    {
+      "firstFrame": 192,
+      "endFrame": 214,
+      "md5": "5ceeb2155d50a7b1159f37d89801e775"
+    },
+    {
+      "firstFrame": 1547,
+      "endFrame": 1549,
+      "md5": "5ceeb2155d50a7b1159f37d89801e775"
+    },
+    {
+      "firstFrame": 14112,
+      "endFrame": 14135,
+      "md5": "5ceeb2155d50a7b1159f37d89801e775"
+    },
+    {
+      "firstFrame": 16956,
+      "endFrame": 16958,
+      "md5": "8299d93b302ef828e9f0ff402a5ebd00"
+    },
+    {
+      "firstFrame": 16990,
+      "endFrame": 17028,
+      "md5": "5ceeb2155d50a7b1159f37d89801e775"
+    },
+    {
+      "firstFrame": 17529,
+      "endFrame": 17620,
+      "md5": "5ceeb2155d50a7b1159f37d89801e775"
+    }
+  ],
+  "limitation": "Identical decoded bytes do not determine editorial intent or quality."
+}

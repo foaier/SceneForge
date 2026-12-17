@@ -1,0 +1,388 @@
+{
+  "checkedAt": "2026-12-17T13:36:54.119318+08:00",
+  "timezone": "Asia/Shanghai",
+  "gitHead": "84ce87c7604e991095d741994f7875d6a7d933bf",
+  "workingTree": "Uncommitted review-tool recovery and acceptance documentation changes; no product core edits in this recovery.",
+  "reviewToolRecoveryPassed": true,
+  "rfc006Accepted": false,
+  "allProjectAccepted": false,
+  "humanReviewCompleted": false,
+  "sources": [
+    {
+      "path": "app/prototypes/rfc006-natural-media-review/build-natural-review-pack.py",
+      "bytes": 35554,
+      "sha256": "5f98afa83e770bf2a8a623ff090d8e8505b4026986ef91a443cd6314f51383e6"
+    },
+    {
+      "path": "app/prototypes/rfc006-natural-media-review/serve-natural-review-pack.py",
+      "bytes": 9011,
+      "sha256": "1702aa45663a9b82712c5f7d642fe8f4f10cc4a0b11a8b0e76fae460ba08ff6e"
+    },
+    {
+      "path": "app/prototypes/rfc006-natural-media-review/recover-natural-review-source.py",
+      "bytes": 4962,
+      "sha256": "50ee63233488f8ddd2e195fdcdf8d1375b75b23ade7822fa3271682864d7c24e"
+    },
+    {
+      "path": "app/prototypes/rfc006-natural-media-review/prepare-natural-review-evidence.py",
+      "bytes": 6966,
+      "sha256": "2de0642539181fcfedc4fa5a75fa264f955fe2dd04970a30448e9a3a451d4bf4"
+    },
+    {
+      "path": "app/prototypes/rfc006-natural-media-review/tst_review_recovery.py",
+      "bytes": 8190,
+      "sha256": "90978a0e250e8202d8fb2a47404b6465a7390d13ffb3aca12ad1c608995da3c2"
+    },
+    {
+      "path": "app/prototypes/rfc006-natural-media-review/tst_review_page.cjs",
+      "bytes": 6998,
+      "sha256": "e1ee5fa2b65e046f851b8001392babbb1047f11859d3e1b36a0713acfa077fb4"
+    },
+    {
+      "path": "app/prototypes/rfc006-natural-media-review/audit-natural-review-results.py",
+      "bytes": 14554,
+      "sha256": "a1240cc91088ac09438700a73f2085bda81f85b6615421a20790f84461620a7b"
+    },
+    {
+      "path": "app/prototypes/rfc006-natural-media-review/tst_audit_natural_review_results.py",
+      "bytes": 7850,
+      "sha256": "e08928e256eebb38b73dff382fd05a299dee76da8323ff554dca1abe942990e3"
+    },
+    {
+      "path": "app/prototypes/rfc006-natural-media-review/tst_naturalfindings.qml",
+      "bytes": 10643,
+      "sha256": "61d5b3af16f0bff28b852daa1599c95b632284c7572d4727fbbd7d4e2f314689"
+    },
+    {
+      "path": "app/prototypes/rfc006-natural-media-review/natural-finding-label-template.csv",
+      "bytes": 54099,
+      "sha256": "e5f19b306aeb2d253fa067a100ce5ea861771b2eaabd79a18ac6f6b522f9cbbf"
+    }
+  ],
+  "documentation": [
+    {
+      "path": ".gitignore",
+      "bytes": 111,
+      "sha256": "80b92d61e389c26be59a49a8cc3cef9d4ea3a29674bf26fa711ef62271fb2760"
+    },
+    {
+      "path": "app/prototypes/rfc006-natural-media-review/README.md",
+      "bytes": 28535,
+      "sha256": "33d7287ef991629e925b9e24290bf953fe78804ff49c1250a3d797f5ce7a9ffc"
+    },
+    {
+      "path": "specs/006-editing-effects/recovery-20261217.md",
+      "bytes": 4977,
+      "sha256": "bafb192a96b47a9ef538510574bb15fd3f71d9996ddac341e0c10c01b65af365"
+    },
+    {
+      "path": "specs/006-editing-effects/tasks.md",
+      "bytes": 345654,
+      "sha256": "ebe99a3a74d6f11f1479e65fc6e7df5ebda878c94e43d86dfc71a8b4a544929e"
+    },
+    {
+      "path": "specs/006-editing-effects/local-acceptance.md",
+      "bytes": 29756,
+      "sha256": "4a37618098baf0fc6a596e6404adb44958c0d0bd887f344a3b5fc144561bd6ee"
+    },
+    {
+      "path": "specs/006-editing-effects/manual-acceptance.md",
+      "bytes": 16975,
+      "sha256": "c108a3fba5a797aadb57120663ae0a27084ff1cc641080680bb346abad9c66af"
+    },
+    {
+      "path": "specs/006-editing-effects/external-acceptance.md",
+      "bytes": 52520,
+      "sha256": "e081a30fb63c968abde2941e6c87156c454b6ba940410f5b6ee1c0e8b81aa455"
+    }
+  ],
+  "evidence": [
+    {
+      "path": "specs/006-editing-effects/evidence/recovery-20261217/browser-decode.json",
+      "bytes": 3501,
+      "sha256": "1bbe74d0824f0e39fd2f62990126716a25f0c06d66b4df78a459f0f9a3edcd20"
+    },
+    {
+      "path": "specs/006-editing-effects/evidence/recovery-20261217/browser-regression.txt",
+      "bytes": 384,
+      "sha256": "965f27fd3d598c5ed699d5c083952755f71347d27a395495ad66dda76d59c7c3"
+    },
+    {
+      "path": "specs/006-editing-effects/evidence/recovery-20261217/frame-audit.json",
+      "bytes": 5346,
+      "sha256": "b1cceaaa6d71c1ff5d521fd5a66615d49c770eaea6f9ea9d19befe171661a065"
+    },
+    {
+      "path": "specs/006-editing-effects/evidence/recovery-20261217/http-resources.json",
+      "bytes": 175,
+      "sha256": "dfa54e60e4011468c0b06dc0daf85b0ed9531945db9c145988e68b7dc0f752ce"
+    },
+    {
+      "path": "specs/006-editing-effects/evidence/recovery-20261217/input-receipt.json",
+      "bytes": 585,
+      "sha256": "a3c430ffd7ebacb51dc453534b8fcba39f86c7439b1a3fcab5549892328f1368"
+    },
+    {
+      "path": "specs/006-editing-effects/evidence/recovery-20261217/old-page-regression.txt",
+      "bytes": 518,
+      "sha256": "d1545eedc87a6deade909c926fac23ddda7e09f1a1407b76ae472cbfa2537a57"
+    },
+    {
+      "path": "specs/006-editing-effects/evidence/recovery-20261217/pack-build.txt",
+      "bytes": 431,
+      "sha256": "4cce0a7a1abeafa3df2e3d54c477db8a92be678c1df86ac8a7fab593728deefb"
+    },
+    {
+      "path": "specs/006-editing-effects/evidence/recovery-20261217/pack-manifest.json",
+      "bytes": 20391,
+      "sha256": "cc2bb56973bcfebe70ac69d0a1a4283612a8cf1866df769896cea097740c458e"
+    },
+    {
+      "path": "specs/006-editing-effects/evidence/recovery-20261217/product-analysis.txt",
+      "bytes": 9999,
+      "sha256": "c21e3cad2c492e11d05aa915c0bc85f16d9ccd4a57e9cda606d1ea7401315767"
+    },
+    {
+      "path": "specs/006-editing-effects/evidence/recovery-20261217/product-summary.json",
+      "bytes": 14522,
+      "sha256": "aea7517ad3cfd7d125ad84dfee93177cd6c8ddb8e39ecd907a1ec9c07c733eed"
+    },
+    {
+      "path": "specs/006-editing-effects/evidence/recovery-20261217/python-tests.txt",
+      "bytes": 444,
+      "sha256": "06a8d1c0705395e7e6d8b3ac8a5b077ecbabad3a482abbb8d697852c322f49f0"
+    },
+    {
+      "path": "specs/006-editing-effects/evidence/recovery-20261217/source-license-receipt.json",
+      "bytes": 248,
+      "sha256": "df729197e2af67eee27d95bead36a8ae2a19c039b7a3188bdd45b86fac6aecc2"
+    },
+    {
+      "path": "specs/006-editing-effects/evidence/recovery-20261217/source-license.txt",
+      "bytes": 1236,
+      "sha256": "a7406034164c3bf1725021ec04d235a8e7f704473c04c25a0f2eaf01336c28bc"
+    },
+    {
+      "path": "specs/006-editing-effects/evidence/recovery-20261217/source-recovery.txt",
+      "bytes": 2185,
+      "sha256": "87cd236642659c7c7c8d1ab05fcdaae731ab0f661a98c0989edb1a6f087c84fb"
+    }
+  ],
+  "mediaInputs": [
+    {
+      "path": "app/build/external-media/tears_of_steel_720p.mov",
+      "bytes": 372178639,
+      "sha256": "efa9062d9cdb7a338e40ad530dfdf234806743f29ae6a1a136b97ece4e588e8f"
+    },
+    {
+      "path": "app/build/external-media/tears_of_steel_review_cfr709.mp4",
+      "bytes": 354140545,
+      "sha256": "f6cc309d0b14e3687d98c787abc111d814889b3920ea734e07cae376bb30866b"
+    },
+    {
+      "path": "app/build/external-media/tears_of_steel_48k_pcm24.wav",
+      "bytes": 211418904,
+      "sha256": "8b8482ed217f251da8e6b03e9888e2fb8422a27f098f1ab8d324905626ecfc45"
+    }
+  ],
+  "executionTools": [
+    {
+      "path": "app/build/rfc007-full/ProjectUiTests.exe",
+      "bytes": 14048689,
+      "sha256": "7e2265ed4d5923ef83cf1246647933b9404cdde44901e8502c43547fcd0ce091"
+    },
+    {
+      "path": "app/build/media-deps/ffmpeg-855357352/ffmpeg-n8.1.4-6-gb017be31ff-win64-lgpl-shared-8.1/bin/ffmpeg.exe",
+      "bytes": 554496,
+      "sha256": "f3d7459a8694b2ca902a09078475b72b5a70fc5e807100102e99ac705a525593"
+    }
+  ],
+  "pack": {
+    "path": "app/build/external-media/natural-review-pack-20261217-r7",
+    "fileCount": 602,
+    "thumbnailCount": 576,
+    "audioWindows": 12,
+    "avWindows": 12,
+    "fileInventorySha256": "4767414b62ebc4477d6fa9998d8f9fe8bd4db65d7b41357255f59c8f739e081b",
+    "inventoryEncoding": "UTF-8 lines sorted by case-sensitive relative POSIX path, each path|bytes|sha256 followed by LF; excludes directories.",
+    "files": [
+      {
+        "path": "audio/window_01.wav",
+        "bytes": 384078,
+        "sha256": "e8da94efc184f1d583d0ed74ef17d686e867c81fa671953a1adf68e6481a4948"
+      },
+      {
+        "path": "audio/window_02.wav",
+        "bytes": 384078,
+        "sha256": "647512a3d20b244f688b83ef9a796c9d1b4dccd894772c4e7a3f0f51b9aa89b9"
+      },
+      {
+        "path": "audio/window_03.wav",
+        "bytes": 384078,
+        "sha256": "a2c02b612f69d23887252d6e3d6c4261e1424bd76a1c77ba530291a4ce77d5d3"
+      },
+      {
+        "path": "audio/window_04.wav",
+        "bytes": 384078,
+        "sha256": "6cbab0cc538c1d0cdefc08b6935900611033daeb818b55332437a37036c340b9"
+      },
+      {
+        "path": "audio/window_05.wav",
+        "bytes": 384078,
+        "sha256": "67e2395d20ded8eca0f14c15c87329bba249a8bfdf54ef144dcb87e1ac077bec"
+      },
+      {
+        "path": "audio/window_06.wav",
+        "bytes": 384078,
+        "sha256": "fa2972d1cd3b7c81bd268929ce9b3a484c901a83a9f5cbadf9a62dfe114c6488"
+      },
+      {
+        "path": "audio/window_07.wav",
+        "bytes": 384078,
+        "sha256": "df65884961016ca6724056182a6f417b38abf1daf285195c16e39de554d1089e"
+      },
+      {
+        "path": "audio/window_08.wav",
+        "bytes": 384078,
+        "sha256": "a289acd52bddb40858175d6fee3be06d6d9b598045e62ce33594889c2c8379d8"
+      },
+      {
+        "path": "audio/window_09.wav",
+        "bytes": 384078,
+        "sha256": "6f8e8130c7f2b3f6b2bd0f39eec3aebc612d47ff2cdec534afc9034cc4074ac0"
+      },
+      {
+        "path": "audio/window_10.wav",
+        "bytes": 384078,
+        "sha256": "7a98619e8e7130a12722ab7f7c43b09500168388b7678c7a3ca7c21f503adbcf"
+      },
+      {
+        "path": "audio/window_11.wav",
+        "bytes": 384078,
+        "sha256": "df3ed6ab860fad8d768e3de5e26c963da0c8e56dd563bb242d6021fcffe826ef"
+      },
+      {
+        "path": "audio/window_12.wav",
+        "bytes": 369946,
+        "sha256": "404614e4b09781d1edb3245f2edf38004b2380356c6e15e7244c279ec75e23ed"
+      },
+      {
+        "path": "av/window_01.mp4",
+        "bytes": 54957,
+        "sha256": "4104ab327d086eb5f1825123c41a73488fd9036ff4116a408fb48ecb9d851e67"
+      },
+      {
+        "path": "av/window_02.mp4",
+        "bytes": 85298,
+        "sha256": "cf5adb093f90d5f8ff6b106d907a286219581be986b92d8eb32493737e3f8e5c"
+      },
+      {
+        "path": "av/window_03.mp4",
+        "bytes": 258018,
+        "sha256": "1c7b447bd358e49315bbb81aae9f87b1405c3fba5da2e9b3e918d91b20fc38f9"
+      },
+      {
+        "path": "av/window_04.mp4",
+        "bytes": 276102,
+        "sha256": "bc8b49e301d682d7ec22050688b9f276fba18010c6ece2ff2ab9f0a91a7a0a5e"
+      },
+      {
+        "path": "av/window_05.mp4",
+        "bytes": 273783,
+        "sha256": "4f764180ab2f9ec422e55b3517469fc280a216be8ab08d097c5933345ee60ab7"
+      },
+      {
+        "path": "av/window_06.mp4",
+        "bytes": 274107,
+        "sha256": "a224fd4d6e648aaa0cabe08f766f74c24d5ebc396459a8d9db6055412ec6653c"
+      },
+      {
+        "path": "av/window_07.mp4",
+        "bytes": 275997,
+        "sha256": "9dcbc959d82da0d24e480e0aa6e966ab3cb068e4beb415421c4f88cc6ec60ecb"
+      },
+      {
+        "path": "av/window_08.mp4",
+        "bytes": 282417,
+        "sha256": "f61c0ed4ae22696965f45dca0be5bb7d99d3df1e982c7fc76c14a7f791ed8e5c"
+      },
+      {
+        "path": "av/window_09.mp4",
+        "bytes": 275410,
+        "sha256": "ab455d8f6451dc9b2751477140c8a0ef23af9baf5573ae33680cd5fc62850461"
+      },
+      {
+        "path": "av/window_10.mp4",
+        "bytes": 275213,
+        "sha256": "1e15965a414e7e2cfd69d35a9ef7a0896f01bbd984a84b93a8153e1a094d58ed"
+      },
+      {
+        "path": "av/window_11.mp4",
+        "bytes": 276044,
+        "sha256": "eecb697128888319c988819e3cc59a671365aa70fc7efd916e3026e941fcd9db"
+      },
+      {
+        "path": "av/window_12.mp4",
+        "bytes": 48551,
+        "sha256": "52fee6810f08914d9ef0bebba4a014839d871fa4d2285d8259ec1ccf755a2f73"
+      },
+      {
+        "path": "index.html",
+        "bytes": 260939,
+        "sha256": "a6b8b975ad2ad070f836ada1f83682c3c45737e3eea1166ce1423d14d54514e4"
+      },
+      {
+        "path": "manifest.json",
+        "bytes": 20391,
+        "sha256": "cc2bb56973bcfebe70ac69d0a1a4283612a8cf1866df769896cea097740c458e"
+      }
+    ],
+    "nonblankHumanFields": 0
+  },
+  "results": {
+    "actualProductNaturalWorkflow": {
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 1369.137,
+      "frames": 576,
+      "audioWindows": 12,
+      "truncated": false
+    },
+    "fullSourceFramesIndependentlyDecoded": 17620,
+    "pythonTestsPassed": 12,
+    "browserRegressionGroupsPassed": 5,
+    "oldPageNegativeRegression": "Failed as expected on incorrect window ordering; see old-page-regression.txt.",
+    "httpResourcesVerified": 602,
+    "mediaHashesVerified": 24,
+    "imagesDecoded": 576,
+    "browserMediaReady": 24,
+    "browserErrors": [],
+    "fullCtestRerun": false,
+    "fullProductQmlRerun": false,
+    "existingRfc008ReceiptIntegrity": {
+      "verified": {
+        "sources": 115,
+        "logs": 112,
+        "artifacts": 10,
+        "documentation": 11
+      },
+      "totalVerified": 248,
+      "errors": [],
+      "newProductTests": false
+    }
+  },
+  "reviewEntry": {
+    "url": "http://127.0.0.1:8765/",
+    "bind": "127.0.0.1",
+    "exportsDirectory": "review-data/rfc006",
+    "humanExportCount": 0,
+    "humanFiles": []
+  },
+  "remainingConditions": [
+    "Old-layout audio labels must be reviewed again; legacy browser data is retained.",
+    "Human visual truth, listening, editorial intent and correction decisions remain unfilled.",
+    "Natural chroma-key edges and residual green, independent multicamera/long-input performance, native display/audio devices, 150%/screen-reader, clean Windows and release licensing remain open.",
+    "TASK-R006-010 through TASK-R006-014 remain open; this receipt records review-tool recovery only."
+  ]
+}

@@ -1,0 +1,190 @@
+{
+  "images": 576,
+  "decodedImages": 576,
+  "media": [
+    {
+      "tag": "VIDEO",
+      "path": "av/window_01.mp4",
+      "readyState": 4,
+      "duration": 2,
+      "error": null
+    },
+    {
+      "tag": "AUDIO",
+      "path": "audio/window_01.wav",
+      "readyState": 4,
+      "duration": 2,
+      "error": null
+    },
+    {
+      "tag": "VIDEO",
+      "path": "av/window_02.mp4",
+      "readyState": 4,
+      "duration": 2,
+      "error": null
+    },
+    {
+      "tag": "AUDIO",
+      "path": "audio/window_02.wav",
+      "readyState": 4,
+      "duration": 2,
+      "error": null
+    },
+    {
+      "tag": "VIDEO",
+      "path": "av/window_03.mp4",
+      "readyState": 4,
+      "duration": 2,
+      "error": null
+    },
+    {
+      "tag": "AUDIO",
+      "path": "audio/window_03.wav",
+      "readyState": 4,
+      "duration": 2,
+      "error": null
+    },
+    {
+      "tag": "VIDEO",
+      "path": "av/window_04.mp4",
+      "readyState": 4,
+      "duration": 2,
+      "error": null
+    },
+    {
+      "tag": "AUDIO",
+      "path": "audio/window_04.wav",
+      "readyState": 4,
+      "duration": 2,
+      "error": null
+    },
+    {
+      "tag": "VIDEO",
+      "path": "av/window_05.mp4",
+      "readyState": 4,
+      "duration": 2,
+      "error": null
+    },
+    {
+      "tag": "AUDIO",
+      "path": "audio/window_05.wav",
+      "readyState": 4,
+      "duration": 2,
+      "error": null
+    },
+    {
+      "tag": "VIDEO",
+      "path": "av/window_06.mp4",
+      "readyState": 4,
+      "duration": 2,
+      "error": null
+    },
+    {
+      "tag": "AUDIO",
+      "path": "audio/window_06.wav",
+      "readyState": 4,
+      "duration": 2,
+      "error": null
+    },
+    {
+      "tag": "VIDEO",
+      "path": "av/window_07.mp4",
+      "readyState": 4,
+      "duration": 2,
+      "error": null
+    },
+    {
+      "tag": "AUDIO",
+      "path": "audio/window_07.wav",
+      "readyState": 4,
+      "duration": 2,
+      "error": null
+    },
+    {
+      "tag": "VIDEO",
+      "path": "av/window_08.mp4",
+      "readyState": 4,
+      "duration": 2,
+      "error": null
+    },
+    {
+      "tag": "AUDIO",
+      "path": "audio/window_08.wav",
+      "readyState": 4,
+      "duration": 2,
+      "error": null
+    },
+    {
+      "tag": "VIDEO",
+      "path": "av/window_09.mp4",
+      "readyState": 4,
+      "duration": 2,
+      "error": null
+    },
+    {
+      "tag": "AUDIO",
+      "path": "audio/window_09.wav",
+      "readyState": 4,
+      "duration": 2,
+      "error": null
+    },
+    {
+      "tag": "VIDEO",
+      "path": "av/window_10.mp4",
+      "readyState": 4,
+      "duration": 2,
+      "error": null
+    },
+    {
+      "tag": "AUDIO",
+      "path": "audio/window_10.wav",
+      "readyState": 4,
+      "duration": 2,
+      "error": null
+    },
+    {
+      "tag": "VIDEO",
+      "path": "av/window_11.mp4",
+      "readyState": 4,
+      "duration": 2,
+      "error": null
+    },
+    {
+      "tag": "AUDIO",
+      "path": "audio/window_11.wav",
+      "readyState": 4,
+      "duration": 2,
+      "error": null
+    },
+    {
+      "tag": "VIDEO",
+      "path": "av/window_12.mp4",
+      "readyState": 4,
+      "duration": 2,
+      "error": null
+    },
+    {
+      "tag": "AUDIO",
+      "path": "audio/window_12.wav",
+      "readyState": 4,
+      "duration": 1.926396,
+      "error": null
+    }
+  ],
+  "windowStarts": [
+    0,
+    1600,
+    3200,
+    4800,
+    6400,
+    8000,
+    9600,
+    11200,
+    12800,
+    14400,
+    16000,
+    17572
+  ],
+  "browserErrors": [],
+  "humanListeningCompleted": false
+}

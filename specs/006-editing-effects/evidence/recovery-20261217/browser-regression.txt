@@ -1,0 +1,5 @@
+PASS: all 12 windows retain picture/audio source order, including 10, 11 and 12.
+PASS: shuffled annotations restore by coordinate; machine metadata stays current.
+PASS: mismatched sources and duplicate saved coordinates are not restored.
+PASS: legacy audio needs review again; original local backup is preserved.
+PASS: storage failure is visible and explicit export still works.

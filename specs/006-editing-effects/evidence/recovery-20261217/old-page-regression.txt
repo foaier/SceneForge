@@ -1,0 +1,28 @@
+AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
++ actual - expected
+... Skipped lines
+
+  [
++   14400,
++   16000,
++   17572,
+    0,
+    1600,
+    3200,
+    4800,
+    6400,
+...
+    12800,
+-   14400,
+-   16000,
+-   17572
+  ]
+
+    at D:\MyCode\SceneForge\app\prototypes\rfc006-natural-media-review\tst_review_page.cjs:27:12 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: [Array],
+  expected: [Array],
+  operator: 'deepStrictEqual',
+  diff: 'simple'
+}

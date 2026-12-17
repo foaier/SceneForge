@@ -1,0 +1,9 @@
+.......127.0.0.1 - - [17/Dec/2026 13:20:32] "POST /api/reviews/progress HTTP/1.1" 201 -
+127.0.0.1 - - [17/Dec/2026 13:20:32] "POST /api/reviews/progress HTTP/1.1" 201 -
+127.0.0.1 - - [17/Dec/2026 13:20:32] "POST /api/reviews/progress HTTP/1.1" 400 -
+....127.0.0.1 - - [17/Dec/2026 13:20:33] "POST /api/reviews/progress HTTP/1.1" 500 -
+.
+----------------------------------------------------------------------
+Ran 12 tests in 1.208s
+
+OK

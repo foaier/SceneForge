@@ -1,0 +1,12 @@
+{
+  "reviewVideoSha256": "f6cc309d0b14e3687d98c787abc111d814889b3920ea734e07cae376bb30866b",
+  "reviewAudioSha256": "8b8482ed217f251da8e6b03e9888e2fb8422a27f098f1ab8d324905626ecfc45",
+  "productLog": {
+    "path": "D:\\MyCode\\SceneForge\\app\\build\\external-media\\natural-audio-findings-distributed-20261217.txt",
+    "sha256": "c21e3cad2c492e11d05aa915c0bc85f16d9ccd4a57e9cda606d1ea7401315767"
+  },
+  "frameAuditSha256": "b1cceaaa6d71c1ff5d521fd5a66615d49c770eaea6f9ea9d19befe171661a065",
+  "sampledFrames": 576,
+  "audioWindows": 12,
+  "humanReviewCompleted": false
+}

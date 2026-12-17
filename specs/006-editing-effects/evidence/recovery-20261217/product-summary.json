@@ -1,0 +1,575 @@
+{
+  "sample": "Tears of Steel review copy and timeline-mapped 48 kHz PCM audio, twelve distributed 2-second excerpts",
+  "frames": 576,
+  "movieFrames": 17620,
+  "sampledPercent": 3.2690124858115777,
+  "findingsByRule": {
+    "repeated_preview_frame": 5,
+    "motion_blur_risk": 2
+  },
+  "counts": {
+    "repeated_preview_frame": 5,
+    "motion_blur_risk": 2
+  },
+  "coveredFrames": {
+    "repeated_preview_frame": 93,
+    "motion_blur_risk": 6
+  },
+  "findingRanges": [
+    {
+      "rule": "repeated_preview_frame",
+      "firstFrame": 0,
+      "endFrame": 37,
+      "sequenceFrame": 0
+    },
+    {
+      "rule": "repeated_preview_frame",
+      "firstFrame": 38,
+      "endFrame": 40,
+      "sequenceFrame": 38
+    },
+    {
+      "rule": "repeated_preview_frame",
+      "firstFrame": 41,
+      "endFrame": 44,
+      "sequenceFrame": 41
+    },
+    {
+      "rule": "repeated_preview_frame",
+      "firstFrame": 45,
+      "endFrame": 48,
+      "sequenceFrame": 45
+    },
+    {
+      "rule": "motion_blur_risk",
+      "firstFrame": 11201,
+      "endFrame": 11205,
+      "sequenceFrame": 11201
+    },
+    {
+      "rule": "motion_blur_risk",
+      "firstFrame": 11205,
+      "endFrame": 11207,
+      "sequenceFrame": 11205
+    },
+    {
+      "rule": "repeated_preview_frame",
+      "firstFrame": 17572,
+      "endFrame": 17620,
+      "sequenceFrame": 17572
+    }
+  ],
+  "audioSourceSamples": 35236467,
+  "videoPresentationSamples": 35240000,
+  "audioEndsBeforeVideoBySamples": 3533,
+  "audioFindingsByRule": {
+    "full_scale": 3,
+    "true_peak": 2,
+    "low_level": 2,
+    "quiet_interval": 2
+  },
+  "audioFindingRanges": [
+    {
+      "rule": "full_scale",
+      "firstFrame": 11214,
+      "endFrame": 11215,
+      "sequenceFrame": 11214
+    },
+    {
+      "rule": "true_peak",
+      "firstFrame": 11200,
+      "endFrame": 11248,
+      "sequenceFrame": 11200
+    },
+    {
+      "rule": "full_scale",
+      "firstFrame": 11242,
+      "endFrame": 11243,
+      "sequenceFrame": 11242
+    },
+    {
+      "rule": "true_peak",
+      "firstFrame": 11200,
+      "endFrame": 11248,
+      "sequenceFrame": 11200
+    },
+    {
+      "rule": "full_scale",
+      "firstFrame": 14431,
+      "endFrame": 14432,
+      "sequenceFrame": 14431
+    },
+    {
+      "rule": "low_level",
+      "firstFrame": 17572,
+      "endFrame": 17620,
+      "sequenceFrame": 17572
+    },
+    {
+      "rule": "quiet_interval",
+      "firstFrame": 17587,
+      "endFrame": 17620,
+      "sequenceFrame": 17587
+    },
+    {
+      "rule": "low_level",
+      "firstFrame": 17572,
+      "endFrame": 17620,
+      "sequenceFrame": 17572
+    },
+    {
+      "rule": "quiet_interval",
+      "firstFrame": 17586,
+      "endFrame": 17620,
+      "sequenceFrame": 17586
+    }
+  ],
+  "audioExcerpts": [
+    {
+      "firstFrame": 0,
+      "endFrame": 48,
+      "firstSample": 0,
+      "endSample": 96000,
+      "findingsByRule": {},
+      "channels": [
+        {
+          "label": "左声道",
+          "peak": 0.2498779296875,
+          "rms": 0.01554393115208212,
+          "peakDbfs": -12.045442019384998,
+          "rmsDbfs": -36.16878272003507,
+          "truePeakDbtp": -12.045442019384998
+        },
+        {
+          "label": "右声道",
+          "peak": 0.2586669921875,
+          "rms": 0.015468168750848907,
+          "peakDbfs": -11.745179738419221,
+          "rmsDbfs": -36.21122197226555,
+          "truePeakDbtp": -11.745179738419221
+        }
+      ]
+    },
+    {
+      "firstFrame": 1600,
+      "endFrame": 1648,
+      "firstSample": 3200000,
+      "endSample": 3296000,
+      "findingsByRule": {},
+      "channels": [
+        {
+          "label": "左声道",
+          "peak": 0.472015380859375,
+          "rms": 0.09640129760049873,
+          "peakDbfs": -6.520876988609786,
+          "rmsDbfs": -20.318342405565055,
+          "truePeakDbtp": -6.51522797160927
+        },
+        {
+          "label": "右声道",
+          "peak": 0.44805908203125,
+          "rms": 0.09898284322187167,
+          "peakDbfs": -6.973294304485702,
+          "rmsDbfs": -20.088801510025405,
+          "truePeakDbtp": -6.97251324107155
+        }
+      ]
+    },
+    {
+      "firstFrame": 3200,
+      "endFrame": 3248,
+      "firstSample": 6400000,
+      "endSample": 6496000,
+      "findingsByRule": {},
+      "channels": [
+        {
+          "label": "左声道",
+          "peak": 0.10247802734375,
+          "rms": 0.025542333994548968,
+          "peakDbfs": -19.787384863153758,
+          "rmsDbfs": -31.85478841033225,
+          "truePeakDbtp": -19.787384863153758
+        },
+        {
+          "label": "右声道",
+          "peak": 0.07952880859375,
+          "rms": 0.02136686772613401,
+          "peakDbfs": -21.989510471663042,
+          "rmsDbfs": -33.405182770532,
+          "truePeakDbtp": -21.989510471663042
+        }
+      ]
+    },
+    {
+      "firstFrame": 4800,
+      "endFrame": 4848,
+      "firstSample": 9600000,
+      "endSample": 9696000,
+      "findingsByRule": {},
+      "channels": [
+        {
+          "label": "左声道",
+          "peak": 0.51812744140625,
+          "rms": 0.0992846430362013,
+          "peakDbfs": -5.711268114276521,
+          "rmsDbfs": -20.06235842594573,
+          "truePeakDbtp": -5.711268114276521
+        },
+        {
+          "label": "右声道",
+          "peak": 0.536956787109375,
+          "rms": 0.10299003102226796,
+          "peakDbfs": -5.401213275770149,
+          "rmsDbfs": -19.7440962207605,
+          "truePeakDbtp": -5.401213275770149
+        }
+      ]
+    },
+    {
+      "firstFrame": 6400,
+      "endFrame": 6448,
+      "firstSample": 12800000,
+      "endSample": 12896000,
+      "findingsByRule": {},
+      "channels": [
+        {
+          "label": "左声道",
+          "peak": 0.159088134765625,
+          "rms": 0.03493056600776647,
+          "peakDbfs": -15.967244200653976,
+          "rmsDbfs": -29.135887541722806,
+          "truePeakDbtp": -15.96422474185041
+        },
+        {
+          "label": "右声道",
+          "peak": 0.1396484375,
+          "rms": 0.03688913664898292,
+          "peakDbfs": -17.099278383495,
+          "rmsDbfs": -28.662030177095957,
+          "truePeakDbtp": -17.099278383495
+        }
+      ]
+    },
+    {
+      "firstFrame": 8000,
+      "endFrame": 8048,
+      "firstSample": 16000000,
+      "endSample": 16096000,
+      "findingsByRule": {},
+      "channels": [
+        {
+          "label": "左声道",
+          "peak": 0.352020263671875,
+          "rms": 0.07962625652486327,
+          "peakDbfs": -9.068646722052113,
+          "rmsDbfs": -21.97887402625367,
+          "truePeakDbtp": -9.068646722052113
+        },
+        {
+          "label": "右声道",
+          "peak": 0.546722412109375,
+          "rms": 0.0947250624210998,
+          "peakDbfs": -5.24466244915177,
+          "rmsDbfs": -20.4707019973053,
+          "truePeakDbtp": -5.24466244915177
+        }
+      ]
+    },
+    {
+      "firstFrame": 9600,
+      "endFrame": 9648,
+      "firstSample": 19200000,
+      "endSample": 19296000,
+      "findingsByRule": {},
+      "channels": [
+        {
+          "label": "左声道",
+          "peak": 0.227294921875,
+          "rms": 0.05656386177045658,
+          "peakDbfs": -12.868205339728632,
+          "rmsDbfs": -24.949218954397576,
+          "truePeakDbtp": -12.861156309185596
+        },
+        {
+          "label": "右声道",
+          "peak": 0.2127685546875,
+          "rms": 0.05081129420463762,
+          "peakDbfs": -13.441851130435246,
+          "rmsDbfs": -25.880794862363118,
+          "truePeakDbtp": -13.439213886410675
+        }
+      ]
+    },
+    {
+      "firstFrame": 11200,
+      "endFrame": 11248,
+      "firstSample": 22400000,
+      "endSample": 22496000,
+      "findingsByRule": {
+        "full_scale": 2,
+        "true_peak": 2
+      },
+      "channels": [
+        {
+          "label": "左声道",
+          "peak": 1,
+          "rms": 0.39080114605313365,
+          "peakDbfs": 0,
+          "rmsDbfs": -8.160883427017076,
+          "truePeakDbtp": 0.038171321893910586
+        },
+        {
+          "label": "右声道",
+          "peak": 1,
+          "rms": 0.31823238530718767,
+          "peakDbfs": 0,
+          "rmsDbfs": -9.945112518645859,
+          "truePeakDbtp": 0.009930391314997775
+        }
+      ]
+    },
+    {
+      "firstFrame": 12800,
+      "endFrame": 12848,
+      "firstSample": 25600000,
+      "endSample": 25696000,
+      "findingsByRule": {},
+      "channels": [
+        {
+          "label": "左声道",
+          "peak": 0.52655029296875,
+          "rms": 0.08298607634137267,
+          "peakDbfs": -5.571202825157125,
+          "rmsDbfs": -21.619895375459443,
+          "truePeakDbtp": -5.571202825157125
+        },
+        {
+          "label": "右声道",
+          "peak": 0.538177490234375,
+          "rms": 0.09373357956451255,
+          "peakDbfs": -5.38148941912419,
+          "rmsDbfs": -20.562095950218048,
+          "truePeakDbtp": -5.249815391106295
+        }
+      ]
+    },
+    {
+      "firstFrame": 14400,
+      "endFrame": 14448,
+      "firstSample": 28800000,
+      "endSample": 28896000,
+      "findingsByRule": {
+        "full_scale": 1
+      },
+      "channels": [
+        {
+          "label": "左声道",
+          "peak": 0.965850830078125,
+          "rms": 0.23207907625739876,
+          "peakDbfs": -0.30179885215401475,
+          "rmsDbfs": -12.687280256420221,
+          "truePeakDbtp": -0.2435934074364632
+        },
+        {
+          "label": "右声道",
+          "peak": 0.999969482421875,
+          "rms": 0.24998419990590381,
+          "peakDbfs": -0.00026507636037961915,
+          "rmsDbfs": -12.041748795401311,
+          "truePeakDbtp": -0.00026507636037961915
+        }
+      ]
+    },
+    {
+      "firstFrame": 16000,
+      "endFrame": 16048,
+      "firstSample": 32000000,
+      "endSample": 32096000,
+      "findingsByRule": {},
+      "channels": [
+        {
+          "label": "左声道",
+          "peak": 0.53173828125,
+          "rms": 0.11155208105234828,
+          "peakDbfs": -5.486041450960364,
+          "rmsDbfs": -19.050446467061217,
+          "truePeakDbtp": -5.466590532398412
+        },
+        {
+          "label": "右声道",
+          "peak": 0.50592041015625,
+          "rms": 0.11622990125873615,
+          "peakDbfs": -5.918355993191259,
+          "rmsDbfs": -18.693642622881505,
+          "truePeakDbtp": -5.918110399440078
+        }
+      ]
+    },
+    {
+      "firstFrame": 17572,
+      "endFrame": 17620,
+      "firstSample": 35144000,
+      "endSample": 35240000,
+      "findingsByRule": {
+        "low_level": 2,
+        "quiet_interval": 2
+      },
+      "channels": [
+        {
+          "label": "左声道",
+          "peak": 0.010498046875,
+          "rms": 0.0010632456584490438,
+          "peakDbfs": -39.57782984776375,
+          "rmsDbfs": -59.46732763929919,
+          "truePeakDbtp": -39.57782984776375
+        },
+        {
+          "label": "右声道",
+          "peak": 0.012542724609375,
+          "rms": 0.0010451060408365714,
+          "peakDbfs": -38.03216226167297,
+          "rmsDbfs": -59.61679283959945,
+          "truePeakDbtp": -38.03216226167297
+        }
+      ]
+    }
+  ],
+  "truncated": false,
+  "excerpts": [
+    {
+      "firstFrame": 0,
+      "endFrame": 48,
+      "findingCount": 4,
+      "rules": {
+        "repeated_preview_frame": 4
+      },
+      "findingRanges": [
+        {
+          "rule": "repeated_preview_frame",
+          "firstFrame": 0,
+          "endFrame": 37,
+          "sequenceFrame": 0
+        },
+        {
+          "rule": "repeated_preview_frame",
+          "firstFrame": 38,
+          "endFrame": 40,
+          "sequenceFrame": 38
+        },
+        {
+          "rule": "repeated_preview_frame",
+          "firstFrame": 41,
+          "endFrame": 44,
+          "sequenceFrame": 41
+        },
+        {
+          "rule": "repeated_preview_frame",
+          "firstFrame": 45,
+          "endFrame": 48,
+          "sequenceFrame": 45
+        }
+      ]
+    },
+    {
+      "firstFrame": 1600,
+      "endFrame": 1648,
+      "findingCount": 0,
+      "rules": {},
+      "findingRanges": []
+    },
+    {
+      "firstFrame": 3200,
+      "endFrame": 3248,
+      "findingCount": 0,
+      "rules": {},
+      "findingRanges": []
+    },
+    {
+      "firstFrame": 4800,
+      "endFrame": 4848,
+      "findingCount": 0,
+      "rules": {},
+      "findingRanges": []
+    },
+    {
+      "firstFrame": 6400,
+      "endFrame": 6448,
+      "findingCount": 0,
+      "rules": {},
+      "findingRanges": []
+    },
+    {
+      "firstFrame": 8000,
+      "endFrame": 8048,
+      "findingCount": 0,
+      "rules": {},
+      "findingRanges": []
+    },
+    {
+      "firstFrame": 9600,
+      "endFrame": 9648,
+      "findingCount": 0,
+      "rules": {},
+      "findingRanges": []
+    },
+    {
+      "firstFrame": 11200,
+      "endFrame": 11248,
+      "findingCount": 2,
+      "rules": {
+        "motion_blur_risk": 2
+      },
+      "findingRanges": [
+        {
+          "rule": "motion_blur_risk",
+          "firstFrame": 11201,
+          "endFrame": 11205,
+          "sequenceFrame": 11201
+        },
+        {
+          "rule": "motion_blur_risk",
+          "firstFrame": 11205,
+          "endFrame": 11207,
+          "sequenceFrame": 11205
+        }
+      ]
+    },
+    {
+      "firstFrame": 12800,
+      "endFrame": 12848,
+      "findingCount": 0,
+      "rules": {},
+      "findingRanges": []
+    },
+    {
+      "firstFrame": 14400,
+      "endFrame": 14448,
+      "findingCount": 0,
+      "rules": {},
+      "findingRanges": []
+    },
+    {
+      "firstFrame": 16000,
+      "endFrame": 16048,
+      "findingCount": 0,
+      "rules": {},
+      "findingRanges": []
+    },
+    {
+      "firstFrame": 17572,
+      "endFrame": 17620,
+      "findingCount": 1,
+      "rules": {
+        "repeated_preview_frame": 1
+      },
+      "findingRanges": [
+        {
+          "rule": "repeated_preview_frame",
+          "firstFrame": 17572,
+          "endFrame": 17620,
+          "sequenceFrame": 17572
+        }
+      ]
+    }
+  ]
+}
