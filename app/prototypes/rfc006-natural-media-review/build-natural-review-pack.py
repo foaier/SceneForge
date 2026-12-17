@@ -86,6 +86,8 @@ def load_rows(path: Path) -> tuple[list[str], list[dict[str, str]]]:
         expected = [start + offset for start in EXPECTED_STARTS for offset in range(48)]
         if frames != expected:
             raise RuntimeError("Frame-label rows do not match the twelve reviewed source windows.")
+        if [row["sampleId"] for row in rows] != [f"{index + 1:02d}" for index in range(12) for _ in range(48)]:
+            raise RuntimeError("Frame-label window identifiers do not match their source-frame coordinates.")
         return list(reader.fieldnames), rows
 
 
@@ -97,7 +99,8 @@ def load_audio_excerpts(path: Path) -> tuple[dict, list[dict]]:
     for expected_start, excerpt in zip(EXPECTED_STARTS, excerpts):
         if int(excerpt["firstFrame"]) != expected_start or int(excerpt["endFrame"]) != expected_start + 48:
             raise RuntimeError("Product audio windows do not match the reviewed frame windows.")
-        if int(excerpt["firstSample"]) != expected_start * SAMPLE_COUNT_PER_VIDEO_FRAME:
+        if (int(excerpt["firstSample"]) != expected_start * SAMPLE_COUNT_PER_VIDEO_FRAME
+                or int(excerpt["endSample"]) != (expected_start + 48) * SAMPLE_COUNT_PER_VIDEO_FRAME):
             raise RuntimeError("Product audio window sample coordinates do not map to 24 fps frames.")
     return report, excerpts
 
@@ -134,6 +137,7 @@ label{display:flex;flex-direction:column;gap:2px;font-size:12px;color:#344252}se
 <p class="notice">素材：Tears of Steel Rec.709 审阅副本 · 17,620 帧 · 12 个分布窗口共 576 帧（3.269%）。本工具仅帮助审阅；机器提示不是真值，也不代表产品通过。审阅素材依 CC BY 3.0 标示，但演员肖像与隐私权不随素材许可授予。请勿发布审阅包。</p>
 <p class="notice">来源视频 SHA-256：<code>__VIDEO_HASH__</code>。配套 PCM SHA-256：<code>__AUDIO_HASH__</code>。声音窗口按 24 fps 时间线坐标截取；容器时间戳和静帧对齐不能证明口型或声学同步。最后一个音频窗口短 3,533 个采样（约 73.6 ms）。</p>
 <div class="toolbar"><label>审阅人<input id="reviewer" type="text" autocomplete="name" placeholder="填写审核人姓名"></label><button id="export-video">导出画面 CSV</button><button id="export-audio">导出声音 CSV</button><button id="progress-json">下载进度备份</button><span id="progress">加载中…</span></div>
+<p id="storage-notice" class="notice" role="status"></p>
 </header>
 <main id="samples"></main>
 <p class="footer">操作：对每个画面样本逐帧查看原始解码缩略图，分别给六项现象填 1（存在）或 0（不存在）；留空表示未检查，unclear 仅用于不能判定。再判断剪辑意图与是否需修改。声音按每段约 2 秒试听并独立填写。点击图片可原尺寸查看（仍为 640 像素宽审阅缩略图）。建议完成一个样本后导出 CSV 备份。被下载的 CSV 请由项目负责人保存到审阅记录中；不能将未检查或没提示的帧算成阴性。</p>
@@ -146,15 +150,24 @@ const videoTruths=[['truthNearBlack','近黑画面'],['truthRepeatedFrame','完�
 const audioTruths=[['truthAudibleDistortion','可听失真／削波'],['truthDialogueMasking','对白被掩蔽'],['truthUnintendedSilence','非预期静音'],['truthAudibleNoise','可听底噪／噪声']];
 const videoExtras=[['editorialIntent','剪辑意图',[['','未填写'],['intended','有意'],['unintended','无意'],['unclear','不确定']]],['requiresCorrection','是否需要修改',[['','未填写'],['yes','是'],['no','否'],['unclear','不确定']]]];
 const audioExtras=[['audioVideoSyncAssessment','音画听感',[['','未检查'],['synchronized','听感同步'],['audio_leads','声音早于画面'],['audio_lags','声音晚于画面'],['unclear','不确定']]],['audioEditorialIntent','声音意图',[['','未填写'],['intended','有意'],['unintended','无意'],['unclear','不确定']]],['audioRequiresCorrection','是否需要修改',[['','未填写'],['yes','是'],['no','否'],['unclear','不确定']]]];
-const key='rfc006-natural-review-__VIDEO_HASH__';
-let saved={}; try{saved=JSON.parse(localStorage.getItem(key)||'{}')}catch(_){saved={}}
-if(saved.rows) for(let i=0;i<rows.length;i++) rows[i]=Object.assign(rows[i],saved.rows[i]||{});
-if(saved.excerpts) for(let i=0;i<excerpts.length;i++) excerpts[i]=Object.assign(excerpts[i],saved.excerpts[i]||{});
+ const legacyKey='rfc006-natural-review-__VIDEO_HASH__',key=legacyKey+'-layout2';
+ let saved={},legacySaved=false;try{const current=localStorage.getItem(key),previous=current===null?localStorage.getItem(legacyKey):null;legacySaved=previous!==null;saved=JSON.parse(current??previous??'{}')}catch(_){saved={}}
+ if(!saved||typeof saved!=='object'||Array.isArray(saved))saved={};
+ const validSaved=(saved.videoSha256===undefined||saved.videoSha256===videoSha256)&&(saved.audioSha256===undefined||saved.audioSha256===audioSha256);
+ function restoreHumanFields(current,previous,coordinate,fields){
+  if(!validSaved||!Array.isArray(previous))return;
+  const byCoordinate=new Map(),duplicates=new Set();
+  previous.forEach(function(item){if(!item||item.reviewVideoSha256!==videoSha256||item.reviewAudioSha256!==audioSha256)return;const id=String(item[coordinate]);if(byCoordinate.has(id))duplicates.add(id);byCoordinate.set(id,item)});
+  current.forEach(function(item){const id=String(item[coordinate]),prior=byCoordinate.get(id);if(!prior||duplicates.has(id))return;fields.forEach(function(field){if(typeof prior[field]==='string')item[field]=prior[field]})});
+ }
+ restoreHumanFields(rows,saved.rows,'sourceFrame',[...videoTruths.map(function(x){return x[0]}),'editorialIntent','requiresCorrection','reviewedBy','notes']);
+ if(!legacySaved)restoreHumanFields(excerpts,saved.excerpts,'firstFrame',[...audioTruths.map(function(x){return x[0]}),'audioVideoSyncAssessment','audioEditorialIntent','audioRequiresCorrection','reviewedBy','audioNotes']);
+ if(legacySaved)document.getElementById('storage-notice').textContent='已恢复旧版画面进度；声音记录请重新试听填写，旧记录仍保留在本机。';
 rows.forEach(function(row){row.reviewVideoSha256=videoSha256;row.reviewAudioSha256=audioSha256});
 excerpts.forEach(function(item){item.reviewVideoSha256=videoSha256;item.reviewAudioSha256=audioSha256});
-const reviewer=document.getElementById('reviewer'); reviewer.value=saved.reviewer||'';
+ const reviewer=document.getElementById('reviewer'); reviewer.value=validSaved&&typeof saved.reviewer==='string'?saved.reviewer:'';
 let saveTimer=null;
-function save(){if(saveTimer){clearTimeout(saveTimer);saveTimer=null}localStorage.setItem(key,JSON.stringify({rows:rows,excerpts:excerpts,reviewer:reviewer.value})); updateProgress()}
+ function save(){if(saveTimer){clearTimeout(saveTimer);saveTimer=null}try{localStorage.setItem(key,JSON.stringify({videoSha256:videoSha256,audioSha256:audioSha256,rows:rows,excerpts:excerpts,reviewer:reviewer.value}));updateProgress()}catch(error){document.getElementById('progress').textContent='浏览器无法保存进度，请立即导出 CSV 或下载进度备份。'}}
 function scheduleSave(){if(saveTimer)clearTimeout(saveTimer);saveTimer=setTimeout(save,350)}
 window.addEventListener('beforeunload',function(){if(saveTimer)save()});
 function escapeHtml(value){return String(value==null?'':value).replace(/[&<>"']/g,function(ch){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]})}
@@ -166,8 +179,8 @@ function audioExtraControl(excerpt,field,label,choices){return '<label>'+label+'
 function groupRows(){const result={}; rows.forEach(function(row,index){(result[row.sampleId]||(result[row.sampleId]=[])).push({row:row,index:index})});return result}
 function progressForSample(sampleId){const list=groupRows()[sampleId]||[];const first=list[0]&&list[0].row.sourceFrame;return first}
 const bySample=groupRows(), host=document.getElementById('samples');
-Object.keys(bySample).forEach(function(sampleId,sampleIndex){
- const list=bySample[sampleId], first=Number(list[0].row.sourceFrame), audio=excerpts[sampleIndex], details=document.createElement('details');details.className='sample';details.open=sampleIndex===0;
+ Object.keys(bySample).sort(function(a,b){return Number(bySample[a][0].row.sourceFrame)-Number(bySample[b][0].row.sourceFrame)}).forEach(function(sampleId,sampleIndex){
+  const list=bySample[sampleId], first=Number(list[0].row.sourceFrame), audio=excerpts.find(function(item){return Number(item.firstFrame)===first}), details=document.createElement('details');details.className='sample';details.open=sampleIndex===0;
  const summary=document.createElement('summary');summary.textContent='窗口 '+sampleId+' · 帧 '+first+'–'+(first+47)+' · '+list.length+' 帧';details.appendChild(summary);
  const body=document.createElement('div');body.className='sample-body';
  const note=document.createElement('div');note.className='sample-note';note.textContent='机器提示用于定位。空白或未提示不代表问题不存在；raw frame repeat 列来自逐帧哈希，仅确认帧字节相同，不判断是否有意。';body.appendChild(note);

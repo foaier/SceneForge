@@ -75,6 +75,10 @@ def validate_export(kind: str, content: str) -> None:
 class ReviewPackHandler(SimpleHTTPRequestHandler):
     server_version = "NaturalReviewPack/1.0"
 
+    def __init__(self, *args, reviews_directory: str | None = None, **kwargs):
+        self.reviews_directory = Path(reviews_directory).resolve() if reviews_directory else None
+        super().__init__(*args, **kwargs)
+
     def do_POST(self) -> None:
         match = re.fullmatch(r"/api/reviews/(visual|audio|progress)", self.path)
         if not match:
@@ -101,23 +105,24 @@ class ReviewPackHandler(SimpleHTTPRequestHandler):
             validate_export(kind, content)
             prefix, extension, _ = EXPORTS[kind]
             timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
-            reviews_dir = Path(self.directory) / "reviews"
-            reviews_dir.mkdir(exist_ok=True)
+            reviews_dir = self.reviews_directory or Path(self.directory) / "reviews"
+            reviews_dir.mkdir(parents=True, exist_ok=True)
             filename = f"{prefix}-{timestamp}-{uuid.uuid4().hex[:8]}{extension}"
             destination = reviews_dir / filename
             temporary = reviews_dir / f".{filename}.tmp"
             temporary.write_text(content, encoding="utf-8", newline="")
             os.replace(temporary, destination)
-            response = json.dumps({"path": f"reviews/{filename}", "bytes": destination.stat().st_size}).encode("utf-8")
+            response = json.dumps({"path": str(destination) if self.reviews_directory else f"reviews/{filename}",
+                                   "bytes": destination.stat().st_size}).encode("utf-8")
             self.send_response(201)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(response)))
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(response)
-        except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        except (ValueError, UnicodeDecodeError, json.JSONDecodeError, OSError) as error:
             response = json.dumps({"error": str(error)}, ensure_ascii=False).encode("utf-8")
-            self.send_response(400)
+            self.send_response(500 if isinstance(error, OSError) else 400)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(response)))
             self.send_header("Cache-Control", "no-store")
@@ -129,16 +134,18 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", required=True, help="Path to a generated review-pack directory containing index.html")
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--reviews-dir", help="Save exports outside the generated pack, for example review-data/rfc006")
     args = parser.parse_args()
     root = Path(args.root).resolve()
     if not (root / "index.html").is_file() or not (root / "manifest.json").is_file():
         parser.error("--root must name a completed review-pack directory with index.html and manifest.json")
     if not 1024 <= args.port <= 65535:
         parser.error("--port must be between 1024 and 65535")
-    handler = partial(ReviewPackHandler, directory=str(root))
+    reviews = Path(args.reviews_dir).resolve() if args.reviews_dir else root / "reviews"
+    handler = partial(ReviewPackHandler, directory=str(root), reviews_directory=args.reviews_dir)
     server = ThreadingHTTPServer(("127.0.0.1", args.port), handler)
     print(f"Serving local review pack at http://127.0.0.1:{args.port}/")
-    print(f"Review exports will be saved under {root / 'reviews'}; bind address is loopback only.")
+    print(f"Review exports will be saved under {reviews}; bind address is loopback only.")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
