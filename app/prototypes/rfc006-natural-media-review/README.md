@@ -248,6 +248,78 @@ Do not weaken the product's unknown-color or verified-CFR checks to admit it.
 
 ## Human review pack
 
+### Recovery after local build output is removed
+
+The source media, generated reports and review page live in ignored build output.
+The recovery downloader restores the original official 720p MOV and verifies its
+372,178,639-byte size and pinned SHA-256 before replacing a partial download. It
+uses bounded parallel HTTP ranges, checks each Content-Range, and retains partial
+parts on failure. It refuses to replace a complete file with the wrong digest.
+Run from the repository root with the bundled Python and fixed FFmpeg:
+
+```powershell
+$reviewPython = 'C:/Users/Admin/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe'
+$reviewFfmpeg = (Get-ChildItem app/build/media-deps/ffmpeg-*/ffmpeg-*/bin/ffmpeg.exe).FullName
+$reviewMedia = 'app/build/external-media'
+& $reviewPython -B app/prototypes/rfc006-natural-media-review/recover-natural-review-source.py
+& $reviewFfmpeg -hide_banner -v error -i "$reviewMedia/tears_of_steel_720p.mov" -map 0:v:0 -c:v copy -an -video_track_timescale 24000 -color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv -movflags +faststart "$reviewMedia/tears_of_steel_review_cfr709.mp4"
+& $reviewFfmpeg -hide_banner -v error -i "$reviewMedia/tears_of_steel_720p.mov" -vn -ar 48000 -ac 2 -c:a pcm_s24le "$reviewMedia/tears_of_steel_48k_pcm24.wav"
+& $reviewFfmpeg -hide_banner -v error -i "$reviewMedia/tears_of_steel_review_cfr709.mp4" -map 0:v:0 -an -f framemd5 "$reviewMedia/tears_of_steel_review_cfr709.framemd5"
+```
+
+The two derived files must match the digests hardcoded in the builder; these
+commands reproduced both byte-for-byte on 2026-12-17. Existing files should be
+verified and reused, or preserved for inspection if their digest differs. Do not
+overwrite them or relax the digest check to make recovery succeed. Stop after
+any nonzero tool exit code.
+
+Run `tst_naturalfindings.qml` against the complete current product build as shown
+above, choosing a new log filename. This performs actual product analysis and can
+take more than twenty minutes. Then rebuild the report and *blank* human labels
+from that successful log and the full-resolution frame hashes:
+
+```powershell
+& $reviewPython -B app/prototypes/rfc006-natural-media-review/prepare-natural-review-evidence.py `
+  --product-log "$reviewMedia/natural-audio-findings-distributed-20261217.txt" `
+  --framemd5 "$reviewMedia/tears_of_steel_review_cfr709.framemd5" `
+  --output "$reviewMedia/recovery-inputs-NEW"
+& $reviewPython -B app/prototypes/rfc006-natural-media-review/build-natural-review-pack.py `
+  --product-report "$reviewMedia/recovery-inputs-NEW/product-summary.json" `
+  --frame-audit "$reviewMedia/recovery-inputs-NEW/frame-audit.json" `
+  --labels "$reviewMedia/recovery-inputs-NEW/label-template.csv" `
+  --output "$reviewMedia/natural-review-pack-NEW"
+& $reviewPython -B app/prototypes/rfc006-natural-media-review/serve-natural-review-pack.py `
+  --root "$reviewMedia/natural-review-pack-NEW" --port 8765 --reviews-dir review-data/rfc006
+```
+
+`review-data/` is ignored by Git and sits outside disposable `app/build/` output.
+Keep a separate backup of real reviewer files. The server returns the actual
+saved path and preserves earlier exports; a write failure returns an error and
+the page falls back to a browser download. The older pack-local `reviews/` default
+remains available when `--reviews-dir` is omitted.
+
+The 2026-12-17 page fixes JavaScript's numeric-key ordering of window IDs 10–12:
+windows now follow source-frame order and audio is matched by its first frame.
+Human fields restore by coordinate and both source digests; cached machine cues,
+timestamps and measurements cannot overwrite the current report. Old visual
+progress can migrate, while old audio progress must be reviewed again because
+the old layout paired some visual cards with another audio window. The legacy
+browser record is preserved under its original key. Storage quota failures are
+visible and do not prevent explicit exports.
+
+Regression commands (browser checks require Playwright and installed Edge):
+
+```powershell
+& $reviewPython -B app/prototypes/rfc006-natural-media-review/tst_review_recovery.py
+& $reviewPython -B app/prototypes/rfc006-natural-media-review/tst_audit_natural_review_results.py
+node app/prototypes/rfc006-natural-media-review/tst_review_page.cjs http://127.0.0.1:8765/
+```
+
+The browser test uses a separate browser context and intercepts every export; it
+never writes sentinel annotations to the review server or a human evidence file.
+
+### Build and audit
+
 `build-natural-review-pack.py` verifies both input SHA-256 values and the existing
 full-frame hash audit before producing a local review page. The generated pack
 contains the exact 576 sampled-frame thumbnails, twelve H.264/AAC preview clips
@@ -260,33 +332,39 @@ only a human reviewer can label sync, and the adjacent audio-only control retain
 the PCM review copy. The last audio
 window is short by 3,533 samples because the source PCM ends before picture.
 
-The latest verified local pack from 2026-12-12 is under ignored
-`app/build/external-media/natural-review-pack-20261212-final-r6/`. It contains
+The current recovered pack is under ignored
+`app/build/external-media/natural-review-pack-20261217-r7/`. It contains
 576 thumbnails, twelve 48-frame A/V previews and twelve PCM windows. The
-companion browser run verified every image and media URL, local persistence,
-all three exports, source hashes and cross-origin rejection. The audit helper
-also passed synthetic complete, incomplete, malformed-order and wrong-hash
-cases. These checks validate the review tool only; they do not provide human
-labels. To generate a fresh pack from the repository root, use a new output
-directory (the builder refuses to overwrite an existing one):
+2026-12-17 checks verified window order, protected progress restoration, every
+image and media URL, and the media digests. The audit helper also passed
+synthetic complete, incomplete, malformed-order and wrong-hash cases. These
+checks validate the review tool only; they do not provide human labels. The
+older `natural-review-pack-20261212-final-r6/` path is historical and is missing
+from the current workspace. To generate a fresh pack from the repository root,
+first prepare the recovery inputs above, then use a new output directory
+(the builder refuses to overwrite an existing one):
 
 ```powershell
 & 'C:/Users/Admin/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe' `
   app/prototypes/rfc006-natural-media-review/build-natural-review-pack.py `
+  --product-report app/build/external-media/recovery-inputs-20261217/product-summary.json `
+  --frame-audit app/build/external-media/recovery-inputs-20261217/frame-audit.json `
+  --labels app/build/external-media/recovery-inputs-20261217/label-template.csv `
   --output app/build/external-media/natural-review-pack-review-02
 ```
 
 Serve that directory on loopback so browser storage and relative media files work;
-the review server also saves each CSV or progress export under `reviews/` without
+the review server saves each CSV or progress export outside the pack without
 overwriting earlier submissions:
 
 ```powershell
 & 'C:/Users/Admin/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe' `
   app/prototypes/rfc006-natural-media-review/serve-natural-review-pack.py `
-  --root app/build/external-media/natural-review-pack-review-02 --port 8765
+  --root app/build/external-media/natural-review-pack-review-02 --port 8765 `
+  --reviews-dir review-data/rfc006
 ```
 
-Open `http://127.0.0.1:8765/`, then attach the saved files under `reviews/` to
+Open `http://127.0.0.1:8765/`, then attach the saved files under `review-data/rfc006/` to
 the manual acceptance record. A generated pack or blank template is
 not review evidence; unchecked frames and windows stay unknown.
 
@@ -297,10 +375,10 @@ output path each time; the script refuses to overwrite an existing report:
 ```powershell
 & 'C:/Users/Admin/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe' `
   app/prototypes/rfc006-natural-media-review/audit-natural-review-results.py `
-  --pack app/build/external-media/natural-review-pack-20261212-final-r6 `
-  --visual app/build/external-media/natural-review-pack-20261212-final-r6/reviews/natural-finding-labels-reviewed.csv `
-  --audio app/build/external-media/natural-review-pack-20261212-final-r6/reviews/natural-audio-window-labels-reviewed.csv `
-  --output app/build/external-media/natural-review-pack-20261212-final-r6/reviews/natural-review-audit-reviewed.json
+  --pack app/build/external-media/natural-review-pack-20261217-r7 `
+  --visual review-data/rfc006/natural-finding-labels-reviewed-REPLACE.csv `
+  --audio review-data/rfc006/natural-audio-window-labels-reviewed-REPLACE.csv `
+  --output review-data/rfc006/natural-review-audit-NEW.json
 ```
 
 The browser server saves timestamped filenames; replace the two CSV paths with

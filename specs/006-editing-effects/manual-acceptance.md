@@ -4,11 +4,17 @@ doc_id: MAN-R006
 rfc_id: RFC-006
 version: 0.5-draft
 date_created: 2026-12-08
-last_updated: 2026-12-14
+last_updated: 2026-12-17
 status: in_progress
 ---
 
 # RFC-006 实机人工验收步骤与记录
+
+## 2026-12-17 当前审核入口
+
+打开[恢复后的自然素材审核页](http://127.0.0.1:8765/)，仍审核相同的 576 帧和 12 段声音；当前生成包为 `app/build/external-media/natural-review-pack-20261217-r7/`。完成后分别点击“导出画面 CSV”“导出声音 CSV”和“下载进度备份”，文件会直接保存到 `review-data/rfc006/`。该目录不在构建输出内且不会提交到 Git，仍应另做备份。
+
+本次发现并修复了旧页面的窗口排序／音画分组错误。旧画面进度按来源和坐标恢复，旧声音进度须重新试听填写，原浏览器记录保留；不要把旧分组下的声音判断直接当作本次通过。当前浏览器解码和脚本回归仅证明审核工具可用，尚无真人标签或视听结论。恢复步骤、重启命令和日志见[本次记录](recovery-20261217.md)及[工具说明](../../app/prototypes/rfc006-natural-media-review/README.md#recovery-after-local-build-output-is-removed)。下方旧 R6 路径保留为历史信息，当前接收目录以上述路径为准。
 
 此模板用于补充任务级自动化证据，不预填“通过”。每次运行应复制记录区，写入应用版本／Git 修订、Windows 版本、显示缩放、显示器／音频设备、源素材身份和结果。具体未决外部条件见 [外部条件清单](external-acceptance.md)。不得用开发者主机的截图覆盖失败记录。
 
