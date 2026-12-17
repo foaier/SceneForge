@@ -1,0 +1,29 @@
+{
+  "attemptedOnLocalDate": "2026-12-17",
+  "timezone": "Asia/Shanghai",
+  "recordedAt": "2026-12-17T05:20:09.370607+00:00",
+  "results": [
+    {
+      "name": "youtube-shorts",
+      "url": "https://support.google.com/youtube/answer/15424877?hl=en",
+      "error": "<urlopen error timed out>"
+    },
+    {
+      "name": "youtube-encoding",
+      "url": "https://support.google.com/youtube/answer/1722171?hl=en",
+      "error": "<urlopen error timed out>"
+    },
+    {
+      "name": "tiktok",
+      "url": "https://support.tiktok.com/en/using-tiktok/creating-videos/camera-tools",
+      "error": "<urlopen error [WinError 10054] 远程主机强迫关闭了一个现有的连接。>"
+    },
+    {
+      "name": "instagram",
+      "url": "https://www.facebook.com/help/instagram/1038071743007909",
+      "error": "<urlopen error [WinError 10054] 远程主机强迫关闭了一个现有的连接。>"
+    }
+  ],
+  "verifiedRuleFields": [],
+  "conclusion": "No readable official rule text was obtained. Existing suggested/unverified platform fields remain unchanged."
+}
