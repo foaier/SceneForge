@@ -427,6 +427,7 @@ Dialog {
     Dialog {
         id: removeServiceConfirmation
         width: Math.min(440, dialog.width - 32)
+        implicitHeight: 220
         modal: true
         title: qsTr("删除服务配置？")
         standardButtons: Dialog.Yes | Dialog.Cancel

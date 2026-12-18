@@ -177,6 +177,7 @@ Dialog {
     Dialog {
         id: removal; objectName: "removeSequenceGroupDialog"; modal: true; parent: dialog.parent; anchors.centerIn: parent
         title: qsTr("解散分组"); width: Math.min(440, parent.width - 32); palette: dialog.palette
+        implicitHeight: 220
         contentItem: Label { text: qsTr("仅解散当前分组。片段、字幕关联和其他版本保留，可从剪辑历史撤销。"); wrapMode: Text.Wrap }
         footer: DialogButtonBox {
             Button { text: qsTr("取消"); onClicked: removal.close() }
