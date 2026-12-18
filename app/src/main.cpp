@@ -11,6 +11,7 @@
 #include "media/sequencemotioncontroller.h"
 #include "media/displayscopesimageprovider.h"
 #include <QGuiApplication>
+#include <QQuickStyle>
 #include <QQmlContext>
 #include <QQmlApplicationEngine>
 #include <QQmlError>
@@ -39,6 +40,7 @@
 
 int main(int argc, char* argv[])
 {
+    QQuickStyle::setStyle(QStringLiteral("Material"));
     QGuiApplication application(argc, argv);
     QCoreApplication::setOrganizationName(QStringLiteral("SceneForge"));
     QCoreApplication::setApplicationName(QStringLiteral("SceneForge"));

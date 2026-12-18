@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.Material
 import QtQuick.Dialogs
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
@@ -13,7 +14,10 @@ ApplicationWindow {
     minimumWidth: 900
     minimumHeight: 620
     title: qsTr("镜造")
-    color: "#1E2023"
+    color: "#171A1D"
+    Material.theme: Material.Dark
+    Material.accent: "#D7A65F"
+    Material.primary: "#272D32"
     onActiveFocusItemChanged: focusRevealTimer.restart()
     Timer {
         id: focusRevealTimer
@@ -22,12 +26,12 @@ ApplicationWindow {
         onTriggered: FocusNavigation.reveal(window.activeFocusItem)
     }
 
-    readonly property color panelColor: "#27292D"
-    readonly property color raisedColor: "#303338"
-    readonly property color borderColor: "#3A3D42"
-    readonly property color primaryText: "#ECEDEF"
-    readonly property color secondaryText: "#A5A8AE"
-    readonly property color accentColor: "#C49A57"
+    readonly property color panelColor: "#202428"
+    readonly property color raisedColor: "#282E33"
+    readonly property color borderColor: "#363E44"
+    readonly property color primaryText: "#F1EEE8"
+    readonly property color secondaryText: "#A6B0B7"
+    readonly property color accentColor: "#D7A65F"
     readonly property var projectControllerReference: projectController
     property var sequenceOriginReturn: ({})
     property string sequenceOriginError: ""
@@ -783,8 +787,10 @@ ApplicationWindow {
 
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 66
-            color: "#17191B"
+            Layout.preferredHeight: 70
+            color: "#151719"
+            border.color: "#30363B"
+            border.width: 1
 
             RowLayout {
                 anchors.fill: parent
@@ -793,16 +799,16 @@ ApplicationWindow {
                 spacing: 12
 
                 Rectangle {
-                    Layout.preferredWidth: 30
-                    Layout.preferredHeight: 30
-                    radius: 6
+                    Layout.preferredWidth: 34
+                    Layout.preferredHeight: 34
+                    radius: 9
                     color: accentColor
 
                     Text {
                         anchors.centerIn: parent
                         text: "镜"
                         color: "#17191B"
-                        font.pixelSize: 17
+                        font.pixelSize: 18
                         font.bold: true
                     }
                 }
@@ -810,7 +816,7 @@ ApplicationWindow {
                 Text {
                     text: qsTr("镜造")
                     color: primaryText
-                    font.pixelSize: 19
+                    font.pixelSize: 20
                     font.weight: Font.DemiBold
                 }
 
@@ -971,53 +977,87 @@ ApplicationWindow {
             ColumnLayout {
                 id: pageContent
                 onImplicitHeightChanged: focusRevealTimer.restart()
-                width: Math.min(pageScroll.availableWidth - 64, 920)
+                width: Math.min(pageScroll.availableWidth - 56, 1000)
                 anchors.horizontalCenter: parent.horizontalCenter
-                anchors.topMargin: 46
-                spacing: 22
+                anchors.topMargin: 36
+                spacing: 18
 
                 ColumnLayout {
                     visible: !projectController.hasOpenProject
                     Layout.fillWidth: true
-                    spacing: 8
+                    spacing: 10
+
+                    Text {
+                        text: qsTr("镜造 · 故事工作台")
+                        color: accentColor
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                        font.letterSpacing: 1.2
+                    }
 
                     Text {
                         text: qsTr("从一个故事开始")
                         color: primaryText
-                        font.pixelSize: 28
+                        font.pixelSize: 32
                         font.weight: Font.DemiBold
                     }
 
                     Text {
-                        text: qsTr("作品保存在你选择的本地资料库中。")
+                        text: qsTr("从一句灵感出发，逐步整理故事、场次与镜头。作品保存在你选择的本地资料库中。")
                         color: secondaryText
-                        font.pixelSize: 14
+                        font.pixelSize: 15
+                        wrapMode: Text.WordWrap
+                        Layout.fillWidth: true
                     }
                 }
 
                 Rectangle {
                     visible: !projectController.hasOpenProject
                     Layout.fillWidth: true
-                    implicitHeight: libraryContent.implicitHeight + 40
-                    radius: 10
+                    implicitHeight: libraryContent.implicitHeight + 44
+                    radius: 14
                     color: panelColor
                     border.color: borderColor
 
                     ColumnLayout {
                         id: libraryContent
                         anchors.fill: parent
-                        anchors.margins: 20
-                        spacing: 12
+                        anchors.margins: 22
+                        spacing: 15
 
                         RowLayout {
                             Layout.fillWidth: true
+
+                            Rectangle {
+                                Layout.preferredWidth: 32
+                                Layout.preferredHeight: 32
+                                radius: 9
+                                color: "#353027"
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "01"
+                                    color: accentColor
+                                    font.pixelSize: 12
+                                    font.weight: Font.Bold
+                                }
+                            }
+
                             Text {
                                 Layout.fillWidth: true
                                 text: qsTr("作品资料库位置")
                                 color: primaryText
-                                font.pixelSize: 15
+                                font.pixelSize: 16
                                 font.weight: Font.DemiBold
+                                leftPadding: 4
                             }
+
+                            Text {
+                                text: qsTr("仅保存在本机")
+                                color: secondaryText
+                                font.pixelSize: 12
+                                rightPadding: 6
+                            }
+
                             Button {
                                 objectName: "restoreProjectPackageButton"
                                 text: qsTr("恢复资料包")
@@ -1029,18 +1069,19 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             text: qsTr("首阶段支持本机 NTFS 固定磁盘目录；网络盘、同步目录和可移动磁盘暂不支持。")
                             color: secondaryText
-                            font.pixelSize: 12
+                            font.pixelSize: 13
                             wrapMode: Text.WordWrap
                         }
 
                         RowLayout {
                             Layout.fillWidth: true
-                            spacing: 10
+                            spacing: 12
 
                             TextField {
                                 Accessible.name: qsTr("作品资料库目录")
                                 id: libraryPathField
                                 Layout.fillWidth: true
+                                Layout.minimumHeight: 46
                                 text: projectController.libraryRoot
                                 placeholderText: qsTr("例如：D:/SceneForgeProjects")
                                 selectByMouse: true
@@ -1065,27 +1106,55 @@ ApplicationWindow {
                 Rectangle {
                     visible: !projectController.hasOpenProject
                     Layout.fillWidth: true
-                    implicitHeight: createContent.implicitHeight + 40
-                    radius: 10
+                    implicitHeight: createContent.implicitHeight + 44
+                    radius: 14
                     color: panelColor
                     border.color: borderColor
 
                     ColumnLayout {
                         id: createContent
                         anchors.fill: parent
-                        anchors.margins: 20
-                        spacing: 14
+                        anchors.margins: 22
+                        spacing: 16
 
-                        Text {
-                            text: qsTr("新建作品")
-                            color: primaryText
-                            font.pixelSize: 15
-                            font.weight: Font.DemiBold
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 12
+
+                            Rectangle {
+                                Layout.preferredWidth: 32
+                                Layout.preferredHeight: 32
+                                radius: 9
+                                color: "#353027"
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "02"
+                                    color: accentColor
+                                    font.pixelSize: 12
+                                    font.weight: Font.Bold
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 3
+                                Text {
+                                    text: qsTr("新建作品")
+                                    color: primaryText
+                                    font.pixelSize: 16
+                                    font.weight: Font.DemiBold
+                                }
+                                Text {
+                                    text: qsTr("任选一种起点，创建后仍可继续调整。")
+                                    color: secondaryText
+                                    font.pixelSize: 12
+                                }
+                            }
                         }
 
                         RowLayout {
                             Layout.fillWidth: true
-                            spacing: 8
+                            spacing: 10
 
                             Button {
                                 text: qsTr("一句创意")
@@ -1137,6 +1206,7 @@ ApplicationWindow {
                                 text: qsTr("作品类型")
                                 color: secondaryText
                                 font.pixelSize: 13
+                                rightPadding: 4
                             }
 
                             Button {
@@ -1164,6 +1234,7 @@ ApplicationWindow {
                             visible: window.ideaMode
                             Layout.fillWidth: true
                             Layout.preferredHeight: 96
+                            Layout.minimumHeight: 96
                             placeholderText: qsTr("用一句话描述你的故事想法；没有结局或目标也可以继续。")
                             wrapMode: TextEdit.Wrap
                             selectByMouse: true
@@ -1178,6 +1249,7 @@ ApplicationWindow {
                                 id: projectNameField
                                 objectName: "projectNameField"
                                 Layout.fillWidth: true
+                                Layout.minimumHeight: 46
                                 placeholderText: qsTr("作品名称（可留空）")
                                 selectByMouse: true
                                 onAccepted: {
