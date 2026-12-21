@@ -480,6 +480,52 @@ qt_add_qml_module(SceneForge
     # Match QQmlEngine's built-in import path after moving the executable out
     # of its build tree; no filesystem qmldir is required to find Main.
     RESOURCE_PREFIX /qt/qml
+    RESOURCES
+        qml/icons/audio.svg
+        qml/icons/book.svg
+        qml/icons/brief.svg
+        qml/icons/check.svg
+        qml/icons/collapse.svg
+        qml/icons/cut.svg
+        qml/icons/dusk.svg
+        qml/icons/episodes.svg
+        qml/icons/export.svg
+        qml/icons/folder.svg
+        qml/icons/history.svg
+        qml/icons/import.svg
+        qml/icons/link.svg
+        qml/icons/mark.svg
+        qml/icons/overview.svg
+        qml/icons/plus.svg
+        qml/icons/return.svg
+        qml/icons/scene.svg
+        qml/icons/script.svg
+        qml/icons/settings.svg
+        qml/icons/shots.svg
+        qml/icons/spark.svg
+        qml/icons/tools.svg
+        qml/icons/versions.svg
+        qml/icons/voice.svg
+        qml/Forge/qmldir
+        qml/Forge/ApplicationWindow.qml
+        qml/Forge/Button.qml
+        qml/Forge/CheckBox.qml
+        qml/Forge/ComboBox.qml
+        qml/Forge/Dialog.qml
+        qml/Forge/DialogButtonBox.qml
+        qml/Forge/FieldSurface.qml
+        qml/Forge/Frame.qml
+        qml/Forge/GroupBox.qml
+        qml/Forge/ItemDelegate.qml
+        qml/Forge/Menu.qml
+        qml/Forge/MenuItem.qml
+        qml/Forge/ScrollBar.qml
+        qml/Forge/ScrollView.qml
+        qml/Forge/StudioPalette.qml
+        qml/Forge/TabButton.qml
+        qml/Forge/TextArea.qml
+        qml/Forge/TextField.qml
+        qml/Forge/Theme.qml
     QML_FILES
         qml/FocusNavigation.js
         qml/ProjectRemovalDialog.qml

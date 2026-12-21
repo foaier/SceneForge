@@ -40,7 +40,7 @@
 
 int main(int argc, char* argv[])
 {
-    QQuickStyle::setStyle(QStringLiteral("Material"));
+    QQuickStyle::setStyle(QStringLiteral("Basic"));
     QGuiApplication application(argc, argv);
     QCoreApplication::setOrganizationName(QStringLiteral("SceneForge"));
     QCoreApplication::setApplicationName(QStringLiteral("SceneForge"));
