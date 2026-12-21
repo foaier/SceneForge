@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog; objectName: "sequenceLocksDialog"
@@ -15,9 +16,6 @@ Dialog {
     signal saved()
     title: qsTr("锁定保护"); modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(740, parent.width - 32); height: Math.min(700, parent.height - 32)
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     function showLocks(value) {
         baseline = value; report = projects.editSequenceLocks(value); stale = !report.ready; localError = report.error || ""
         items.currentIndex = (report.items || []).length ? 0 : -1; open()
@@ -62,7 +60,7 @@ Dialog {
                 Button { objectName: "unlockSequenceObject"; text: qsTr("解除自身锁定"); Accessible.name: text; enabled: dialog.editable && Boolean(dialog.selected.locked); onClicked: dialog.setLocked(false) }
             }
             Label { Layout.fillWidth: true; text: qsTr("当前版本显式锁定：%1 项").arg(dialog.report.lockedCount || 0) }
-            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#FFB4A9"; textFormat: Text.PlainText
+            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.error; textFormat: Text.PlainText
                 text: dialog.stale ? qsTr("作品已变化，请重新读取后操作。") : dialog.localError }
         }
     }

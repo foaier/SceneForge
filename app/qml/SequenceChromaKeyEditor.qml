@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 ColumnLayout {
     id: editor; objectName: "sequenceChromaKeyEditor"
@@ -74,14 +75,14 @@ ColumnLayout {
             Rectangle { objectName: "sequenceChromaSelection"; visible: editor.validRegion && editor.referenceImage.length > 0
                 x: editor.validRegion ? editor.region.x * plane.width : 0; y: editor.validRegion ? editor.region.y * plane.height : 0
                 width: editor.validRegion ? editor.region.width * plane.width : 0; height: editor.validRegion ? editor.region.height * plane.height : 0
-                color: "#224AB4DD"; border.color: "#C49A57"; border.width: 2 }
+                color: "#224AB4DD"; border.color: Theme.accent; border.width: 2 }
             MouseArea { objectName: "sequenceChromaPointer"; anchors.fill: parent; preventStealing: true; enabled: editor.referenceImage.length > 0
                 property real startX: 0; property real startY: 0
                 onPressed: function(mouse) { image.forceActiveFocus(); startX = mouse.x / width; startY = mouse.y / height }
                 onPositionChanged: function(mouse) { if (pressed) editor.selectRegion(startX, startY, Math.max(0, Math.min(1, mouse.x / width)), Math.max(0, Math.min(1, mouse.y / height))) }
                 onReleased: function(mouse) { editor.selectRegion(startX, startY, Math.max(0, Math.min(1, mouse.x / width)), Math.max(0, Math.min(1, mouse.y / height))) }
             }
-            Rectangle { anchors.fill: parent; color: "transparent"; border.color: image.activeFocus ? "#C49A57" : "#555B64"; border.width: image.activeFocus ? 2 : 1 }
+            Rectangle { anchors.fill: parent; color: "transparent"; border.color: image.activeFocus ? Theme.accent : "#555B64"; border.width: image.activeFocus ? 2 : 1 }
         }
     }
     Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: qsTr("取色区域：左、上、宽、高（0–1 的画幅比例）") }
@@ -94,5 +95,5 @@ ColumnLayout {
         onClicked: editor.sampleRegion() }
     Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
         text: editor.sampled.ready ? qsTr("已读取 %1 个像素。已有取色动画时更新当前原素材帧，否则更新固定背景色。").arg(editor.sampled.visiblePixels) : "" }
-    Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#E6BD74"; text: editor.error }
+    Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.warning; text: editor.error }
 }

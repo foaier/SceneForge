@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog; objectName: "sequenceFormatDialog"
@@ -17,10 +18,6 @@ Dialog {
     title: qsTr("剪辑版本规格")
     parent: Overlay.overlay; anchors.centerIn: parent; modal: true; focus: true
     width: Math.min(880, parent.width - 32); height: Math.min(850, parent.height - 32)
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    palette.placeholderText: "#A5A8AE"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     function invalidate() {
         review = {}; delivery = {}; if (confirm) confirm.checked = false; localError = ""
         if (inspector) inspector.reset()
@@ -99,12 +96,12 @@ Dialog {
                 onCurrentIndexChanged: dialog.invalidate() }
             Button { objectName: "previewSequenceFormat"; text: qsTr("预览规格变化"); enabled: !dialog.stale && !dialog.projects.audioIoBusy
                 onClicked: { dialog.invalidate(); dialog.review = dialog.projects.previewEditSequenceFormat(dialog.baseline, dialog.values()); if (!dialog.review.ready) dialog.localError = dialog.review.error; dialog.compareDelivery() } }
-            Label { Layout.fillWidth: true; visible: dialog.stale || dialog.localError.length > 0; color: "#FFB4A9"; wrapMode: Text.Wrap; textFormat: Text.PlainText
+            Label { Layout.fillWidth: true; visible: dialog.stale || dialog.localError.length > 0; color: Theme.error; wrapMode: Text.Wrap; textFormat: Text.PlainText
                 text: dialog.stale ? qsTr("作品已变化，请关闭后重新打开。旧预览不会写入。") : dialog.localError }
             Label { Layout.fillWidth: true; visible: Boolean(dialog.review.ready); wrapMode: Text.Wrap
                 text: qsTr("目标画幅 %1 · %2 项变化").arg(dialog.review.aspect || "").arg((dialog.review.changes || []).length) }
             Repeater { model: dialog.review.notices || []
-                delegate: Label { required property string modelData; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: modelData; color: "#E6BD74" } }
+                delegate: Label { required property string modelData; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: modelData; color: Theme.warning } }
             RowLayout {
                 Layout.fillWidth: true; visible: Boolean(dialog.review.ready)
                 Button { objectName: "inspectSequenceFormatSources"; text: qsTr("核验素材实际规格")
@@ -219,7 +216,7 @@ Dialog {
         }
     }
     footer: DialogButtonBox {
-        Button { objectName: "saveSequenceFormat"; text: qsTr("应用规格"); enabled: confirm.enabled && confirm.checked && !dialog.projects.audioIoBusy
+        Button { primaryAction: true; objectName: "saveSequenceFormat"; text: qsTr("应用规格"); enabled: confirm.enabled && confirm.checked && !dialog.projects.audioIoBusy
             onClicked: {
                 if (copyFormat.checked) {
                     const version = dialog.projects.copyEditSequenceWithFormat(dialog.baseline, copyName.text, dialog.values(), true)

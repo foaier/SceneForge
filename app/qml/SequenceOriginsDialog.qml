@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog; objectName: "sequenceOriginsDialog"
@@ -17,9 +18,6 @@ Dialog {
     modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(900, parent.width - 32); height: Math.min(760, parent.height - 32)
     closePolicy: Popup.CloseOnEscape
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     function kindName(kind) {
         var names = {asset:qsTr("素材登记"), shot:qsTr("镜头"), scene:qsTr("场次"), script:qsTr("剧本段落"),
             bible:qsTr("创作设定"), dialogue:qsTr("表演台词"), dialogueCandidate:qsTr("对白录音候选"),
@@ -52,7 +50,7 @@ Dialog {
         Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
             text: dialog.selected.id ? qsTr("来源身份：%1").arg(dialog.selected.id)
                 + (dialog.selected.versionId ? qsTr("\n剧本版本身份：%1").arg(dialog.selected.versionId) : "") : qsTr("没有可定位的来源") }
-        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#E6BD74"; text: dialog.selected.warning || "" }
+        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.warning; text: dialog.selected.warning || "" }
         ScrollView {
             Layout.fillWidth: true; Layout.fillHeight: true; clip: true
             TextArea { id: details; objectName: "sequenceOriginDetails"; readOnly: true; selectByMouse: true
@@ -62,7 +60,7 @@ Dialog {
                 Keys.onTabPressed: event => { FocusNavigation.advance(this, true); event.accepted = true }
                 Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true } }
         }
-        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#FFB4A9"
+        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.error
             text: dialog.stale ? qsTr("作品已变化，请重新读取后查看或打开来源。当前显示的是打开窗口时的记录。") : dialog.localError }
     }
     footer: DialogButtonBox {

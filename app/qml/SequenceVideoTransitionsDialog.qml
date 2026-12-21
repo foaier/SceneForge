@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog; objectName: "sequenceVideoTransitionsDialog"
@@ -25,9 +26,6 @@ Dialog {
     signal previewRequested(var snapshot)
     title: qsTr("画面转场与淡入淡出"); modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(940, parent.width - 32); height: Math.min(900, parent.height - 32)
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"; palette.base: "#1E2023"
-    palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
 
     function clipChoices() {
         var result = [{id: "", label: qsTr("无片段（用于单边淡入／淡出）")}].concat(report.clips || [])
@@ -90,7 +88,7 @@ Dialog {
         ColumnLayout { width: scroll.availableWidth; spacing: 10
             Label { Layout.fillWidth: true; wrapMode: Text.Wrap
                 text: qsTr("选择同轨相邻两段设置转场；前段留空为淡入，后段留空为淡出。转场可以独立关闭。先预览影响，确认后保存，再播放实际结果。") }
-            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#E6BD74"
+            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.warning
                 visible: Boolean(dialog.report.playbackError); text: dialog.report.playbackError || "" }
             ComboBox { id: selection; objectName: "sequenceTransitionSelection"; Layout.fillWidth: true; enabled: dialog.editable
                 textRole: "label"; model: dialog.report.transitions || []; Accessible.name: qsTr("已保存的画面转场"); onActivated: dialog.chooseEntry() }
@@ -122,17 +120,17 @@ Dialog {
                 Accessible.name: qsTr("画面转场逐项差异"); ScrollBar.vertical: ScrollBar {}
                 delegate: ItemDelegate { id: row; required property var modelData; required property int index; width: differences.width; highlighted: ListView.isCurrentItem
                     Accessible.name: modelData.field + qsTr("；原来：") + modelData.before + qsTr("；操作后：") + modelData.after
-                    background: Rectangle { color: row.highlighted ? "#4B4233" : "#27292D"; border.color: row.activeFocus ? "#C49A57" : "transparent" }
-                    contentItem: Label { text: row.Accessible.name; color: "#ECEDEF"; wrapMode: Text.Wrap; textFormat: Text.PlainText }
+                    background: Rectangle { color: row.highlighted ? Theme.selected : Theme.panel; border.color: row.activeFocus ? Theme.accent : "transparent" }
+                    contentItem: Label { text: row.Accessible.name; color: Theme.text; wrapMode: Text.Wrap; textFormat: Text.PlainText }
                     onClicked: differences.currentIndex = index
                 }
             }
             CheckBox { id: confirm; objectName: "confirmSequenceTransition"; Layout.fillWidth: true; enabled: dialog.editable && Boolean(dialog.impact.canApply)
                 text: qsTr("已核对转场两端、时长、来源余量和影响"); Accessible.name: text
                 contentItem: Label { text: parent.text; wrapMode: Text.Wrap; textFormat: Text.PlainText; leftPadding: 40 } }
-            Button { objectName: "applySequenceTransition"; text: qsTr("确认保存转场变化"); Accessible.name: text
+            Button { primaryAction: true; objectName: "applySequenceTransition"; text: qsTr("确认保存转场变化"); Accessible.name: text
                 enabled: dialog.editable && Boolean(dialog.impact.canApply) && confirm.checked; onClicked: dialog.applyEdit() }
-            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#E6BD74"
+            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.warning
                 text: dialog.stale ? qsTr("作品已变化，请重新读取后预览。") : dialog.localError }
         }
     }

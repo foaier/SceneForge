@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Forge"
 
 ColumnLayout {
     id: panel
@@ -22,11 +23,11 @@ ColumnLayout {
         Label { Layout.fillWidth: true; wrapMode: Text.Wrap
             text: view.currentIndex === 0 ? qsTr("横轴：0（黑）至 255（白）；纵轴：对数像素频数。红／绿／蓝线为各通道，白线为显示亮度。")
                 : qsTr("横轴：画面从左到右；纵轴：下方 0（黑）至上方 255（白）。越亮表示该位置的像素越多（对数密度）。") }
-        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 210; color: "#16181B"; border.color: plot.activeFocus ? "#C49A57" : "#3A3D42"; border.width: plot.activeFocus ? 2 : 1
+        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 210; color: "#16181B"; border.color: plot.activeFocus ? Theme.accent : Theme.border; border.width: plot.activeFocus ? 2 : 1
             Image { id: plot; objectName: "sequenceScopesPlot"; anchors.fill: parent; anchors.margins: 2; fillMode: Image.Stretch; cache: false; asynchronous: false; activeFocusOnTab: true
                 source: panel.scopes.ready ? "image://sequence-scopes/" + (view.currentIndex === 0 ? "histogram/" : "waveform/") + panel.scopes.revision : ""
                 Accessible.role: Accessible.Graphic; Accessible.name: view.currentText + "；" + panel.scopes.message }
-            Label { anchors.centerIn: parent; visible: !panel.scopes.ready; text: qsTr("等待当前帧分析完成"); color: "#A5A8AE" }
+            Label { anchors.centerIn: parent; visible: !panel.scopes.ready; text: qsTr("等待当前帧分析完成"); color: Theme.secondary }
         }
     }
 }

@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog; objectName: "graphicAnimationDialog"
@@ -20,9 +21,6 @@ Dialog {
     signal playbackRequested(var baseline, int frame)
     title: qsTr("图形动画与关键帧"); modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(800, parent.width - 32); height: Math.min(880, parent.height - 32)
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     function invalidate() { impact = ({}); confirm.checked = false; localError = "" }
     function showEditor(value, id) {
         baseline = value; clipId = id; report = projects.editGraphicAnimation(value, id); stale = !report.ready
@@ -92,7 +90,7 @@ Dialog {
                         text: qsTr("内容 %1/%2 秒 · 值 %3 · %4").arg(modelData.time.numerator).arg(modelData.time.denominator).arg(modelData.value)
                             .arg(modelData.interpolation === "linear" ? qsTr("线性") : modelData.interpolation === "hold" ? qsTr("保持") : qsTr("平滑"))
                         Accessible.name: text; onClicked: keys.select(index)
-                        background: Rectangle { color: keyDelegate.highlighted ? "#4B4233" : "#27292D"; border.color: keyDelegate.activeFocus ? "#C49A57" : "transparent" }
+                        background: Rectangle { color: keyDelegate.highlighted ? Theme.selected : Theme.panel; border.color: keyDelegate.activeFocus ? Theme.accent : "transparent" }
                     }
                 }
             }
@@ -106,8 +104,8 @@ Dialog {
                 }
             }
             CheckBox { id: confirm; objectName: "confirmGraphicAnimation"; text: qsTr("已核对动画参数和关键帧"); Accessible.name: text; enabled: dialog.editable && Boolean(dialog.impact.canApply) }
-            Button { objectName: "applyGraphicAnimation"; text: qsTr("确认保存动画"); Accessible.name: text; enabled: dialog.editable && Boolean(dialog.impact.canApply) && confirm.checked; onClicked: dialog.apply() }
-            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#E6BD74"; text: dialog.stale ? qsTr("作品已变化，请重新读取；草稿未写入正式内容。") : dialog.localError }
+            Button { primaryAction: true; objectName: "applyGraphicAnimation"; text: qsTr("确认保存动画"); Accessible.name: text; enabled: dialog.editable && Boolean(dialog.impact.canApply) && confirm.checked; onClicked: dialog.apply() }
+            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.warning; text: dialog.stale ? qsTr("作品已变化，请重新读取；草稿未写入正式内容。") : dialog.localError }
         }
     }
     footer: DialogButtonBox {

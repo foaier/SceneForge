@@ -64,6 +64,21 @@ TestCase {
         var dialog = findChild(appWindow, "sequenceClipDialog"); tryCompare(dialog, "opened", true)
         return dialog
     }
+    function test_toolTabsKeepPreviewAndExportAvailable() {
+        const manager = openManager()
+        create(manager)
+        const tabs = control(manager.contentItem, "sequenceToolTabs")
+        const actions = ["openSequenceCut", "openSequenceVideoEffects", "openSequenceFormat", "openSequenceGroups"]
+        for (let index = 0; index < actions.length; ++index) {
+            verify(waitForRendering(tabs.itemAt(index)))
+            mouseClick(tabs.itemAt(index))
+            tryCompare(tabs, "currentIndex", index)
+            for (let i = 0; i < actions.length; ++i)
+                compare(control(manager.contentItem, actions[i]).visible, i === index)
+            verify(control(manager.contentItem, "openSequencePreview").visible)
+            verify(control(manager.contentItem, "openSequenceExport").visible)
+        }
+    }
     function test_previewSeekStepAndLoop() {
         if (!sequencePlaybackAvailable) skip("本机未配置实际声音和画面工作进程")
         var manager = openManager(); create(manager); add(manager)

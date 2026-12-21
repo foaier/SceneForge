@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog; objectName: "sequenceSyncDialog"
@@ -28,9 +29,6 @@ Dialog {
     signal saved()
     title: qsTr("同步关系"); modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(940, parent.width - 32); height: Math.min(900, parent.height - 32)
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     function invalidate() { impact = ({}); if (confirm) confirm.checked = false; localError = "" }
     function selectGroup() {
         var available = (report.items || []).map(function(item) { return item.id })
@@ -92,8 +90,8 @@ Dialog {
                 Accessible.name: qsTr("当前同步状态"); ScrollBar.vertical: ScrollBar {}
                 delegate: ItemDelegate { id: stateRow; required property var modelData; required property int index; width: syncStates.width; highlighted: ListView.isCurrentItem
                     text: modelData.label + (modelData.reference ? qsTr("（参照）") : "") + "\n" + modelData.message; Accessible.name: text
-                    background: Rectangle { color: stateRow.highlighted ? "#4B4233" : "#27292D"; border.color: stateRow.activeFocus ? "#C49A57" : "transparent" }
-                    contentItem: Label { text: stateRow.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: stateRow.modelData.status === "aligned" ? "#ECEDEF" : "#E6BD74" }
+                    background: Rectangle { color: stateRow.highlighted ? Theme.selected : Theme.panel; border.color: stateRow.activeFocus ? Theme.accent : "transparent" }
+                    contentItem: Label { text: stateRow.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: stateRow.modelData.status === "aligned" ? Theme.text : Theme.warning }
                     onClicked: syncStates.currentIndex = index }
             }
             TextField { id: groupName; objectName: "sequenceSyncName"; Layout.fillWidth: true; visible: dialog.defining; enabled: dialog.editable
@@ -108,8 +106,8 @@ Dialog {
                     enabled: dialog.editable; checked: dialog.selectedIds.indexOf(modelData.id) >= 0
                     text: modelData.label + " · " + modelData.position + (modelData.locked ? qsTr("（已锁定）") : ""); Accessible.name: text
                     onClicked: { members.currentIndex = index; dialog.choose(modelData.id, checked) }
-                    background: Rectangle { color: memberRow.highlighted ? "#4B4233" : "#27292D"; border.color: memberRow.activeFocus ? "#C49A57" : "transparent" }
-                    contentItem: Label { text: memberRow.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; rightPadding: 40; color: "#ECEDEF" } }
+                    background: Rectangle { color: memberRow.highlighted ? Theme.selected : Theme.panel; border.color: memberRow.activeFocus ? Theme.accent : "transparent" }
+                    contentItem: Label { text: memberRow.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; rightPadding: 40; color: Theme.text } }
             }
             ComboBox { id: reference; objectName: "sequenceSyncReference"; Layout.fillWidth: true; model: dialog.references; textRole: "label"
                 currentIndex: dialog.references.findIndex(function(item) { return item.id === dialog.referenceId })
@@ -122,15 +120,15 @@ Dialog {
                 Accessible.name: qsTr("同步操作逐项差异"); ScrollBar.vertical: ScrollBar {}
                 delegate: ItemDelegate { id: row; required property var modelData; required property int index; width: differences.width; highlighted: ListView.isCurrentItem
                     Accessible.name: modelData.field + qsTr("；原来：") + modelData.before + qsTr("；操作后：") + modelData.after
-                    background: Rectangle { color: row.highlighted ? "#4B4233" : "#27292D"; border.color: row.activeFocus ? "#C49A57" : "transparent" }
-                    contentItem: Label { text: row.Accessible.name; color: "#ECEDEF"; wrapMode: Text.Wrap; textFormat: Text.PlainText }
+                    background: Rectangle { color: row.highlighted ? Theme.selected : Theme.panel; border.color: row.activeFocus ? Theme.accent : "transparent" }
+                    contentItem: Label { text: row.Accessible.name; color: Theme.text; wrapMode: Text.Wrap; textFormat: Text.PlainText }
                     onClicked: differences.currentIndex = index }
             }
             CheckBox { id: confirm; objectName: "confirmSequenceSync"; Layout.fillWidth: true; enabled: dialog.editable && Boolean(dialog.impact.canApply)
                 text: qsTr("已核对成员、参照、时间偏移及本次变更"); Accessible.name: text
                 contentItem: Label { text: parent.text; wrapMode: Text.Wrap; textFormat: Text.PlainText; leftPadding: 40 } }
-            Button { objectName: "applySequenceSync"; text: qsTr("确认应用"); Accessible.name: text; enabled: dialog.editable && Boolean(dialog.impact.canApply) && confirm.checked; onClicked: dialog.applySynchronization() }
-            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#E6BD74"
+            Button { primaryAction: true; objectName: "applySequenceSync"; text: qsTr("确认应用"); Accessible.name: text; enabled: dialog.editable && Boolean(dialog.impact.canApply) && confirm.checked; onClicked: dialog.applySynchronization() }
+            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.warning
                 text: dialog.stale ? qsTr("作品已变化，请重新读取并预览；旧结果不能写入。") : dialog.localError }
         }
     }

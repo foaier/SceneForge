@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog; objectName: "sequenceManagerDialog"
@@ -31,9 +32,6 @@ Dialog {
     title: qsTr("多镜头剪辑版本")
     modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(1160, parent.width - 32); height: Math.min(890, parent.height - 32)
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     function refresh(version) {
         reviewTargetTrackId = ""; reviewTargetClipId = ""; reviewTargetFrame = -1
         if (version !== undefined) selectedVersion = version
@@ -152,20 +150,59 @@ Dialog {
     SequenceAudioAutomationDialog { id: audioAutomationDialog; projects: dialog.projects; onSaved: dialog.refresh()
         onPlaybackRequested: function(baseline) { previewDialog.showPreview(baseline, 0) } }
     contentItem: ColumnLayout {
+        spacing: 10
         RowLayout {
+            spacing: 8
             Layout.fillWidth: true
             ComboBox { id: versions; objectName: "sequenceVersionChoice"; Layout.fillWidth: true; textRole: "name"; Accessible.name: qsTr("剪辑版本")
+                displayText: count === 0 ? qsTr("暂无剪辑版本") : currentText
                 enabled: !dialog.sources.busy; onActivated: dialog.refresh(model[currentIndex].versionId) }
-            Button { objectName: "newSequence"; text: qsTr("新建"); enabled: !dialog.projects.audioIoBusy; onClicked: { newVersion.baseline = dialog.projects.editSequenceSnapshot(); newVersion.open() } }
-            Button { objectName: "refreshSequence"; text: qsTr("重新读取"); enabled: !dialog.projects.audioIoBusy; onClicked: dialog.refresh() }
+            Button { objectName: "newSequence"; icon.source: "icons/plus.svg"; highlighted: !dialog.sequence.versionId; text: qsTr("新建"); enabled: !dialog.projects.audioIoBusy; onClicked: { newVersion.baseline = dialog.projects.editSequenceSnapshot(); newVersion.open() } }
+            Button { objectName: "openSequencePreview"; visible: Boolean(dialog.sequence.versionId); icon.source: "icons/shots.svg"; text: qsTr("共同预览…"); enabled: dialog.editable; onClicked: previewDialog.showPreview(dialog.baseline) }
+            Button { objectName: "openSequenceExport"; visible: Boolean(dialog.sequence.versionId); primaryAction: true; icon.source: "icons/export.svg"; text: qsTr("导出成片…"); Accessible.name: text; enabled: dialog.editable
+                onClicked: exportDialog.showExport(dialog.baseline) }
+            Button { objectName: "refreshSequence"; flat: true; text: qsTr("重新读取"); enabled: !dialog.projects.audioIoBusy; onClicked: dialog.refresh() }
         }
-        Label { Layout.fillWidth: true; visible: dialog.stale; color: "#E6BD74"; wrapMode: Text.Wrap; text: qsTr("作品内容已变化。请重新读取后编辑；已打开的片段草稿不会覆盖新内容。") }
+        Label { Layout.fillWidth: true; visible: dialog.stale; color: Theme.warning; wrapMode: Text.Wrap; text: qsTr("作品内容已变化。请重新读取后编辑；已打开的片段草稿不会覆盖新内容。") }
+        TabBar {
+            id: toolTabs
+            objectName: "sequenceToolTabs"
+            Layout.fillWidth: true
+            visible: Boolean(dialog.sequence.versionId)
+            TabButton { text: qsTr("剪辑与编排") }
+            TabButton { text: qsTr("画面与特效") }
+            TabButton { text: qsTr("素材与版本") }
+            TabButton { text: qsTr("标记与管理") }
+        }
         Flow {
-            Layout.fillWidth: true; spacing: 6; visible: Boolean(dialog.sequence.versionId)
+            Layout.fillWidth: true; spacing: 6
+            visible: toolTabs.visible && toolTabs.currentIndex === 0
             Button { objectName: "undoSequence"; text: qsTr("撤销剪辑"); enabled: dialog.editable && Boolean(dialog.editHistory.canUndo)
                 onClicked: dialog.applyEditResult(dialog.projects.undoEditSequence(dialog.baseline)) }
             Button { objectName: "redoSequence"; text: qsTr("重做剪辑"); enabled: dialog.editable && Boolean(dialog.editHistory.canRedo)
                 onClicked: dialog.applyEditResult(dialog.projects.redoEditSequence(dialog.baseline)) }
+            Button { objectName: "openSequenceCut"; text: qsTr("拆分与拼接…"); Accessible.name: text; enabled: dialog.editable
+                onClicked: cutDialog.showCut(dialog.baseline) }
+            Button { objectName: "openSequenceFineEdit"; text: qsTr("精细裁剪…"); Accessible.name: text; enabled: dialog.editable
+                onClicked: fineEditDialog.showEditor(dialog.baseline) }
+            Button { objectName: "openSequenceAssembly"; text: qsTr("复制、插入与替换…"); Accessible.name: text; enabled: dialog.editable
+                onClicked: assemblyDialog.showAssembly(dialog.baseline) }
+            Button { objectName: "openSequenceMove"; text: qsTr("跨轨移动…"); Accessible.name: text; enabled: dialog.editable
+                onClicked: moveDialog.showMove(dialog.baseline) }
+            Button { objectName: "openSequenceSync"; text: qsTr("同步关系…"); Accessible.name: text; enabled: dialog.editable
+                onClicked: syncDialog.showSynchronization(dialog.baseline) }
+        }
+        Flow {
+            Layout.fillWidth: true; spacing: 6
+            visible: toolTabs.visible && toolTabs.currentIndex === 1
+            Button { objectName: "openSequenceVideoEffects"; text: qsTr("画面效果与关键帧…"); Accessible.name: text; enabled: dialog.editable; onClicked: effectsDialog.showEditor(dialog.baseline) }
+            Button { objectName: "openSequenceVideoRetime"; text: qsTr("画面变速、倒放与定格…"); Accessible.name: text; enabled: dialog.editable; onClicked: retimeDialog.showEditor(dialog.baseline) }
+            Button { objectName: "openSequenceVideoTransitions"; text: qsTr("画面转场与淡入淡出…"); Accessible.name: text; enabled: dialog.editable; onClicked: transitionsDialog.showEditor(dialog.baseline) }
+            Button { objectName: "openSequenceMulticam"; text: qsTr("多机位选段…"); Accessible.name: text; enabled: dialog.editable; onClicked: multicamDialog.showMulticam(dialog.baseline) }
+        }
+        Flow {
+            Layout.fillWidth: true; spacing: 6
+            visible: toolTabs.visible && toolTabs.currentIndex === 2
             Button { objectName: "openSequenceHistory"; text: qsTr("历史与版本比较…"); enabled: dialog.editable
                 onClicked: historyDialog.showHistory(dialog.baseline) }
             Button { objectName: "openSequenceFormat"; text: qsTr("版本规格…"); enabled: dialog.editable
@@ -174,39 +211,36 @@ Dialog {
                 onClicked: supportDialog.showSupport(dialog.baseline, "") }
             Button { objectName: "openVideoProxies"; text: qsTr("视频代理…"); Accessible.name: text; enabled: dialog.editable
                 onClicked: proxyDialog.showProxies(dialog.baseline) }
-            Button { objectName: "openSequenceExport"; text: qsTr("导出成片…"); Accessible.name: text; enabled: dialog.editable
-                onClicked: exportDialog.showExport(dialog.baseline) }
+        }
+        Flow {
+            Layout.fillWidth: true; spacing: 6
+            visible: toolTabs.visible && toolTabs.currentIndex === 3
             Button { objectName: "openSequenceAnnotations"; text: qsTr("标记与待办…"); enabled: dialog.editable
                 onClicked: annotationsDialog.showAnnotations(dialog.baseline) }
             Button { objectName: "openSequenceGroups"; text: qsTr("分组与复用…"); enabled: dialog.editable
                 onClicked: groupsDialog.showGroups(dialog.baseline) }
             Button { objectName: "openSequenceLocks"; text: qsTr("锁定保护…"); enabled: dialog.editable
                 onClicked: locksDialog.showLocks(dialog.baseline) }
-            Button { objectName: "openSequenceMove"; text: qsTr("跨轨移动…"); Accessible.name: text; enabled: dialog.editable
-                onClicked: moveDialog.showMove(dialog.baseline) }
-            Button { objectName: "openSequenceMulticam"; text: qsTr("多机位选段…"); Accessible.name: text; enabled: dialog.editable; onClicked: multicamDialog.showMulticam(dialog.baseline) }
-            Button { objectName: "openSequenceVideoEffects"; text: qsTr("画面效果与关键帧…"); Accessible.name: text; enabled: dialog.editable; onClicked: effectsDialog.showEditor(dialog.baseline) }
-            Button { objectName: "openSequenceVideoRetime"; text: qsTr("画面变速、倒放与定格…"); Accessible.name: text; enabled: dialog.editable; onClicked: retimeDialog.showEditor(dialog.baseline) }
-            Button { objectName: "openSequenceVideoTransitions"; text: qsTr("画面转场与淡入淡出…"); Accessible.name: text; enabled: dialog.editable; onClicked: transitionsDialog.showEditor(dialog.baseline) }
-            Button { objectName: "openSequenceSync"; text: qsTr("同步关系…"); Accessible.name: text; enabled: dialog.editable
-                onClicked: syncDialog.showSynchronization(dialog.baseline) }
             Button { objectName: "openSequenceProduction"; text: qsTr("制作状态…"); Accessible.name: text; enabled: dialog.editable
                 onClicked: productionDialog.showProduction(dialog.baseline) }
-            Button { objectName: "openSequenceAssembly"; text: qsTr("复制、插入与替换…"); Accessible.name: text; enabled: dialog.editable
-                onClicked: assemblyDialog.showAssembly(dialog.baseline) }
-            Button { objectName: "openSequenceFineEdit"; text: qsTr("精细裁剪…"); Accessible.name: text; enabled: dialog.editable
-                onClicked: fineEditDialog.showEditor(dialog.baseline) }
-            Button { objectName: "openSequenceCut"; text: qsTr("拆分与拼接…"); Accessible.name: text; enabled: dialog.editable
-                onClicked: cutDialog.showCut(dialog.baseline) }
         }
-        Label { Layout.fillWidth: true; visible: dialog.localError.length > 0; text: dialog.localError; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#FFB4A9" }
+        Label { Layout.fillWidth: true; visible: dialog.localError.length > 0; text: dialog.localError; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.error }
         Label { Layout.fillWidth: true; visible: dialog.sources.message.length > 0; text: dialog.sources.message; wrapMode: Text.Wrap; textFormat: Text.PlainText }
         Button { visible: dialog.sources.busy; objectName: "cancelSequenceSource"; text: qsTr("取消素材添加"); onClicked: dialog.sources.cancel() }
         ScrollView {
             id: scroll; Layout.fillWidth: true; Layout.fillHeight: true; contentWidth: availableWidth; clip: true
             ColumnLayout {
                 width: scroll.availableWidth; spacing: 12
-                Label { Layout.fillWidth: true; visible: !dialog.sequence.versionId; wrapMode: Text.Wrap; text: qsTr("先创建剪辑版本，再添加画面和声音。分镜的计划时长不会自动当作实际片段时长。") }
+                Label {
+                    visible: !dialog.sequence.versionId
+                    Layout.fillWidth: true
+                    padding: 24
+                    horizontalAlignment: Text.AlignHCenter
+                    color: Theme.secondary
+                    wrapMode: Text.Wrap
+                    text: qsTr("点击“新建”创建剪辑版本，再添加画面和声音。\n分镜的计划时长不会自动当作实际片段时长。")
+                    background: Rectangle { color: Theme.field; radius: 8 }
+                }
                 RowLayout {
                     visible: Boolean(dialog.sequence.versionId); Layout.fillWidth: true
                     TextField { id: versionName; objectName: "sequenceVersionName"; Layout.fillWidth: true; Accessible.name: qsTr("剪辑版本名称"); enabled: dialog.editable }
@@ -217,6 +251,7 @@ Dialog {
                     } }
                 }
                 Label { Layout.fillWidth: true; visible: Boolean(dialog.sequence.versionId); textFormat: Text.PlainText; wrapMode: Text.Wrap
+                    color: Theme.secondary
                     text: qsTr("%1 · %2×%3 · %4/%5 帧/秒 · 当前时长 %6 秒 · %7 声道\n画面轨越靠后，覆盖顺序越高；声音轨会共同混合。")
                         .arg(dialog.sequence.language || "").arg(dialog.sequence.width || 0).arg(dialog.sequence.height || 0)
                         .arg(dialog.sequence.frameRate ? dialog.sequence.frameRate.numerator : 0).arg(dialog.sequence.frameRate ? dialog.sequence.frameRate.denominator : 1)
@@ -226,7 +261,6 @@ Dialog {
                     visible: Boolean(dialog.sequence.versionId); Layout.fillWidth: true; spacing: 8
                     Button { objectName: "addSequenceVideoTrack"; text: qsTr("添加画面轨"); enabled: dialog.editable; onClicked: dialog.applyEditResult(dialog.projects.addEditSequenceTrack(dialog.baseline, "video", qsTr("画面 %1").arg(dialog.sequence.videoTracks.length + 1))) }
                     Button { objectName: "addSequenceAudioTrack"; text: qsTr("添加声音轨"); enabled: dialog.editable; onClicked: dialog.applyEditResult(dialog.projects.addEditSequenceTrack(dialog.baseline, "audio", qsTr("声音 %1").arg(dialog.sequence.audioTracks.length + 1))) }
-                    Button { objectName: "openSequencePreview"; text: qsTr("共同预览…"); enabled: dialog.editable; onClicked: previewDialog.showPreview(dialog.baseline) }
                     Button { objectName: "openSequenceSubtitles"; text: qsTr("字幕关联…"); enabled: dialog.editable; onClicked: subtitleDialog.showBindings(dialog.baseline) }
                     Button { objectName: "openSequenceGraphics"; text: qsTr("图片、标题与图形…"); enabled: dialog.editable; onClicked: graphicsDialog.showGraphics(dialog.baseline) }
                     Button { objectName: "openAudioAutomation"; text: qsTr("声音自动化…"); Accessible.name: text; enabled: dialog.editable; onClicked: audioAutomationDialog.showEditor(dialog.baseline, "") }
@@ -244,9 +278,9 @@ Dialog {
                     delegate: ColumnLayout {
                         required property var modelData
                         Layout.fillWidth: true
-                        Label { Layout.fillWidth: true; visible: parent.modelData.sourceError.length > 0; color: "#FFB4A9"; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: parent.modelData.sourceError }
+                        Label { Layout.fillWidth: true; visible: parent.modelData.sourceError.length > 0; color: Theme.error; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: parent.modelData.sourceError }
                         Repeater { model: parent.modelData.issues
-                            delegate: Label { required property var modelData; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#E6BD74"; text: modelData.message } }
+                            delegate: Label { required property var modelData; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.warning; text: modelData.message } }
                     }
                 }
                 Repeater {
@@ -254,11 +288,24 @@ Dialog {
                     delegate: Frame {
                         id: trackCard; required property var modelData
                         Layout.fillWidth: true
-                        background: Rectangle { color: "#212327"; border.color: "#3A3D42"; radius: 4 }
+                        readonly property color trackColor: modelData.type === "video" ? "#86B7F8" : Theme.success
+                        background: Rectangle {
+                            color: Theme.field; border.color: Theme.border; radius: 7
+                            Rectangle {
+                                x: 1; y: 10; width: 3; height: parent.height - 20
+                                radius: 1; color: trackCard.trackColor
+                            }
+                        }
                         ColumnLayout {
                             anchors.fill: parent; spacing: 8
                             Flow {
                                 Layout.fillWidth: true; spacing: 6
+                                Label {
+                                    height: Theme.controlHeight; verticalAlignment: Text.AlignVCenter
+                                    text: trackCard.modelData.type === "video" ? qsTr("画面") : qsTr("声音")
+                                    color: trackCard.trackColor
+                                    rightPadding: 6
+                                }
                                 TextField { id: trackName; width: Math.min(220, parent.width); text: trackCard.modelData.name; Accessible.name: qsTr("轨道名称"); enabled: dialog.editable }
                                 CheckBox { id: enabledTrack; text: trackCard.modelData.type === "video" ? qsTr("显示") : qsTr("发声"); checked: trackCard.modelData.enabled; enabled: dialog.editable }
                                 Button { text: qsTr("保存轨道"); enabled: dialog.editable; onClicked: dialog.applyEditResult(dialog.projects.changeEditSequenceTrack(dialog.baseline, trackCard.modelData.id, trackName.text, enabledTrack.checked, 0)) }
@@ -268,7 +315,7 @@ Dialog {
                                 Button { text: qsTr("移除轨道"); enabled: dialog.editable; onClicked: removeDialog.ask("track", trackCard.modelData.id, trackCard.modelData.name) }
                             }
                             Rectangle {
-                                id: trackTimeline; Layout.fillWidth: true; height: 34; color: "#151619"; clip: true
+                                id: trackTimeline; Layout.fillWidth: true; height: 34; color: "#0C1016"; clip: true; radius: 4
                                 Repeater {
                                     model: trackCard.modelData.clips
                                     delegate: Rectangle {
@@ -276,7 +323,7 @@ Dialog {
                                         objectName: modelData.id === dialog.reviewTargetClipId ? "sequenceReviewTargetClip_" + modelData.id : ""
                                         x: dialog.clipStart(modelData, trackCard.modelData.type) / Math.max(.001, dialog.durationSeconds()) * parent.width
                                         width: Math.max(2, dialog.clipLength(modelData, trackCard.modelData.type) / Math.max(.001, dialog.durationSeconds()) * parent.width)
-                                        height: 26; y: 4; radius: 2; color: trackCard.modelData.type === "video" ? "#527590" : "#6C805F"
+                                        height: 26; y: 4; radius: 2; color: trackCard.modelData.type === "video" ? "#417AB6" : "#39856F"
                                         opacity: trackCard.modelData.enabled && !modelData.muted ? 1 : .35
                                         border.width: modelData.id === dialog.reviewTargetClipId ? 2 : 0
                                         border.color: "#FFCE85"
@@ -288,7 +335,7 @@ Dialog {
                                         / Math.max(.001, dialog.durationSeconds()) * parent.width
                                     y: 0; width: 2; height: parent.height; color: "#FFCE85" }
                             }
-                            Label { visible: trackCard.modelData.clips.length === 0; text: qsTr("空轨道 · 添加真实媒体片段后可调整位置和裁剪范围") }
+                            Label { color: Theme.secondary; visible: trackCard.modelData.clips.length === 0; text: qsTr("空轨道 · 添加真实媒体片段后可调整位置和裁剪范围") }
                             Repeater {
                                 model: trackCard.modelData.clips
                                 delegate: RowLayout {
@@ -314,8 +361,6 @@ Dialog {
     footer: DialogButtonBox { Button { text: qsTr("关闭"); onClicked: dialog.close() } }
     Dialog {
         id: newVersion; objectName: "newSequenceDialog"; property var baseline: ({})
-        palette: dialog.palette
-        background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
         title: qsTr("新建剪辑版本"); modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
         width: Math.min(500, parent.width - 32); height: Math.min(620, parent.height - 32)
         onOpened: { newName.text = qsTr("剪辑 1"); newLanguage.text = "中文"; createError.text = "" }
@@ -333,11 +378,11 @@ Dialog {
                 Label { text: qsTr("画幅") }
                 ComboBox { id: extent; objectName: "newSequenceExtent"; Layout.fillWidth: true; Accessible.name: qsTr("剪辑画幅"); textRole: "name"
                     model: [{name:qsTr("横屏 1920×1080"),w:1920,h:1080},{name:qsTr("竖屏 1080×1920"),w:1080,h:1920},{name:qsTr("方形 1080×1080"),w:1080,h:1080}] }
-                Label { id: createError; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#FFB4A9" }
+                Label { id: createError; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.error }
             }
         }
         footer: DialogButtonBox {
-            Button { objectName: "confirmNewSequence"; text: qsTr("创建"); onClicked: {
+            Button { primaryAction: true; objectName: "confirmNewSequence"; text: qsTr("创建"); onClicked: {
                 var r = rate.model[rate.currentIndex], e = extent.model[extent.currentIndex]
                 var id = dialog.projects.createEditSequence(newVersion.baseline, newName.text, newLanguage.text, r.n, r.d, e.w, e.h)
                 if (id.length) { dialog.refresh(id); newVersion.close() } else createError.text = dialog.projects.errorMessage
@@ -347,8 +392,6 @@ Dialog {
     }
     Dialog {
         id: sourceDialog; objectName: "sequenceSourceDialog"; property var track: ({}); property var baseline: ({})
-        palette: dialog.palette
-        background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
         title: qsTr("添加实际媒体片段"); modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
         width: Math.min(640, parent.width - 32); height: Math.min(520, parent.height - 32)
         function showTrack(value) { dialog.sources.clearReview(); track = value; baseline = dialog.baseline; sourceChoice.model = dialog.sources.choices(baseline, value.type); sourceChoice.currentIndex = sourceChoice.count ? 0 : -1; sourceStart.text = "0"; stream.value = 0; sourceError.text = ""; open() }
@@ -366,11 +409,11 @@ Dialog {
                 enabled: sourceChoice.currentIndex >= 0 && !dialog.projects.audioIoBusy
                 onClicked: supportDialog.showSupport(sourceDialog.baseline, sourceChoice.model[sourceChoice.currentIndex].assetId) }
             Label { visible: sourceDialog.track.type === "audio"; Layout.fillWidth: true; wrapMode: Text.Wrap; text: qsTr("新声音片段使用 0 dB；添加后可独立调整音量和静音，不改动候选的试听设置。") }
-            Label { id: sourceError; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#FFB4A9" }
+            Label { id: sourceError; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.error }
           }
         }
         footer: DialogButtonBox {
-            Button { objectName: "confirmSequenceSource"; text: qsTr("核验并添加"); enabled: dialog.editable && sourceChoice.currentIndex >= 0; onClicked: {
+            Button { primaryAction: true; objectName: "confirmSequenceSource"; text: qsTr("核验并添加"); enabled: dialog.editable && sourceChoice.currentIndex >= 0; onClicked: {
                 if (!sourceStart.text.trim().length) { sourceError.text = qsTr("请填写片段序列起点，首帧或首采样为 0。"); return }
                 if (dialog.sources.add(sourceDialog.baseline, sourceDialog.track.id, sourceChoice.model[sourceChoice.currentIndex].key, stream.value, Number(sourceStart.text))) sourceDialog.close()
                 else sourceError.text = dialog.sources.message
@@ -380,8 +423,6 @@ Dialog {
     }
     Dialog {
         id: removeDialog; property string kind: ""; property string targetId: ""; property var baseline: ({})
-        palette: dialog.palette
-        background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
         title: qsTr("确认移除剪辑关系"); modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
         width: Math.min(480, parent.width - 32)
         function ask(type, id, name) { kind = type; targetId = id; baseline = dialog.baseline; removeText.text = qsTr("移除“%1”？轨道移除时会一并移除其中片段；素材原件、录音候选和其他版本保持。 ").arg(name); open() }

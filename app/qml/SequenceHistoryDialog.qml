@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog; objectName: "sequenceHistoryDialog"
@@ -15,9 +16,6 @@ Dialog {
     title: qsTr("剪辑历史与版本比较")
     parent: Overlay.overlay; anchors.centerIn: parent; modal: true; focus: true
     width: Math.min(900, parent.width - 32); height: Math.min(760, parent.height - 32)
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     function invalidate() { comparison = {}; consent.checked = false; localError = "" }
     function populate() {
         invalidate()
@@ -67,7 +65,7 @@ Dialog {
                     : dialog.projects.compareEditSequenceVersion(dialog.baseline, id)
                 if (!dialog.comparison.ready) dialog.localError = dialog.comparison.error
             } }
-        Label { Layout.fillWidth: true; visible: dialog.stale || dialog.localError.length > 0; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#FFB4A9"
+        Label { Layout.fillWidth: true; visible: dialog.stale || dialog.localError.length > 0; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.error
             text: dialog.stale ? qsTr("作品已变化，请关闭后重新打开比较。已有预览不再用于恢复。") : dialog.localError }
         Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; objectName: "sequenceDifferenceCount"
             text: dialog.comparison.ready ? qsTr("差异 %1 项 · 所选：%2").arg((dialog.comparison.changes || []).length).arg(dialog.comparison.targetName)
@@ -85,7 +83,7 @@ Dialog {
                 onClicked: forceActiveFocus()
             }
         }
-        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#A5A8AE"
+        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.secondary
             text: qsTr("每版最多 1000 条历史、64 MiB，作品历史合计最多 256 MiB。达到上限会保留原内容，不自动清理。单版达到上限可复制为独立版本继续；复制不会减少作品历史总量。") }
         CheckBox { id: consent; objectName: "confirmSequenceHistoryRestore"; Layout.fillWidth: true
             text: qsTr("确认将所选历史恢复为当前版本的新状态"); Accessible.name: text

@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog; objectName: "sequenceMoveDialog"
@@ -16,9 +17,6 @@ Dialog {
     signal saved()
     title: qsTr("跨轨移动"); modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(900, parent.width - 32); height: Math.min(860, parent.height - 32)
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     function invalidate() { impact = ({}); if (confirm) confirm.checked = false; localError = "" }
     function showMove(value) {
         baseline = value; report = projects.editSequenceMoveItems(value); selectedIds = []; offset.text = "1"
@@ -82,9 +80,9 @@ Dialog {
                     checked: dialog.selectedIds.indexOf(modelData.id) >= 0
                     text: modelData.label + " · " + modelData.position + (modelData.locked ? qsTr(" · 已锁定，将跳过") : "")
                     Accessible.name: text
-                    background: Rectangle { color: memberRow.hovered || memberRow.checked ? "#303338" : "#27292D"
-                        border.color: memberRow.activeFocus ? "#C49A57" : "transparent" }
-                    contentItem: Label { text: memberRow.text; color: "#ECEDEF"; textFormat: Text.PlainText; wrapMode: Text.Wrap
+                    background: Rectangle { color: memberRow.hovered || memberRow.checked ? Theme.raised : Theme.panel
+                        border.color: memberRow.activeFocus ? Theme.accent : "transparent" }
+                    contentItem: Label { text: memberRow.text; color: Theme.text; textFormat: Text.PlainText; wrapMode: Text.Wrap
                         leftPadding: 4; rightPadding: 48; verticalAlignment: Text.AlignVCenter }
                     onClicked: { members.currentIndex = index; dialog.choose(modelData.id, checked) }
                 }
@@ -109,9 +107,9 @@ Dialog {
                     text: modelData.label + "\n" + (modelData.skipped ? qsTr("跳过：锁定或同步组保护，保持 %1。").arg(modelData.before)
                         : modelData.before + " → " + modelData.after)
                     Accessible.name: text
-                    background: Rectangle { color: changeRow.highlighted ? "#4B4233" : changeRow.hovered ? "#363A40" : "#27292D"
-                        border.color: changeRow.highlighted || changeRow.activeFocus ? "#C49A57" : "transparent" }
-                    contentItem: Label { text: changeRow.text; color: "#ECEDEF"; textFormat: Text.PlainText; wrapMode: Text.Wrap }
+                    background: Rectangle { color: changeRow.highlighted ? Theme.selected : changeRow.hovered ? Theme.hover : Theme.panel
+                        border.color: changeRow.highlighted || changeRow.activeFocus ? Theme.accent : "transparent" }
+                    contentItem: Label { text: changeRow.text; color: Theme.text; textFormat: Text.PlainText; wrapMode: Text.Wrap }
                     onClicked: changes.currentIndex = index
                 }
             }
@@ -119,9 +117,9 @@ Dialog {
                 text: qsTr("已检查移动范围、锁定跳过项及时间关系变化"); Accessible.name: text
                 enabled: dialog.editable && Boolean(dialog.impact.canApply)
                 contentItem: Label { text: parent.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; leftPadding: 40; verticalAlignment: Text.AlignVCenter } }
-            Button { objectName: "applySequenceMove"; text: qsTr("确认移动"); Accessible.name: text
+            Button { primaryAction: true; objectName: "applySequenceMove"; text: qsTr("确认移动"); Accessible.name: text
                 enabled: dialog.editable && Boolean(dialog.impact.canApply) && confirm.checked; onClicked: dialog.applyMove() }
-            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#E6BD74"
+            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.warning
                 text: dialog.stale ? qsTr("作品已变化，请重新读取并选择范围。旧预览不能写入。") : dialog.localError }
         }
     }

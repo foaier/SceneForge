@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog; objectName: "sequenceFineEditDialog"
@@ -22,9 +23,6 @@ Dialog {
     signal saved()
     title: qsTr("精细裁剪"); modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(960, parent.width - 32); height: Math.min(900, parent.height - 32)
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     function invalidate() { impact = ({}); if (confirm) confirm.checked = false; localError = "" }
     function chooseClip() { rippleIds = []; mode.currentIndex = selected.kind === "audio" ? 3 : 0; delta.text = "1"; invalidate() }
     function showEditor(value) {
@@ -94,8 +92,8 @@ Dialog {
                 Keys.onSpacePressed: { var item = model[currentIndex]; if (item && dialog.editable) dialog.chooseRipple(item.id, dialog.rippleIds.indexOf(item.id) < 0) }
                 delegate: CheckDelegate { id: choice; required property var modelData; required property int index; width: scope.width
                     checked: dialog.rippleIds.indexOf(modelData.id) >= 0; text: modelData.label + (modelData.locked ? qsTr(" · 已锁定") : ""); Accessible.name: text
-                    background: Rectangle { color: choice.checked || choice.highlighted ? "#4B4233" : "#27292D"; border.color: choice.activeFocus ? "#C49A57" : "transparent" }
-                    contentItem: Label { text: choice.text; color: "#ECEDEF"; wrapMode: Text.Wrap; textFormat: Text.PlainText; rightPadding: 48 }
+                    background: Rectangle { color: choice.checked || choice.highlighted ? Theme.selected : Theme.panel; border.color: choice.activeFocus ? Theme.accent : "transparent" }
+                    contentItem: Label { text: choice.text; color: Theme.text; wrapMode: Text.Wrap; textFormat: Text.PlainText; rightPadding: 48 }
                     onClicked: { scope.currentIndex = index; dialog.chooseRipple(modelData.id, checked) }
                 }
             }
@@ -106,16 +104,16 @@ Dialog {
                 Accessible.name: qsTr("精剪逐项差异"); ScrollBar.vertical: ScrollBar {}
                 delegate: ItemDelegate { id: row; required property var modelData; required property int index; width: differences.width; highlighted: ListView.isCurrentItem
                     Accessible.name: modelData.field + qsTr("；原来：") + modelData.before + qsTr("；操作后：") + modelData.after
-                    background: Rectangle { color: row.highlighted ? "#4B4233" : "#27292D"; border.color: row.activeFocus ? "#C49A57" : "transparent" }
-                    contentItem: Label { text: row.Accessible.name; color: "#ECEDEF"; wrapMode: Text.Wrap; textFormat: Text.PlainText }
+                    background: Rectangle { color: row.highlighted ? Theme.selected : Theme.panel; border.color: row.activeFocus ? Theme.accent : "transparent" }
+                    contentItem: Label { text: row.Accessible.name; color: Theme.text; wrapMode: Text.Wrap; textFormat: Text.PlainText }
                     onClicked: differences.currentIndex = index
                 }
             }
             CheckBox { id: confirm; objectName: "confirmSequenceFineEdit"; Layout.fillWidth: true; enabled: dialog.editable && Boolean(dialog.impact.canApply)
                 text: qsTr("已核对相邻内容、来源余量、涟漪范围和字幕影响"); Accessible.name: text
                 contentItem: Label { text: parent.text; wrapMode: Text.Wrap; textFormat: Text.PlainText; leftPadding: 40 } }
-            Button { objectName: "applySequenceFineEdit"; text: qsTr("确认应用精剪"); Accessible.name: text; enabled: dialog.editable && Boolean(dialog.impact.canApply) && confirm.checked; onClicked: dialog.applyEdit() }
-            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#E6BD74"
+            Button { primaryAction: true; objectName: "applySequenceFineEdit"; text: qsTr("确认应用精剪"); Accessible.name: text; enabled: dialog.editable && Boolean(dialog.impact.canApply) && confirm.checked; onClicked: dialog.applyEdit() }
+            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.warning
                 text: dialog.stale ? qsTr("作品已变化，请重新读取后预览；旧结果不能写入。") : dialog.localError }
         }
     }

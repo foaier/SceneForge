@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Forge"
 
 ColumnLayout {
     id: panel; objectName: "sequenceMotionPanel"
@@ -66,7 +67,7 @@ ColumnLayout {
         text: qsTr("分析连续原素材帧，不受时间线变速和倒放影响。先检查轨迹候选，再采用并保存；丢失后不会沿用最后位置。金色轨迹为分析原始结果，位置／尺寸等修偏在上方参数中设置，可逐帧添加关键帧。") }
     Label { Layout.fillWidth: true; wrapMode: Text.Wrap; visible: !panel.regionMode
         text: qsTr("平滑模式保留镜头移动趋势，锁定模式对齐分析起帧。稳定可能露出透明边缘；放大可裁去边缘，同时损失画面范围。") }
-    Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: panel.stored.valid ? "#ECEDEF" : "#E6BD74"; textFormat: Text.PlainText
+    Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: panel.stored.valid ? Theme.text : Theme.warning; textFormat: Text.PlainText
         text: panel.stored.valid ? qsTr("已采用轨迹仍匹配当前原件、画幅和前置效果；修改后仍须保存。") : (panel.stored.error || "") }
     Label { text: qsTr("分析范围：原素材起帧（含）／终帧（不含），2–10000 帧") }
     TextField { id: first; objectName: "sequenceMotionFirstFrame"; Layout.fillWidth: true; text: "0"; Accessible.name: qsTr("运动分析原素材起帧") }
@@ -83,7 +84,7 @@ ColumnLayout {
             onClicked: { seedEdit.checked = false; frameField.text = first.text } }
     }
     Flow { Layout.fillWidth: true; spacing: 8
-        Button { objectName: "startSequenceMotion"; text: qsTr("分析／重新分析"); Accessible.name: text
+        Button { primaryAction: true; objectName: "startSequenceMotion"; text: qsTr("分析／重新分析"); Accessible.name: text
             enabled: panel.active && panel.controller.selected && !panel.projects.audioIoBusy && !panel.controller.busy
             onClicked: { panel.error = ""; panel.controller.start() } }
         Button { objectName: "cancelSequenceMotion"; text: qsTr("取消分析"); Accessible.name: text; enabled: panel.controller.busy; onClicked: panel.controller.cancel() }
@@ -136,5 +137,5 @@ ColumnLayout {
     CheckBox { id: seedEdit; objectName: "editSequenceMotionSeedMask"; visible: panel.regionMode && Boolean(panel.effect.motion)
         text: qsTr("编辑种子坐标中的遮罩轮廓／形状关键帧"); Accessible.name: text
         Layout.fillWidth: true; contentItem: Label { text: parent.text; wrapMode: Text.Wrap; leftPadding: 40 } }
-    Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#E6BD74"; textFormat: Text.PlainText; text: panel.error }
+    Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.warning; textFormat: Text.PlainText; text: panel.error }
 }

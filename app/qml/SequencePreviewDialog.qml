@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog; objectName: "sequencePreviewDialog"
@@ -30,9 +31,6 @@ Dialog {
     modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(960, parent.width - 32); height: Math.min(850, parent.height - 32)
     closePolicy: Popup.CloseOnEscape
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     function showPreview(value, startFrame, groupId, endFrame) {
         if (preview.busy) return
         preview.reset(); baseline = value; stale = false; localError = ""
@@ -84,8 +82,6 @@ Dialog {
         parent: Overlay.overlay; anchors.centerIn: parent; modal: true; title: qsTr("清理预览缓存")
         width: Math.min(440, parent.width - 32)
         height: Math.min(240, parent.height - 32)
-        palette: dialog.palette
-        background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
         contentItem: Label { text: qsTr("清理所有作品可识别的本机画面预览缓存。下次预览需要重新准备，作品原件和剪辑不受影响。"); wrapMode: Text.Wrap }
         footer: DialogButtonBox {
             Button { text: qsTr("取消"); onClicked: clearConfirmation.close() }
@@ -97,8 +93,6 @@ Dialog {
         id: findingConfirmation; objectName: "sequenceFindingConfirmationDialog"
         parent: Overlay.overlay; anchors.centerIn: parent; modal: true; title: qsTr("确认此检查提示")
         width: Math.min(520, parent.width - 32); height: Math.min(300, parent.height - 32)
-        palette: dialog.palette
-        background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
         contentItem: ColumnLayout {
             Label { Layout.fillWidth: true; wrapMode: Text.Wrap
                 text: qsTr("确认前请检查对应画面或声音。记录简短理由；确认状态只用于当前剪辑版本和修订。") }
@@ -156,19 +150,31 @@ Dialog {
                         .arg((dialog.previewPlan.multicam || {}).name || "")
                         : qsTr("%1 · %2\n播放当前剪辑中可见的画面和未静音的声音。视频自带音轨需要单独作为声音片段添加。")
                         .arg(dialog.baseline.sequence ? dialog.baseline.sequence.name : "").arg(dialog.baseline.sequence ? dialog.baseline.sequence.language : "") }
-                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: qsTr("起始帧（包含，首帧为 0）") }
-                TextField { id: first; objectName: "sequencePreviewFirst"; Layout.fillWidth: true; Accessible.name: qsTr("预览起始帧"); enabled: !dialog.preview.busy && !dialog.stale; onTextEdited: dialog.inspect() }
-                Label { text: dialog.multicamGroupId.length ? qsTr("结束帧（不包含，留空到共同区间末尾）") : qsTr("结束帧（不包含，留空到剪辑末尾）") }
-                TextField { id: last; objectName: "sequencePreviewLast"; Layout.fillWidth: true; Accessible.name: qsTr("预览结束帧"); enabled: !dialog.preview.busy && !dialog.stale; onTextEdited: dialog.inspect() }
-                Label { text: qsTr("预览长边（只影响本次显示）") }
-                ComboBox { id: extent; objectName: "sequencePreviewExtent"; model: [320, 640, 1280]; currentIndex: 1; Layout.fillWidth: true
-                    Accessible.name: qsTr("预览长边规格"); enabled: !dialog.preview.busy && !dialog.stale; onActivated: dialog.inspect() }
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: 3
+                    columnSpacing: 12
+                    rowSpacing: 6
+                    flow: GridLayout.TopToBottom
+                    rows: 2
+                    Label { Layout.fillWidth: true; color: Theme.secondary; wrapMode: Text.Wrap; text: qsTr("起始帧（包含，首帧为 0）") }
+                    TextField { id: first; objectName: "sequencePreviewFirst"; Layout.fillWidth: true; Accessible.name: qsTr("预览起始帧"); enabled: !dialog.preview.busy && !dialog.stale; onTextEdited: dialog.inspect() }
+                    Label { Layout.fillWidth: true; color: Theme.secondary; wrapMode: Text.Wrap; text: dialog.multicamGroupId.length ? qsTr("结束帧（不包含，留空到共同区间末尾）") : qsTr("结束帧（不包含，留空到剪辑末尾）") }
+                    TextField { id: last; objectName: "sequencePreviewLast"; Layout.fillWidth: true; Accessible.name: qsTr("预览结束帧"); enabled: !dialog.preview.busy && !dialog.stale; onTextEdited: dialog.inspect() }
+                    Label { Layout.fillWidth: true; color: Theme.secondary; wrapMode: Text.Wrap; text: qsTr("预览长边（只影响本次显示）") }
+                    ComboBox { id: extent; objectName: "sequencePreviewExtent"; model: [320, 640, 1280]; currentIndex: 1; Layout.fillWidth: true
+                        Accessible.name: qsTr("预览长边规格"); enabled: !dialog.preview.busy && !dialog.stale; onActivated: dialog.inspect() }
+                }
                 Label { Layout.fillWidth: true; wrapMode: Text.Wrap
+                    color: Theme.secondary
                     text: qsTr("预览短边取最近整数像素，显示仍按版本画幅；极窄画幅的细节会受限，可提高预览规格。版本原尺寸不变。") }
-                CheckBox { id: reuse; objectName: "sequencePreviewReuseCache"; text: qsTr("保留并复用本机画面预览缓存"); Accessible.name: text
-                    enabled: !dialog.preview.busy && !dialog.stale; onToggled: dialog.inspect() }
-                CheckBox { id: videoProxies; objectName: "sequencePreviewVideoProxies"; text: qsTr("使用已核验的视频代理"); Accessible.name: text
-                    enabled: !dialog.preview.busy && !dialog.stale; onToggled: dialog.inspect() }
+                Flow {
+                    Layout.fillWidth: true; spacing: 12
+                    CheckBox { id: reuse; objectName: "sequencePreviewReuseCache"; text: qsTr("保留并复用本机画面预览缓存"); Accessible.name: text
+                        enabled: !dialog.preview.busy && !dialog.stale; onToggled: dialog.inspect() }
+                    CheckBox { id: videoProxies; objectName: "sequencePreviewVideoProxies"; text: qsTr("使用已核验的视频代理"); Accessible.name: text
+                        enabled: !dialog.preview.busy && !dialog.stale; onToggled: dialog.inspect() }
+                }
                 CheckBox { objectName: "sequencePreviewBypassAudioProcessors"; visible: dialog.hasEnabledAudioProcessors
                     text: qsTr("临时旁路声音轨处理器，对照未处理声音"); Accessible.name: text
                     checked: dialog.bypassAudioProcessors; enabled: !dialog.preview.busy && !dialog.stale
@@ -176,15 +182,17 @@ Dialog {
                 Label { Layout.fillWidth: true; wrapMode: Text.Wrap; visible: dialog.hasEnabledAudioProcessors
                     text: qsTr("旁路仅用于本次预览；保存的处理器、剪辑、混音和历史不会改变。取消勾选并重新播放可对照已保存的处理结果。") }
                 Label { Layout.fillWidth: true; wrapMode: Text.Wrap
+                    color: Theme.secondary
                     text: videoProxies.checked ? qsTr("本次选择代理：视频流需先在“视频代理”中生成。代理缺失、失效或原件无法核验时停止本次预览；可停止后取消此选项，用相同区间重新查看原件。声音和字幕保持原来源。")
                         : qsTr("本次选择原件：不依赖代理文件。停止后可切换来源并用相同区间重新预览；切换不会改变剪辑或历史。") }
                 Label { Layout.fillWidth: true; wrapMode: Text.Wrap
+                    color: Theme.secondary
                     text: qsTr("启用画面缓存后，预览会留在此电脑，最多 4 GiB，可跨次复用；声音仍重新准备。取消画面缓存可按所选原件或代理重新渲染。两种来源的缓存分别核验。") }
                 Button { objectName: "clearSequencePreviewCache"; text: qsTr("清理预览缓存…"); enabled: !dialog.projects.audioIoBusy
                     onClicked: clearConfirmation.open() }
                 Label { Layout.fillWidth: true; wrapMode: Text.Wrap; visible: Boolean(dialog.previewPlan.fontRendering)
                     text: qsTr("此版本包含标题，按本机可用字体重新绘制，不复用持久画面缓存。缺失字体会停止预览；文字超出文本框时会换行并裁切，请检查实际结果。") }
-                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#E6BD74"; textFormat: Text.PlainText
+                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.warning; textFormat: Text.PlainText
                     text: dialog.stale ? qsTr("作品已变化，请重新打开预览。") : !dialog.previewPlan.ready ? (dialog.previewPlan.error || "")
                         : qsTr("从 %1 秒开始，预览 %2 秒；显示 %3×%4，画面副本约 %5 MiB。准备完成后播放；超出容量时可缩短区间或降低规格。")
                             .arg(dialog.previewPlan.startSeconds.toFixed(3)).arg(dialog.previewPlan.durationSeconds.toFixed(3))
@@ -207,20 +215,20 @@ Dialog {
                                 width: modelData.width * previewImage.width / dialog.previewPlan.width
                                 height: modelData.height * previewImage.height / dialog.previewPlan.height
                                 color: "transparent"; border.width: 1
-                                border.color: modelData.cameraId.length && dialog.selectedCameraId === modelData.cameraId ? "#C49A57" : "#3A3D42"
+                                border.color: modelData.cameraId.length && dialog.selectedCameraId === modelData.cameraId ? Theme.accent : Theme.border
                                 ToolButton { objectName: "multicamTile" + parent.index; width: parent.width; height: Math.min(28, parent.height)
                                     text: parent.modelData.label; Accessible.name: text + qsTr("，当前序列时刻")
                                     enabled: parent.modelData.cameraId.length > 0 && !dialog.stale
                                     onClicked: dialog.selectedCameraId = parent.modelData.cameraId
                                     background: Rectangle { color: "#C01E2023" }
-                                    contentItem: Label { text: parent.text; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: "#ECEDEF"; elide: Text.ElideRight }
+                                    contentItem: Label { text: parent.text; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: Theme.text; elide: Text.ElideRight }
                                 }
                             }
                         }
                     }
-                    Label { anchors.centerIn: parent; visible: !dialog.preview.frameAvailable; color: "#A5A8AE"; text: qsTr("预览画面") }
+                    Label { anchors.centerIn: parent; visible: !dialog.preview.frameAvailable; color: Theme.secondary; text: qsTr("预览画面") }
                 }
-                Label { objectName: "sequencePreviewPosition"; text: qsTr("序列位置：第 %1 帧 · %2 秒").arg(dialog.preview.positionFrame).arg(dialog.preview.positionSeconds.toFixed(3)); Accessible.name: text }
+                Label { objectName: "sequencePreviewPosition"; text: dialog.preview.positionFrame < 0 ? qsTr("尚未开始播放") : qsTr("序列位置：第 %1 帧 · %2 秒").arg(dialog.preview.positionFrame).arg(dialog.preview.positionSeconds.toFixed(3)); Accessible.name: text }
                 Label { text: qsTr("当前字幕"); visible: dialog.preview.activeSubtitles.length > 0 }
                 Column {
                     objectName: "sequenceActiveSubtitles"; Layout.fillWidth: true; spacing: 4
@@ -305,8 +313,8 @@ Dialog {
                     Button { objectName: "nextSequenceFrame"; text: qsTr("下一帧"); enabled: dialog.preview.status === "playing" || dialog.preview.status === "paused"; onClicked: dialog.preview.stepFrame(1) }
                     CheckBox { objectName: "loopSequencePreview"; text: qsTr("循环本次区间"); Accessible.name: text; onToggled: dialog.preview.setLoop(checked) }
                 }
-                Label { visible: dialog.localError.length > 0; Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#FFB4A9"; text: dialog.localError; textFormat: Text.PlainText }
-                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#E6BD74"; textFormat: Text.PlainText
+                Label { visible: dialog.localError.length > 0; Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.error; text: dialog.localError; textFormat: Text.PlainText }
+                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.warning; textFormat: Text.PlainText
                     text: dialog.previewPlan.subtitles ? (dialog.previewPlan.subtitles.issues || []).map(function(i) { return i.message }).join("\n") : "" }
                 Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
                     visible: Boolean(dialog.previewPlan.subtitles && dialog.previewPlan.subtitles.hiddenBindings)
@@ -319,7 +327,7 @@ Dialog {
                     text: qsTr("%1 个声音片段启用对白避让：根据实际对白电平自动降低背景声音，静音对白不触发避让，最强时降至 25%，采用 20 毫秒平滑过渡。实际清晰度请试听。增强或静音可在片段中调整，避让开关在音乐与音效中调整。").arg(dialog.previewPlan.duckedClips || 0) }
                 Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#FFCE85"
                     visible: text.length > 0; text: (dialog.previewPlan.sourceIssues || []).map(function(i) { return i.message }).join("\n") }
-                Label { objectName: "sequencePreviewMissingMediaSummary"; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#FFB4A9"
+                Label { objectName: "sequencePreviewMissingMediaSummary"; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.error
                     visible: (dialog.previewPlan.missingMediaIssues || []).length > 0
                     text: qsTr("发现 %1 个原件缺失或大小变化的剪辑。可直接定位到时间线帧和轨道，或打开对应片段编辑；恢复原件后重新预览。")
                         .arg((dialog.previewPlan.missingMediaIssues || []).length) }
@@ -373,7 +381,7 @@ Dialog {
                     delegate: ColumnLayout { id: audioFindingRow; required property var modelData; required property int index; Layout.fillWidth: true
                         Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
                             text: modelData.message + qsTr(" · 序列帧 %1").arg(modelData.sequenceFrame) }
-                        Label { objectName: "sequenceAudioFindingReviewStatus_" + audioFindingRow.index; Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#A5A8AE"
+                        Label { objectName: "sequenceAudioFindingReviewStatus_" + audioFindingRow.index; Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.secondary
                             visible: Boolean(audioFindingRow.modelData.reviewStatus)
                             text: audioFindingRow.modelData.reviewStatus === "intentional" ? qsTr("已确认：%1").arg(audioFindingRow.modelData.reviewReason)
                                 : audioFindingRow.modelData.reviewStatus === "ignored" ? qsTr("已忽略此提示") : qsTr("已关闭此提示") }
@@ -468,7 +476,7 @@ Dialog {
                     delegate: ColumnLayout { id: videoFindingRow; required property var modelData; required property int index; Layout.fillWidth: true
                         Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
                             text: modelData.message + qsTr(" · 序列帧 %1–%2").arg(modelData.firstFrame).arg(modelData.endFrame - 1) }
-                        Label { objectName: "sequenceVideoFindingReviewStatus_" + videoFindingRow.index; Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#A5A8AE"
+                        Label { objectName: "sequenceVideoFindingReviewStatus_" + videoFindingRow.index; Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.secondary
                             visible: Boolean(videoFindingRow.modelData.reviewStatus)
                             text: videoFindingRow.modelData.reviewStatus === "intentional" ? qsTr("已确认：%1").arg(videoFindingRow.modelData.reviewReason)
                                 : videoFindingRow.modelData.reviewStatus === "ignored" ? qsTr("已忽略此提示") : qsTr("已关闭此提示") }
@@ -518,7 +526,7 @@ Dialog {
         }
     }
     footer: DialogButtonBox {
-        Button { objectName: "startSequencePreview"; text: qsTr("准备并播放"); enabled: !dialog.projects.audioIoBusy && !dialog.stale; onClicked: dialog.start() }
+        Button { primaryAction: true; objectName: "startSequencePreview"; text: qsTr("准备并播放"); enabled: !dialog.projects.audioIoBusy && !dialog.stale; onClicked: dialog.start() }
         Button { objectName: "pauseSequencePreview"; text: dialog.preview.status === "paused" ? qsTr("继续") : qsTr("暂停")
             enabled: dialog.preview.status === "playing" || dialog.preview.status === "paused"; onClicked: dialog.preview.pause(dialog.preview.status !== "paused") }
         Button { objectName: "stopSequencePreview"; text: qsTr("停止"); enabled: dialog.preview.busy; onClicked: dialog.preview.cancel() }

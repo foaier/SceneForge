@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 ColumnLayout {
     id: editor; objectName: "sequenceMaskEditor"
@@ -136,13 +137,13 @@ ColumnLayout {
                 onPaint: {
                     var c = getContext("2d"); c.reset(); c.lineWidth = 1.5
                     for (var n = 0; n < shapes.length; ++n) {
-                        var points = shapes[n].points; c.strokeStyle = n === selectedContour ? "#C49A57" : "#777F8A"; c.beginPath()
+                        var points = shapes[n].points; c.strokeStyle = n === selectedContour ? Theme.accent : "#777F8A"; c.beginPath()
                         for (var p = 0; p < points.length; ++p) { var x = points[p][0] * width, y = points[p][1] * height; if (p === 0) c.moveTo(x, y); else c.lineTo(x, y) }
                         c.closePath(); c.stroke()
-                        if (n === selectedContour) for (var v = 0; v < points.length; ++v) { c.fillStyle = v === selectedPoint ? "#C49A57" : "#334C61"; c.beginPath(); c.arc(points[v][0] * width, points[v][1] * height, v === selectedPoint ? 5 : 3, 0, 2 * Math.PI); c.fill() }
+                        if (n === selectedContour) for (var v = 0; v < points.length; ++v) { c.fillStyle = v === selectedPoint ? Theme.accent : "#334C61"; c.beginPath(); c.arc(points[v][0] * width, points[v][1] * height, v === selectedPoint ? 5 : 3, 0, 2 * Math.PI); c.fill() }
                     }
                 }
-                Rectangle { anchors.fill: parent; color: "transparent"; border.width: canvas.activeFocus ? 2 : 1; border.color: canvas.activeFocus ? "#C49A57" : "#555B64" }
+                Rectangle { anchors.fill: parent; color: "transparent"; border.width: canvas.activeFocus ? 2 : 1; border.color: canvas.activeFocus ? Theme.accent : "#555B64" }
                 MouseArea { objectName: "sequenceMaskPointer"; anchors.fill: parent; preventStealing: true; property bool dragging: false
                     onPressed: function(mouse) {
                         canvas.forceActiveFocus(); var distance = 14 * 14, found = false
@@ -177,5 +178,5 @@ ColumnLayout {
         Button { objectName: "addSequenceMaskContour"; text: qsTr("添加轮廓／孔洞"); Accessible.name: text; enabled: editor.sample.ready; onClicked: editor.addContour() }
         Button { objectName: "removeSequenceMaskContour"; text: qsTr("删除选中轮廓"); Accessible.name: text; enabled: editor.sample.ready && editor.contours.length > 1; onClicked: editor.deleteContour() }
     }
-    Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#E6BD74"; text: editor.error || editor.sample.error || "" }
+    Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.warning; text: editor.error || editor.sample.error || "" }
 }

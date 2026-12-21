@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Item {
     id: view; objectName: "sequenceMotionView"
@@ -34,7 +35,7 @@ Item {
             id: canvas; anchors.fill: parent
             onPaint: {
                 var c = getContext("2d"); c.clearRect(0, 0, width, height)
-                c.strokeStyle = "#C49A57"; c.lineWidth = 2
+                c.strokeStyle = Theme.accent; c.lineWidth = 2
                 if (view.path.length) {
                     c.beginPath(); c.moveTo(view.path[0].x * width, view.path[0].y * height)
                     for (var p of view.path) c.lineTo(p.x * width, p.y * height)
@@ -65,6 +66,6 @@ Item {
                 if (w > 0 && h > 0) view.regionSelected(Math.min(x,startX),Math.min(y,startY),w,h)
             }
         }
-        Rectangle { anchors.fill: parent; color: "transparent"; border.color: image.activeFocus ? "#C49A57" : "#555B64"; border.width: image.activeFocus ? 2 : 1 }
+        Rectangle { anchors.fill: parent; color: "transparent"; border.color: image.activeFocus ? Theme.accent : "#555B64"; border.width: image.activeFocus ? 2 : 1 }
     }
 }

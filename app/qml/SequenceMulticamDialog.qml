@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog; objectName: "sequenceMulticamDialog"
@@ -31,9 +32,6 @@ Dialog {
     signal playbackRequested(var baseline, string groupId, string firstFrame, string endFrame)
     title: qsTr("多机位选段"); modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(940, parent.width - 32); height: Math.min(900, parent.height - 32)
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     function invalidate() { impact = ({}); if (confirm) confirm.checked = false; localError = "" }
     function chooseSync() { selectedIds = []; audioId = (sounds[0] || {}).id || ""; invalidate() }
     function chooseAction() {
@@ -103,8 +101,8 @@ Dialog {
                     enabled: dialog.editable; checked: dialog.selectedIds.indexOf(modelData.id) >= 0
                     text: (checked ? qsTr("机位 %1 · ").arg(dialog.selectedIds.indexOf(modelData.id)+1) : "") + modelData.label; Accessible.name: text
                     onClicked: { members.currentIndex = index; dialog.choose(modelData.id, checked) }
-                    background: Rectangle { color: member.highlighted ? "#4B4233" : "#27292D"; border.color: member.activeFocus ? "#C49A57" : "transparent" }
-                    contentItem: Label { text: member.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; rightPadding: 40; color: "#ECEDEF" } }
+                    background: Rectangle { color: member.highlighted ? Theme.selected : Theme.panel; border.color: member.activeFocus ? Theme.accent : "transparent" }
+                    contentItem: Label { text: member.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; rightPadding: 40; color: Theme.text } }
             }
             ComboBox { objectName: "multicamAudio"; Layout.fillWidth: true; textRole: "label"; model: dialog.sounds; visible: dialog.action === "create"
                 currentIndex: model.findIndex(function(item) { return item.id === dialog.audioId }); enabled: dialog.editable; Accessible.name: qsTr("同步声音片段")
@@ -127,8 +125,8 @@ Dialog {
                 onActiveFocusChanged: if (activeFocus) Qt.callLater(function() { if (syncStates.activeFocus) FocusNavigation.reveal(syncStates) })
                 delegate: ItemDelegate { id: stateRow; required property var modelData; required property int index; width: syncStates.width; highlighted: ListView.isCurrentItem
                     text: modelData.label + "\n" + modelData.message; Accessible.name: text; onClicked: syncStates.currentIndex = index
-                    background: Rectangle { color: stateRow.highlighted ? "#4B4233" : "#27292D"; border.color: stateRow.activeFocus ? "#C49A57" : "transparent" }
-                    contentItem: Label { text: stateRow.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: stateRow.modelData.status === "aligned" ? "#ECEDEF" : "#E6BD74" } }
+                    background: Rectangle { color: stateRow.highlighted ? Theme.selected : Theme.panel; border.color: stateRow.activeFocus ? Theme.accent : "transparent" }
+                    contentItem: Label { text: stateRow.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: stateRow.modelData.status === "aligned" ? Theme.text : Theme.warning } }
             }
             Button { objectName: "previewMulticam"; text: qsTr("预览选段影响"); Accessible.name: text; enabled: dialog.editable; onClicked: dialog.preview() }
             Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: (dialog.impact.notices || []).join("\n") }
@@ -138,15 +136,15 @@ Dialog {
                 onActiveFocusChanged: if (activeFocus) Qt.callLater(function() { if (changes.activeFocus) FocusNavigation.reveal(changes) })
                 delegate: ItemDelegate { id: change; required property var modelData; required property int index; width: changes.width; highlighted: ListView.isCurrentItem
                     Accessible.name: modelData.field + qsTr("；原来：") + modelData.before + qsTr("；操作后：") + modelData.after
-                    background: Rectangle { color: change.highlighted ? "#4B4233" : "#27292D"; border.color: change.activeFocus ? "#C49A57" : "transparent" }
-                    contentItem: Label { text: change.Accessible.name; color: "#ECEDEF"; wrapMode: Text.Wrap; textFormat: Text.PlainText }
+                    background: Rectangle { color: change.highlighted ? Theme.selected : Theme.panel; border.color: change.activeFocus ? Theme.accent : "transparent" }
+                    contentItem: Label { text: change.Accessible.name; color: Theme.text; wrapMode: Text.Wrap; textFormat: Text.PlainText }
                     onClicked: changes.currentIndex = index }
             }
             CheckBox { id: confirm; objectName: "confirmMulticam"; Layout.fillWidth: true; enabled: dialog.editable && Boolean(dialog.impact.canApply)
                 text: qsTr("已核对机位、选段范围、同步声音及本次变更"); Accessible.name: text
                 contentItem: Label { text: parent.text; wrapMode: Text.Wrap; textFormat: Text.PlainText; leftPadding: 40 } }
-            Button { objectName: "applyMulticam"; text: qsTr("确认应用"); Accessible.name: text; enabled: dialog.editable && Boolean(dialog.impact.canApply) && confirm.checked; onClicked: dialog.apply() }
-            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#E6BD74"
+            Button { primaryAction: true; objectName: "applyMulticam"; text: qsTr("确认应用"); Accessible.name: text; enabled: dialog.editable && Boolean(dialog.impact.canApply) && confirm.checked; onClicked: dialog.apply() }
+            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.warning
                 text: dialog.stale ? qsTr("作品已变化，请重新读取并预览。") : dialog.localError }
         }
     }

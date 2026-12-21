@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog; objectName: "sequenceSubtitleStyleDialog"
@@ -20,9 +21,6 @@ Dialog {
     signal playbackRequested(var baseline, int frame)
     title: qsTr("字幕位置、样式与动画"); modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(820, parent.width - 32); height: Math.min(900, parent.height - 32)
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     function invalidate() { impact = ({}); confirm.checked = false; localError = "" }
     function showEditor(value, id) {
         baseline = value; bindingId = id; report = projects.editSequenceSubtitleStyle(value, id); stale = !report.ready
@@ -133,7 +131,7 @@ Dialog {
                     model: (dialog.curve.keys || []).map(function(k) { return k.time.numerator + "/" + k.time.denominator + qsTr(" 秒 · ") + k.value + " · " + k.interpolation })
                     enabled: dialog.editable; onActivated: { var key = dialog.curve.keys[currentIndex]; if (key) { numericValue.text = String(key.value); interpolation.currentIndex = ["linear","hold","smooth"].indexOf(key.interpolation) } } }
             }
-            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#E6BD74"
+            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.warning
                 text: dialog.stale ? qsTr("内容已变化，请重新读取后编辑。") : dialog.report.locked ? qsTr("该字幕关联已锁定。") : dialog.localError || dialog.impact.notice || "" }
             Repeater { model: dialog.impact.changes || []
                 Label { required property var modelData; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
@@ -141,7 +139,7 @@ Dialog {
             CheckBox { id: confirm; objectName: "confirmSubtitleStyle"; text: qsTr("已核对字幕样式修改范围"); Accessible.name: text; enabled: dialog.editable && Boolean(dialog.impact.canApply) }
             Flow { Layout.fillWidth: true; spacing: 6
                 Button { objectName: "previewSubtitleStyle"; text: qsTr("预览修改差异"); Accessible.name: text; enabled: dialog.editable; onClicked: dialog.preview() }
-                Button { objectName: "applySubtitleStyle"; text: qsTr("确认保存样式"); Accessible.name: text; enabled: dialog.editable && confirm.checked && Boolean(dialog.impact.canApply); onClicked: dialog.apply() }
+                Button { primaryAction: true; objectName: "applySubtitleStyle"; text: qsTr("确认保存样式"); Accessible.name: text; enabled: dialog.editable && confirm.checked && Boolean(dialog.impact.canApply); onClicked: dialog.apply() }
                 Button { objectName: "playSubtitleStyle"; text: qsTr("播放已保存字幕"); Accessible.name: text; enabled: !dialog.stale && !dialog.projects.audioIoBusy && Boolean(dialog.report.ready)
                     onClicked: { var value = dialog.baseline; var start = dialog.report.firstFrame || 0; dialog.close(); dialog.playbackRequested(value, start) } }
                 Button { text: qsTr("重新读取"); Accessible.name: text; enabled: !dialog.projects.audioIoBusy; onClicked: dialog.refresh() }

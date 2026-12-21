@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Forge"
 
 ColumnLayout {
     id: editor
@@ -41,8 +42,8 @@ ColumnLayout {
         delegate: ItemDelegate { id: point; required property var modelData; required property int index; width: keyList.width
             highlighted: ListView.isCurrentItem; Accessible.name: qsTr("原素材第 %1 帧，值 %2，%3").arg(modelData.frame).arg(modelData.value)
                 .arg(modelData.interpolation === "hold" ? qsTr("保持") : modelData.interpolation === "smooth" ? qsTr("平滑") : qsTr("线性"))
-            background: Rectangle { color: point.highlighted ? "#4B4233" : "#27292D"; border.color: point.activeFocus ? "#C49A57" : "transparent" }
-            contentItem: Label { text: point.Accessible.name; color: "#ECEDEF"; wrapMode: Text.Wrap; textFormat: Text.PlainText }
+            background: Rectangle { color: point.highlighted ? Theme.selected : Theme.panel; border.color: point.activeFocus ? Theme.accent : "transparent" }
+            contentItem: Label { text: point.Accessible.name; color: Theme.text; wrapMode: Text.Wrap; textFormat: Text.PlainText }
             onClicked: keyList.currentIndex = index
         }
     }
@@ -59,5 +60,5 @@ ColumnLayout {
         Button { objectName: "clearSequenceEffectKeys"; text: qsTr("恢复固定值"); Accessible.name: text; enabled: (editor.curve.keys || []).length > 0
             onClicked: editor.change(editor.curve.value, []) }
     }
-    Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: editor.error; textFormat: Text.PlainText; color: "#E6BD74" }
+    Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: editor.error; textFormat: Text.PlainText; color: Theme.warning }
 }

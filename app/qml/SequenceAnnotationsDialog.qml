@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Forge"
 
 Dialog {
     id: dialog; objectName: "sequenceAnnotationsDialog"
@@ -15,9 +16,6 @@ Dialog {
     title: qsTr("标记、注释与待办")
     modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(880, parent.width - 32); height: Math.min(660, parent.height - 32)
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     function showAnnotations(value) { baseline = value; stale = false; localError = ""; filter.currentIndex = 0; load(); open() }
     function load() { report = projects.editSequenceAnnotations(baseline); localError = report.error || "" }
     function refresh() {
@@ -46,7 +44,7 @@ Dialog {
             ComboBox { id: filter; objectName: "sequenceAnnotationFilter"; Layout.fillWidth: true
                 model: [qsTr("全部"), qsTr("未完成待办"), qsTr("已完成待办")]; Accessible.name: qsTr("标记筛选") }
         }
-        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#FFB4A9"
+        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.error
             text: dialog.stale ? qsTr("作品已变化，请重新读取后操作。") : dialog.localError }
         Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: qsTr("列表获得焦点后可用 ↑／↓ 选择，Enter 编辑。") }
         ListView {
@@ -62,7 +60,7 @@ Dialog {
             delegate: Frame {
                 id: row; required property var modelData; required property int index
                 width: entries.width; height: contents.implicitHeight + 24
-                background: Rectangle { color: "#212327"; border.color: entries.currentIndex === row.index ? "#C49A57" : "#3A3D42"; radius: 4 }
+                background: Rectangle { color: Theme.field; border.color: entries.currentIndex === row.index ? Theme.accent : Theme.border; radius: 4 }
                 ColumnLayout {
                     id: contents; anchors.fill: parent; spacing: 6
                     Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
@@ -90,8 +88,7 @@ Dialog {
     Dialog {
         id: removal; objectName: "removeSequenceAnnotationDialog"; property var item: ({})
         modal: true; parent: Overlay.overlay; anchors.centerIn: parent; title: qsTr("删除标记")
-        width: Math.min(440, parent.width - 32); height: Math.min(260, parent.height - 32); palette: dialog.palette
-        background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
+        width: Math.min(440, parent.width - 32); height: Math.min(260, parent.height - 32)
         contentItem: Label { text: qsTr("删除“%1”？可从当前版本的剪辑历史撤销。").arg(removal.item.title || ""); wrapMode: Text.Wrap; textFormat: Text.PlainText }
         footer: DialogButtonBox {
             Button { text: qsTr("取消"); onClicked: removal.close() }

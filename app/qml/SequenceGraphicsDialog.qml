@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog; objectName: "sequenceGraphicsDialog"
@@ -23,9 +24,6 @@ Dialog {
     signal animationRequested(var baseline, string contentId)
     title: qsTr("图片、标题与图形轨"); modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(820, parent.width - 32); height: Math.min(860, parent.height - 32)
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     function relatedGroups(ids) {
         return (organization.groups || []).filter(function(g) { return g.memberIds.some(function(id) { return ids.indexOf(id) >= 0 }) }).map(function(g) {
             return g.name + " · " + (g.uses || []).map(function(u) { return (u.episodeTitle || "") + " · " + (u.language || "") + " · " + u.versionName + " / " + u.groupName }).join("；")
@@ -175,20 +173,19 @@ Dialog {
             Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: qsTr("标题按纯文字绘制、自动换行，超出文本框时裁切。字体需在本机可用；跨机器时请检查字体和字形。保存基础内容后，可打开动画编辑位置、缩放、旋转和透明度。") }
             Button { objectName: "openGraphicAnimation"; text: qsTr("编辑已保存内容的动画…"); enabled: dialog.editable && Boolean(dialog.clipId)
                 onClicked: dialog.animationRequested(dialog.baseline,dialog.clipId) }
-            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#FFB4A9"; textFormat: Text.PlainText; text: dialog.stale ? qsTr("作品已变化，请重新读取。当前草稿尚未覆盖正式内容。") : dialog.localError }
+            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.error; textFormat: Text.PlainText; text: dialog.stale ? qsTr("作品已变化，请重新读取。当前草稿尚未覆盖正式内容。") : dialog.localError }
         }
     }
     footer: DialogButtonBox {
-        Button { objectName: "saveSequenceGraphic"; text: qsTr("保存内容"); enabled: dialog.editable && Boolean(dialog.currentTrack.id); onClicked: dialog.saveGraphic() }
+        Button { primaryAction: true; objectName: "saveSequenceGraphic"; text: qsTr("保存内容"); enabled: dialog.editable && Boolean(dialog.currentTrack.id); onClicked: dialog.saveGraphic() }
         Button { objectName: "removeSequenceGraphic"; text: qsTr("删除内容…"); enabled: dialog.editable && Boolean(dialog.clipId); onClicked: { removal.track = false; removal.open() } }
         Button { objectName: "refreshSequenceGraphics"; text: qsTr("重新读取"); enabled: !dialog.projects.audioIoBusy; onClicked: dialog.refresh(false) }
         Button { text: qsTr("关闭"); onClicked: dialog.close() }
     }
     Dialog {
         id: removal; objectName: "removeSequenceGraphicDialog"; property bool track: false
-        parent: Overlay.overlay; anchors.centerIn: parent; modal: true; title: qsTr("删除图形内容"); palette: dialog.palette
+        parent: Overlay.overlay; anchors.centerIn: parent; modal: true; title: qsTr("删除图形内容")
         width: Math.min(450, parent.width - 32)
-        background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
         contentItem: Label { wrapMode: Text.Wrap; text: removal.track ? qsTr("删除此轨道及全部图形？其他版本保留，可从历史撤销。") : qsTr("删除此图形片段？其他版本保留，可从历史撤销。") }
         footer: DialogButtonBox {
             Button { text: qsTr("取消"); onClicked: removal.close() }

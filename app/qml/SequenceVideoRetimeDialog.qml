@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog; objectName: "sequenceVideoRetimeDialog"
@@ -17,9 +18,6 @@ Dialog {
     signal previewRequested(var snapshot)
     title: qsTr("画面变速、倒放与定格"); modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(940, parent.width - 32); height: Math.min(900, parent.height - 32)
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     function invalidate() { impact = ({}); if (confirm) confirm.checked = false; localError = "" }
     function chooseClip() {
         sourceIn.text = String(selected.sourceIn || 0); sourceOut.text = String(selected.sourceOut || 0)
@@ -90,17 +88,17 @@ Dialog {
                 Accessible.name: qsTr("时间重映射逐项差异"); ScrollBar.vertical: ScrollBar {}
                 delegate: ItemDelegate { id: row; required property var modelData; required property int index; width: differences.width; highlighted: ListView.isCurrentItem
                     Accessible.name: modelData.field + qsTr("；原来：") + modelData.before + qsTr("；操作后：") + modelData.after
-                    background: Rectangle { color: row.highlighted ? "#4B4233" : "#27292D"; border.color: row.activeFocus ? "#C49A57" : "transparent" }
-                    contentItem: Label { text: row.Accessible.name; color: "#ECEDEF"; wrapMode: Text.Wrap; textFormat: Text.PlainText }
+                    background: Rectangle { color: row.highlighted ? Theme.selected : Theme.panel; border.color: row.activeFocus ? Theme.accent : "transparent" }
+                    contentItem: Label { text: row.Accessible.name; color: Theme.text; wrapMode: Text.Wrap; textFormat: Text.PlainText }
                     onClicked: differences.currentIndex = index
                 }
             }
             CheckBox { id: confirm; objectName: "confirmSequenceVideoRetime"; Layout.fillWidth: true; enabled: dialog.editable && Boolean(dialog.impact.canApply)
                 text: qsTr("已核对片段长度、相邻内容、声音与字幕影响"); Accessible.name: text
                 contentItem: Label { text: parent.text; wrapMode: Text.Wrap; textFormat: Text.PlainText; leftPadding: 40 } }
-            Button { objectName: "applySequenceVideoRetime"; text: qsTr("确认保存播放方式"); Accessible.name: text
+            Button { primaryAction: true; objectName: "applySequenceVideoRetime"; text: qsTr("确认保存播放方式"); Accessible.name: text
                 enabled: dialog.editable && Boolean(dialog.impact.canApply) && confirm.checked; onClicked: dialog.applyEdit() }
-            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#E6BD74"
+            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.warning
                 text: dialog.stale ? qsTr("作品已变化，请重新读取后预览。") : dialog.localError }
         }
     }

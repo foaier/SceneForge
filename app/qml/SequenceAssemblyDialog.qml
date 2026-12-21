@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog; objectName: "sequenceAssemblyDialog"
@@ -23,9 +24,6 @@ Dialog {
     signal saved()
     title: qsTr("复制、插入与替换"); modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(960, parent.width - 32); height: Math.min(900, parent.height - 32)
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     function invalidate() { impact = ({}); if (confirmed) confirmed.checked = false; localError = "" }
     function chooseSource() {
         offset.text = "0"; length.text = selected.id ? String(Number(selected.last) - Number(selected.first)) : "0"
@@ -108,8 +106,8 @@ Dialog {
                     id: scope; required property var modelData; required property int index; width: ripple.width
                     checkable: true; checked: dialog.rippleIds.indexOf(modelData.id) >= 0; highlighted: ListView.isCurrentItem
                     Accessible.name: (checked ? qsTr("已选择；") : qsTr("未选择；")) + modelData.label + (modelData.locked ? qsTr("；已锁定") : "")
-                    background: Rectangle { color: scope.highlighted || scope.checked ? "#4B4233" : "#27292D"; border.color: scope.activeFocus ? "#C49A57" : "transparent" }
-                    contentItem: Label { text: scope.Accessible.name; color: "#ECEDEF"; wrapMode: Text.Wrap; textFormat: Text.PlainText }
+                    background: Rectangle { color: scope.highlighted || scope.checked ? Theme.selected : Theme.panel; border.color: scope.activeFocus ? Theme.accent : "transparent" }
+                    contentItem: Label { text: scope.Accessible.name; color: Theme.text; wrapMode: Text.Wrap; textFormat: Text.PlainText }
                     onClicked: { ripple.currentIndex = index; dialog.chooseRipple(modelData.id) }
                 }
             }
@@ -123,17 +121,17 @@ Dialog {
                 delegate: ItemDelegate {
                     id: row; required property var modelData; required property int index; width: differences.width; highlighted: ListView.isCurrentItem
                     Accessible.name: modelData.field + qsTr("；原来：") + modelData.before + qsTr("；操作后：") + modelData.after
-                    background: Rectangle { color: row.highlighted ? "#4B4233" : "#27292D"; border.color: row.highlighted || row.activeFocus ? "#C49A57" : "transparent" }
-                    contentItem: Label { text: row.Accessible.name; color: "#ECEDEF"; textFormat: Text.PlainText; wrapMode: Text.Wrap }
+                    background: Rectangle { color: row.highlighted ? Theme.selected : Theme.panel; border.color: row.highlighted || row.activeFocus ? Theme.accent : "transparent" }
+                    contentItem: Label { text: row.Accessible.name; color: Theme.text; textFormat: Text.PlainText; wrapMode: Text.Wrap }
                     onClicked: differences.currentIndex = index
                 }
             }
             CheckBox { id: confirmed; objectName: "confirmSequenceAssembly"; Layout.fillWidth: true; enabled: dialog.editable && Boolean(dialog.impact.canApply)
                 text: qsTr("已核对覆盖／让位范围、来源、分组和字幕影响"); Accessible.name: text
                 contentItem: Label { text: parent.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; leftPadding: 40 } }
-            Button { objectName: "applySequenceAssembly"; text: qsTr("确认应用"); Accessible.name: text
+            Button { primaryAction: true; objectName: "applySequenceAssembly"; text: qsTr("确认应用"); Accessible.name: text
                 enabled: dialog.editable && Boolean(dialog.impact.canApply) && confirmed.checked; onClicked: dialog.applyAssembly() }
-            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#E6BD74"
+            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.warning
                 text: dialog.stale ? qsTr("作品已变化，请重新读取；旧预览不能写入。") : dialog.localError }
         }
     }

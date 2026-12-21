@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog; objectName: "sequenceSubtitleDialog"
@@ -19,9 +20,6 @@ Dialog {
     title: qsTr("字幕与剪辑关联")
     modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(780, parent.width - 32); height: Math.min(740, parent.height - 32)
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     function selectedBinding() { return binding.currentIndex > 0 ? baseline.sequence.subtitleBindings[binding.currentIndex - 1] : null }
     function relatedGroups() {
         var item = selectedBinding()
@@ -123,7 +121,7 @@ Dialog {
             Label { text: qsTr("字幕来源（本集同语言或所选关联的原复用来源）") }
             ComboBox { id: track; objectName: "sequenceSubtitleTrack"; Layout.fillWidth: true; Accessible.name: qsTr("字幕来源轨")
                 enabled: !dialog.stale; onActivated: { sourceIn.text = "0"; sourceOut.text = String(dialog.trackEnd()) } }
-            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#E6BD74"
+            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.warning
                 visible: Boolean(dialog.trackChoices[track.currentIndex] && dialog.trackChoices[track.currentIndex].externalSource)
                 text: qsTr("此字幕来自其他分集或使用不同语言。下方的源时间以所选字幕来源的零点为准；确认只建立到当前版本的新映射，保留原文，不自动翻译。") }
             Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: qsTr("源起点毫秒（包含）") }
@@ -132,26 +130,25 @@ Dialog {
             TextField { id: sourceOut; objectName: "sequenceSubtitleOut"; Layout.fillWidth: true; Accessible.name: qsTr("字幕源结束毫秒"); enabled: !dialog.stale }
             Label { text: qsTr("放入序列的起点采样（48 kHz）") }
             TextField { id: start; objectName: "sequenceSubtitleStart"; Layout.fillWidth: true; Accessible.name: qsTr("字幕在序列的起点采样"); enabled: !dialog.stale }
-            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#E6BD74"; textFormat: Text.PlainText
+            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.warning; textFormat: Text.PlainText
                 text: dialog.stale ? qsTr("内容已变化，请重新打开；本次草稿未写入。") : dialog.localError || dialog.info.error || "" }
             Repeater {
                 model: dialog.info.selection ? dialog.info.selection.issues : []
-                Label { required property var modelData; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#E6BD74"; text: modelData.message }
+                Label { required property var modelData; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.warning; text: modelData.message }
             }
         }
     }
     footer: DialogButtonBox {
         Button { objectName: "openSubtitleStyle"; text: qsTr("位置、样式与动画…"); Accessible.name: text; enabled: !dialog.stale && binding.currentIndex > 0 && !dialog.projects.audioIoBusy
             onClicked: { var item = dialog.selectedBinding(); var value = dialog.baseline; dialog.close(); dialog.editStyle(value, item.id) } }
-        Button { objectName: "saveSequenceSubtitleBinding"; text: qsTr("确认当前修订与映射"); enabled: !dialog.stale && !dialog.projects.audioIoBusy; onClicked: dialog.save() }
+        Button { primaryAction: true; objectName: "saveSequenceSubtitleBinding"; text: qsTr("确认当前修订与映射"); enabled: !dialog.stale && !dialog.projects.audioIoBusy; onClicked: dialog.save() }
         Button { objectName: "removeSequenceSubtitleBinding"; text: qsTr("移除关联…"); enabled: !dialog.stale && binding.currentIndex > 0 && !dialog.projects.audioIoBusy; onClicked: removeConfirmation.open() }
         Button { text: qsTr("关闭"); onClicked: dialog.close() }
     }
     Dialog {
         id: removeConfirmation; objectName: "removeSequenceSubtitleConfirmation"
         parent: Overlay.overlay; anchors.centerIn: parent; modal: true; closePolicy: Popup.CloseOnEscape; title: qsTr("移除字幕关联")
-        width: Math.min(440, parent.width - 32); height: Math.min(220, parent.height - 32); palette: dialog.palette
-        background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
+        width: Math.min(440, parent.width - 32); height: Math.min(220, parent.height - 32)
         contentItem: Label { text: qsTr("只移除当前剪辑中的这条字幕关联，独立字幕、录音和其他剪辑版本仍保留。"); wrapMode: Text.Wrap }
         footer: DialogButtonBox {
             Button { text: qsTr("取消"); onClicked: removeConfirmation.close() }

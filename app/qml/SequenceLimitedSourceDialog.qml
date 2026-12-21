@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog; objectName: "sequenceLimitedSourceDialog"
@@ -10,9 +11,6 @@ Dialog {
     title: qsTr("确认素材处理限制")
     modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(690, parent.width - 32); height: Math.min(670, parent.height - 32)
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     function showReview() { token = sources.reviewToken; accepted.checked = false; open() }
     onClosed: { if (sources.status === "confirmation_required") sources.clearReview() }
     Connections {

@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog
@@ -36,10 +37,6 @@ Dialog {
     anchors.centerIn: parent
     width: Math.min(820, parent.width - 32)
     height: Math.min(790, parent.height - 32)
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    palette.placeholderText: "#A5A8AE"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
 
     ListModel { id: rateChoices }
     readonly property var dimensionChoices: [
@@ -157,10 +154,14 @@ Dialog {
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
+                    color: Theme.secondary
                     text: qsTr("导出前会重新核验当前剪辑版本、每个原素材及其完整时间范围。支持 MP4/H.264 + AAC，或 MOV/ProRes 422 HQ、DNxHR HQX + 24 位 PCM；成片经独立完整解码后发布。所有输出为 Rec.709 SDR，母版不恢复原始细节或原生 HDR。")
                 }
+                Label { text: qsTr("交付与编码"); font.pixelSize: 15; font.weight: Font.DemiBold }
                 GridLayout {
                     Layout.fillWidth: true
+                    rowSpacing: 8
+                    columnSpacing: 14
                     columns: 2
                     Label { text: qsTr("发布准备预设") }
                     ComboBox {
@@ -250,7 +251,8 @@ Dialog {
                 }
                 ColumnLayout {
                     Layout.fillWidth: true; enabled: dialog.settingsEditable
-                    Label { text: qsTr("交付约定与来源标识"); font.bold: true }
+                    Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
+                    Label { text: qsTr("交付约定与来源标识"); font.pixelSize: 15; font.weight: Font.DemiBold }
                     CheckBox { id: requiredFileLabel; objectName: "exportRequiredFileLabel"; text: qsTr("交付约定要求文件内来源标识"); onToggled: dialog.updatePlan() }
                     CheckBox { id: requiredVisibleLabel; objectName: "exportRequiredVisibleLabel"; text: qsTr("交付约定要求画面可见提示"); onToggled: dialog.updatePlan() }
                     TextField { id: labelRequirementSource; objectName: "exportLabelRequirementSource"; Layout.fillWidth: true
@@ -268,7 +270,7 @@ Dialog {
                             text: modelData.source + " · " + modelData.version + "\n" + modelData.reason }
                     }
                     Repeater { model: (dialog.deliveryWorkspace.labels || {}).credentialLosses || []
-                        Label { required property var modelData; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#E9C477"
+                        Label { required property var modelData; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.warning
                             text: modelData.title + "：" + modelData.message }
                     }
                 }
@@ -298,11 +300,12 @@ Dialog {
                     Layout.fillWidth: true
                     visible: !dialog.planReady && Boolean(planView.error)
                     wrapMode: Text.Wrap
-                    color: "#E6BD74"
+                    color: Theme.warning
                     text: planView.error || ""
                 }
                 Button {
                     objectName: "prepareSequenceExport"
+                    primaryAction: true
                     text: qsTr("读取并核验完整来源")
                     Accessible.name: text
                     visible: dialog.settingsEditable && dialog.planReady
@@ -314,7 +317,7 @@ Dialog {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
                     textFormat: Text.PlainText
-                    color: exporter.status === "failed" || exporter.status === "stale" ? "#E6BD74" : "#ECEDEF"
+                    color: exporter.status === "failed" || exporter.status === "stale" ? Theme.warning : Theme.text
                     text: exporter.message || ""
                 }
                 ProgressBar {
@@ -381,7 +384,7 @@ Dialog {
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
                             textFormat: Text.PlainText
-                            color: modelData.requiresConfirmation ? "#E6BD74" : "#ECEDEF"
+                            color: modelData.requiresConfirmation ? Theme.warning : Theme.text
                             text: qsTr("%1 · %2\n%3")
                                 .arg(modelData.sourceName).arg(modelData.statusLabel).arg(modelData.description || "")
                         }
@@ -390,7 +393,7 @@ Dialog {
                         Layout.fillWidth: true
                         visible: Boolean(compatibility.requiresConfirmation)
                         wrapMode: Text.Wrap
-                        color: "#E6BD74"
+                        color: Theme.warning
                         text: qsTr("有限支持来源必须逐项查看上方属性和处理限制。确认仅绑定当前原件摘要、版本修订和本次输出规格。")
                     }
                     CheckBox {
@@ -416,7 +419,7 @@ Dialog {
                     }
                     Repeater {
                         model: planView.notices || []
-                        delegate: Label { required property var modelData; Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#E6BD74"; text: "• " + modelData }
+                        delegate: Label { required property var modelData; Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.warning; text: "• " + modelData }
                     }
                     CheckBox {
                         id: exportAcknowledgement

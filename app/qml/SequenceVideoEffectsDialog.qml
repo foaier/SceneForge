@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog; objectName: "sequenceVideoEffectsDialog"
@@ -31,9 +32,6 @@ Dialog {
     signal playbackRequested(var baseline)
     title: qsTr("画面效果与关键帧"); modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(940, parent.width - 32); height: Math.min(940, parent.height - 32)
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     function invalidate() { impact = ({}); if (confirm) confirm.checked = false; localError = "" }
     function chooseClip() { effects = JSON.parse(JSON.stringify(selectedClip.effects || [])); effectList.currentIndex = effects.length ? 0 : -1; invalidate() }
     function showEditor(value) {
@@ -145,21 +143,21 @@ Dialog {
             }
             Button { objectName: "previewSequenceVideoEffects"; text: qsTr("预览效果修改差异"); Accessible.name: text; enabled: dialog.editable && Boolean(dialog.selectedClip.id); onClicked: dialog.preview() }
             Label { Layout.fillWidth: true; wrapMode: Text.Wrap; visible: Boolean(dialog.impact.ready); text: (dialog.impact.notices || []).join("\n"); textFormat: Text.PlainText }
-            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; visible: Boolean(dialog.impact.motionWarning); color: "#E6BD74"; textFormat: Text.PlainText
+            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; visible: Boolean(dialog.impact.motionWarning); color: Theme.warning; textFormat: Text.PlainText
                 text: (dialog.impact.motionWarning || "") + qsTr(" 保存可以保留待修复内容；完成修复或关闭该效果前，无法预览或输出画面。") }
             ListView { id: differences; Layout.fillWidth: true; Layout.preferredHeight: 150; visible: Boolean(dialog.impact.ready); model: dialog.impact.changes || []; clip: true
                 activeFocusOnTab: true; keyNavigationEnabled: true; Accessible.name: qsTr("效果逐项差异"); ScrollBar.vertical: ScrollBar {}
                 delegate: ItemDelegate { id: difference; required property var modelData; required property int index; width: differences.width; highlighted: ListView.isCurrentItem
                     Accessible.name: modelData.field + qsTr("；原来：") + modelData.before + qsTr("；之后：") + modelData.after
-                    background: Rectangle { color: difference.highlighted ? "#4B4233" : "#27292D"; border.color: difference.activeFocus ? "#C49A57" : "transparent" }
-                    contentItem: Label { text: difference.Accessible.name; color: "#ECEDEF"; wrapMode: Text.Wrap; textFormat: Text.PlainText }
+                    background: Rectangle { color: difference.highlighted ? Theme.selected : Theme.panel; border.color: difference.activeFocus ? Theme.accent : "transparent" }
+                    contentItem: Label { text: difference.Accessible.name; color: Theme.text; wrapMode: Text.Wrap; textFormat: Text.PlainText }
                     onClicked: differences.currentIndex = index }
             }
             CheckBox { id: confirm; objectName: "confirmSequenceVideoEffects"; text: qsTr("已核对效果顺序、原素材范围及关键帧"); Accessible.name: text
                 Layout.fillWidth: true; enabled: dialog.editable && Boolean(dialog.impact.canApply)
                 contentItem: Label { text: parent.text; wrapMode: Text.Wrap; leftPadding: 40 } }
-            Button { objectName: "applySequenceVideoEffects"; text: qsTr("确认保存效果"); Accessible.name: text; enabled: dialog.editable && !dialog.projects.audioIoBusy && Boolean(dialog.impact.canApply) && confirm.checked; onClicked: dialog.applyEffects() }
-            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#E6BD74"; text: dialog.stale ? qsTr("作品已变化，请重新读取；旧效果窗口不能覆盖新修订。") : dialog.localError }
+            Button { primaryAction: true; objectName: "applySequenceVideoEffects"; text: qsTr("确认保存效果"); Accessible.name: text; enabled: dialog.editable && !dialog.projects.audioIoBusy && Boolean(dialog.impact.canApply) && confirm.checked; onClicked: dialog.applyEffects() }
+            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.warning; text: dialog.stale ? qsTr("作品已变化，请重新读取；旧效果窗口不能覆盖新修订。") : dialog.localError }
         }
     }
     footer: DialogButtonBox {

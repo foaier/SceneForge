@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog; objectName: "sequenceAnnotationDialog"
@@ -19,9 +20,6 @@ Dialog {
     title: annotationId.length ? qsTr("编辑标记") : qsTr("添加标记")
     closePolicy: Popup.CloseOnEscape
     onOpened: heading.forceActiveFocus()
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     function showAnnotation(value, item) {
         baseline = value; annotationId = item.id || ""; stale = false; localError = ""
         kind.currentIndex = Math.max(0, ["marker", "note", "todo"].indexOf(item.kind || "marker"))
@@ -74,12 +72,12 @@ Dialog {
                 Accessible.name: qsTr("标记说明"); enabled: dialog.editable }
             CheckBox { id: completed; objectName: "annotationCompleted"; text: qsTr("待办已完成"); Accessible.name: text
                 enabled: dialog.editable && kind.currentIndex === 2 }
-            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#FFB4A9"
+            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.error
                 text: dialog.stale ? qsTr("作品已变化，请关闭此窗口并重新读取。草稿不会覆盖新内容。") : dialog.localError }
         }
     }
     footer: DialogButtonBox {
-        Button { objectName: "saveSequenceAnnotation"; text: qsTr("保存"); enabled: dialog.editable
+        Button { primaryAction: true; objectName: "saveSequenceAnnotation"; text: qsTr("保存"); enabled: dialog.editable
             onClicked: {
                 if (dialog.projects.saveEditSequenceAnnotation(dialog.baseline, dialog.annotationId, dialog.values())) { dialog.saved(); dialog.close() }
                 else dialog.localError = dialog.projects.errorMessage

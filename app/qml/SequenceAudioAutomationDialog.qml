@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog; objectName: "sequenceAudioAutomationDialog"
@@ -21,9 +22,6 @@ Dialog {
     signal playbackRequested(var baseline)
     title: qsTr("声音自动化"); modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(800, parent.width - 32); height: Math.min(880, parent.height - 32)
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     function invalidate() { impact = ({}); confirm.checked = false; localError = "" }
     function loadParameter() { numericValue.text = String(curve.value); keys.currentIndex = -1; interpolation.currentIndex = 0 }
     function loadTarget() {
@@ -226,8 +224,8 @@ Dialog {
                     contentItem: Label { text: parent.Accessible.name; wrapMode: Text.Wrap; textFormat: Text.PlainText } }
             }
             CheckBox { id: confirm; objectName: "confirmAudioAutomation"; text: qsTr("已核对声音参数和关键点"); Accessible.name: text; enabled: dialog.editable && Boolean(dialog.impact.canApply) }
-            Button { objectName: "applyAudioAutomation"; text: qsTr("确认保存声音自动化"); Accessible.name: text; enabled: dialog.editable && Boolean(dialog.impact.canApply) && confirm.checked; onClicked: dialog.apply() }
-            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#E6BD74"; text: dialog.stale ? qsTr("作品已变化，请重新读取；草稿未写入正式内容。") : dialog.localError }
+            Button { primaryAction: true; objectName: "applyAudioAutomation"; text: qsTr("确认保存声音自动化"); Accessible.name: text; enabled: dialog.editable && Boolean(dialog.impact.canApply) && confirm.checked; onClicked: dialog.apply() }
+            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.warning; text: dialog.stale ? qsTr("作品已变化，请重新读取；草稿未写入正式内容。") : dialog.localError }
         }
     }
     footer: DialogButtonBox {

@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog; objectName: "sequenceClipDialog"
@@ -21,9 +22,6 @@ Dialog {
     modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(650, parent.width - 32); height: Math.min(650, parent.height - 32)
     title: qsTr("调整剪辑片段")
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     function showClip(state, value, type, frame, trackName) {
         baseline = state; clipData = value; mediaType = type; localError = ""
         reviewFrame = Number.isFinite(frame) && Math.floor(frame) === frame ? frame : -1
@@ -130,11 +128,11 @@ Dialog {
                 Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
                 text: qsTr("对白避让沿用关联声音条目的设置，可在“音乐与音效”中调整。开启后，遇到本剪辑未静音的对白片段时降至 25%，前后各过渡 20 毫秒；仍需试听确认清晰度。")
             }
-            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#FFB4A9"; text: dialog.localError; visible: text.length > 0 }
+            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.error; text: dialog.localError; visible: text.length > 0 }
         }
     }
     footer: DialogButtonBox {
-        Button { objectName: "saveSequenceClip"; text: qsTr("保存调整"); enabled: !dialog.projects.audioIoBusy; onClicked: dialog.save() }
+        Button { primaryAction: true; objectName: "saveSequenceClip"; text: qsTr("保存调整"); enabled: !dialog.projects.audioIoBusy; onClicked: dialog.save() }
         Button { text: qsTr("取消"); onClicked: dialog.close() }
     }
 }

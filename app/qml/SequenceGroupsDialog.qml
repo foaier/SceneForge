@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog; objectName: "sequenceGroupsDialog"
@@ -22,9 +23,6 @@ Dialog {
     modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(980, parent.width - 32); height: Math.min(850, parent.height - 32)
     closePolicy: Popup.CloseOnEscape
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     function showGroups(value) { baseline = value; stale = false; localError = ""; load(""); open() }
     function load(id) {
         report = projects.editSequenceGroups(baseline); localError = report.error || ""
@@ -122,7 +120,7 @@ Dialog {
                 Accessible.name: text; enabled: dialog.editable }
             Flow {
                 Layout.fillWidth: true; spacing: 8
-                Button { objectName: "saveSequenceGroup"; text: qsTr("保存分组"); Accessible.name: text; enabled: dialog.editable && groupConfirm.checked; onClicked: dialog.save() }
+                Button { primaryAction: true; objectName: "saveSequenceGroup"; text: qsTr("保存分组"); Accessible.name: text; enabled: dialog.editable && groupConfirm.checked; onClicked: dialog.save() }
                 Button { objectName: "removeSequenceGroup"; text: qsTr("解散分组…"); Accessible.name: text
                     enabled: dialog.editable && !dialog.dirty && Boolean(dialog.selectedGroup.id); onClicked: removal.open() }
             }
@@ -140,7 +138,7 @@ Dialog {
                     dialog.reusePreview = dialog.projects.previewReuseEditSequenceGroup(dialog.baseline, source.versionId, source.groupId, reuseFrame.text)
                     reuseConfirm.checked = false
                 } }
-            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#E6BD74"
+            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.warning
                 text: dialog.reusePreview.error || (dialog.reusePreview.notices || []).join("\n") }
             Label { visible: Boolean(dialog.reusePreview.ready); text: qsTr("复用差异 %1 项").arg((dialog.reusePreview.changes || []).length) }
             ListView {
@@ -158,14 +156,14 @@ Dialog {
             }
             CheckBox { id: reuseConfirm; objectName: "confirmSequenceReuse"; text: qsTr("已核对新增轨道、范围和版本，仅应用到当前版本")
                 Accessible.name: text; enabled: dialog.editable && Boolean(dialog.reusePreview.ready) }
-            Button { objectName: "applySequenceReuse"; text: qsTr("确认复用"); Accessible.name: text
+            Button { primaryAction: true; objectName: "applySequenceReuse"; text: qsTr("确认复用"); Accessible.name: text
                 enabled: dialog.editable && Boolean(dialog.reusePreview.ready) && reuseConfirm.checked
                 onClicked: {
                     var source = reuseChoice.model[reuseChoice.currentIndex]
                     if (dialog.projects.applyReuseEditSequenceGroup(dialog.baseline, source.versionId, source.groupId, reuseFrame.text, true)) { dialog.refresh(); dialog.saved() }
                     else dialog.localError = dialog.projects.errorMessage
                 } }
-            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#FFB4A9"
+            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.error
                 text: dialog.stale ? qsTr("作品已变化，请重新读取后操作。当前草稿未写入。") : dialog.localError }
         }
     }
@@ -176,7 +174,7 @@ Dialog {
     }
     Dialog {
         id: removal; objectName: "removeSequenceGroupDialog"; modal: true; parent: dialog.parent; anchors.centerIn: parent
-        title: qsTr("解散分组"); width: Math.min(440, parent.width - 32); palette: dialog.palette
+        title: qsTr("解散分组"); width: Math.min(440, parent.width - 32)
         implicitHeight: 220
         contentItem: Label { text: qsTr("仅解散当前分组。片段、字幕关联和其他版本保留，可从剪辑历史撤销。"); wrapMode: Text.Wrap }
         footer: DialogButtonBox {
