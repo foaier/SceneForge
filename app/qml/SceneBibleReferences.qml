@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Forge"
 
 ColumnLayout {
     id: root
@@ -96,8 +97,8 @@ ColumnLayout {
                     property bool expanded: false
                     Layout.fillWidth: true
                     implicitHeight: content.implicitHeight + 16
-                    color: "#1E2023"
-                    border.color: "#3A3D42"
+                    color: Theme.field
+                    border.color: Theme.border
                     radius: 4
                     ColumnLayout {
                         id: content
@@ -115,7 +116,7 @@ ColumnLayout {
                                 contentItem: Text {
                                     text: selection.text
                                     textFormat: Text.PlainText
-                                    color: "#ECEDEF"
+                                    color: Theme.text
                                     leftPadding: selection.indicator.width + selection.spacing
                                     verticalAlignment: Text.AlignVCenter
                                     wrapMode: Text.Wrap
@@ -123,7 +124,7 @@ ColumnLayout {
                                 onToggled: root.toggle(card.modelData.id, checked)
                                 onActiveFocusChanged: if (activeFocus) root.reveal(this)
                             }
-                            Label { text: root.statusLabel(card.modelData.certaintyStatus); color: "#A5A8AE" }
+                            Label { text: root.statusLabel(card.modelData.certaintyStatus); color: Theme.secondary }
                             Button {
                                 objectName: "sceneBibleDetails_" + card.modelData.id
                                 text: card.expanded ? qsTr("收起") : qsTr("查看设定")
@@ -138,7 +139,7 @@ ColumnLayout {
                             text: root.description(card.modelData)
                             textFormat: Text.PlainText
                             wrapMode: Text.Wrap
-                            color: "#ECEDEF"
+                            color: Theme.text
                         }
                     }
                 }

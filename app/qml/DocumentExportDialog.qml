@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
+import "Forge"
 
 Dialog {
     id: dialog
@@ -22,14 +23,6 @@ Dialog {
     anchors.centerIn: parent
     width: Math.min(1000, parent.width - 32)
     height: Math.min(760, parent.height - 32)
-    palette.window: "#27292D"
-    palette.windowText: "#ECEDEF"
-    palette.text: "#ECEDEF"
-    palette.base: "#1E2023"
-    palette.button: "#303338"
-    palette.buttonText: "#ECEDEF"
-    palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
 
     function options() {
         return { format: formatKey, template: ["short_drama", "screenplay", "plain"][templateSelector.currentIndex],
@@ -304,8 +297,8 @@ Dialog {
                         wrapMode: TextEdit.Wrap
                         textFormat: TextEdit.PlainText
                         background: Rectangle {
-                            color: "#1E2023"
-                            border.color: previewText.activeFocus ? "#A4C8FF" : "#3A3D42"
+                            color: Theme.field
+                            border.color: previewText.activeFocus ? "#A4C8FF" : Theme.border
                             border.width: previewText.activeFocus ? 2 : 1
                         }
                         Accessible.name: qsTr("实际交付文字预览，分页以生成文件为准")
@@ -355,7 +348,7 @@ Dialog {
                 id: saveButton
                 objectName: "saveDocumentExport"
                 text: qsTr("选择位置并导出")
-                highlighted: true
+                primaryAction: true
                 enabled: dialog.exporter.canExport && !dialog.dirty
                 onClicked: outputDialog.open()
             }

@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog; objectName: "mediaSupportDialog"
@@ -20,9 +21,6 @@ Dialog {
     title: qsTr("媒体属性与支持范围")
     modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(850, parent.width - 32); height: Math.min(850, parent.height - 32)
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     function showSupport(state, assetId) {
         if (capabilities.busy) return
         capabilities.reset(); baseline = state; stale = false; selectedStream = -1
@@ -92,7 +90,7 @@ Dialog {
                     Button { objectName: "openMediaProcessing"; visible: Boolean(dialog.processor); Layout.fillWidth: true
                         text: qsTr("打开独立媒体处理…"); Accessible.name: text; onClicked: mediaProcessingDialog.showProcessor() }
                     Label { objectName: "mediaSupportMessage"; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
-                        color: dialog.stale ? "#E6BD74" : "#ECEDEF"
+                        color: dialog.stale ? Theme.warning : Theme.text
                         text: dialog.stale ? qsTr("作品已变化，请关闭并重新打开检查。") : dialog.capabilities.message }
                     ColumnLayout {
                         Layout.fillWidth: true; visible: dialog.currentReport
@@ -101,7 +99,7 @@ Dialog {
                         Repeater {
                             model: dialog.currentReport ? (dialog.capabilities.report.facts || []) : []
                             delegate: Label { required property var modelData; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
-                                text: modelData.label + "：" + modelData.value; color: modelData.known ? "#ECEDEF" : "#E6BD74" }
+                                text: modelData.label + "：" + modelData.value; color: modelData.known ? Theme.text : Theme.warning }
                         }
                         Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: qsTr("已核验的独立媒体操作：视频可按完整解码顺序指定帧号提取 PNG（不应用方向矩阵或序列效果）；声音可提取为完整浮点 WAV，保留原采样率、声道和实际解码样本（可能包含编码填充）。每个来源最多 2 GiB；输出分别最多 512 MiB／1 GiB。输出附有同名来源及登记授权摘要 JSON；写入新文件，不覆盖原件或已有结果。") }
                         RowLayout {
@@ -113,7 +111,7 @@ Dialog {
                             Button { objectName: "extractMediaAudio"; text: qsTr("提取完整声音 WAV…"); enabled: dialog.capabilities.report.mediaType === "audio" && !dialog.extraction.busy
                                 onClicked: audioSave.open() }
                         }
-                        Label { Layout.fillWidth: true; visible: dialog.extraction.message.length > 0; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: dialog.extraction.message; color: dialog.extraction.status === "failed" ? "#FFB4A9" : "#ECEDEF" }
+                        Label { Layout.fillWidth: true; visible: dialog.extraction.message.length > 0; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: dialog.extraction.message; color: dialog.extraction.status === "failed" ? Theme.error : Theme.text }
                         Repeater {
                             model: dialog.currentReport ? (dialog.capabilities.report.operations || []) : []
                             delegate: Label { required property var modelData; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText

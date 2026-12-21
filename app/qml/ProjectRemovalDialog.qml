@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
+import "Forge"
 
 Dialog {
     id: dialog
@@ -26,14 +27,6 @@ Dialog {
     width: Math.min(700, parent.width - 32)
     height: Math.min(540, parent.height - 32)
     closePolicy: Popup.NoAutoClose
-    palette.window: "#27292D"
-    palette.windowText: "#ECEDEF"
-    palette.text: "#ECEDEF"
-    palette.base: "#1E2023"
-    palette.button: "#303338"
-    palette.buttonText: "#ECEDEF"
-    palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
 
     function startBackup(destination) {
         showRemovalResult = false
@@ -189,7 +182,7 @@ Dialog {
                     visible: dialog.projects.errorMessage.length > 0
                     text: dialog.projects.errorMessage
                     textFormat: Text.PlainText
-                    color: "#F0C4C1"
+                    color: Theme.error
                     wrapMode: Text.Wrap
                 }
                 Label {

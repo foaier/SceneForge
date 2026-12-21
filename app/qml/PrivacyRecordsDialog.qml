@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog
@@ -17,11 +18,6 @@ Dialog {
     modal: true; focus: true; closePolicy: Popup.CloseOnEscape
     parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(880, parent.width - 32); height: Math.min(800, parent.height - 32)
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    palette.placeholderText: "#A5A8AE"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
-    header: Label { textFormat: Text.PlainText; text: dialog.title; padding: 12; font.pixelSize: 18; color: "#ECEDEF" }
     function refresh() {
         records = projects.externalSendRecords; selectedIds = []; selectedRecord = ({}); cleanupPreview = ({}); localError = ""; confirmed.checked = false
     }
@@ -51,14 +47,14 @@ Dialog {
     }
     contentItem: ColumnLayout {
         spacing: 8
-        Label { textFormat: Text.PlainText; Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#A5A8AE"
+        Label { textFormat: Text.PlainText; Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.secondary
             text: qsTr("记录默认随作品保留。撤销服务授权只阻止后续发送；清理本地记录或删除作品不会自动删除服务端副本。") }
-        Label { textFormat: Text.PlainText; Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#F2B8B5"; text: dialog.localError; visible: text.length > 0; Accessible.name: text }
+        Label { textFormat: Text.PlainText; Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.error; text: dialog.localError; visible: text.length > 0; Accessible.name: text }
         ScrollView {
             id: scroll; Layout.fillWidth: true; Layout.fillHeight: true; contentWidth: availableWidth; clip: true
             ColumnLayout {
                 width: scroll.availableWidth; spacing: 8
-                Label { textFormat: Text.PlainText; text: qsTr("本作品共 %1 条外部服务任务记录").arg(dialog.records.length); color: "#ECEDEF" }
+                Label { textFormat: Text.PlainText; text: qsTr("本作品共 %1 条外部服务任务记录").arg(dialog.records.length); color: Theme.text }
                 Repeater {
                     model: dialog.records
                     RowLayout {
@@ -67,38 +63,38 @@ Dialog {
                         CheckBox { objectName: "privacySelect_" + parent.modelData.id; text: qsTr("选择清理"); Accessible.name: qsTr("选择清理 %1").arg(parent.modelData.service)
                             checked: dialog.selectedIds.indexOf(parent.modelData.id) >= 0
                             onToggled: dialog.choose(parent.modelData.id, checked) }
-                        Label { textFormat: Text.PlainText; Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#ECEDEF"; text: parent.modelData.service + " · " + dialog.operationName(parent.modelData.purpose) + "\n" + (parent.modelData.attemptedAt || parent.modelData.createdAt) }
+                        Label { textFormat: Text.PlainText; Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.text; text: parent.modelData.service + " · " + dialog.operationName(parent.modelData.purpose) + "\n" + (parent.modelData.attemptedAt || parent.modelData.createdAt) }
                         Button { text: qsTr("查看范围"); objectName: "privacyInspect_" + parent.modelData.id; onClicked: dialog.selectedRecord = parent.modelData }
                     }
                 }
-                Label { textFormat: Text.PlainText; visible: !!dialog.selectedRecord.id; Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; color: "#ECEDEF"
+                Label { textFormat: Text.PlainText; visible: !!dialog.selectedRecord.id; Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; color: Theme.text
                     text: qsTr("服务：%1\n地址：%2\n用途：%3\n%4").arg(dialog.selectedRecord.service || "").arg(dialog.selectedRecord.endpoint || "").arg(dialog.operationName(dialog.selectedRecord.purpose || "")).arg(dialog.selectedRecord.timeNotice || "") }
                 Repeater {
                     model: dialog.selectedRecord.sources || []
-                    Label { textFormat: Text.PlainText; required property var modelData; Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; color: "#A5A8AE"
+                    Label { textFormat: Text.PlainText; required property var modelData; Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; color: Theme.secondary
                         text: qsTr("范围：%1 · %2").arg(modelData.title || modelData.name || modelData.type || qsTr("已选内容")).arg(modelData.id || "") }
                 }
-                Label { textFormat: Text.PlainText; visible: !!dialog.selectedRecord.id; Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; color: "#A5A8AE"
+                Label { textFormat: Text.PlainText; visible: !!dialog.selectedRecord.id; Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; color: Theme.secondary
                     text: qsTr("参考资产：%1").arg((dialog.selectedRecord.referenceAssetIds || []).join("、") || qsTr("未记录独立参考资产")) }
-                Label { textFormat: Text.PlainText; visible: !!dialog.selectedRecord.id; text: qsTr("发送请求正文"); color: "#ECEDEF" }
+                Label { textFormat: Text.PlainText; visible: !!dialog.selectedRecord.id; text: qsTr("发送请求正文"); color: Theme.text }
                 TextArea { objectName: "privacyRequestText"; visible: !!dialog.selectedRecord.id; Layout.fillWidth: true; Layout.preferredHeight: 140
                     readOnly: true; selectByMouse: true; wrapMode: TextEdit.Wrap; text: dialog.selectedRecord.requestText || ""; Accessible.name: qsTr("发送请求正文，只读")
                     Keys.priority: Keys.BeforeItem
                     Keys.onTabPressed: event => { FocusNavigation.advance(this, true); event.accepted = true }
                     Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true } }
-                Label { textFormat: Text.PlainText; visible: !!dialog.selectedRecord.id; Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; color: "#A5A8AE"
+                Label { textFormat: Text.PlainText; visible: !!dialog.selectedRecord.id; Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; color: Theme.secondary
                     text: qsTr("发送指令：%1\n服务资料：%2").arg(dialog.selectedRecord.systemInstruction || qsTr("无")).arg(dialog.selectedRecord.dataHandling || qsTr("未知")) }
                 Button { objectName: "privacyPreviewCleanup"; text: qsTr("核对所选清理范围"); enabled: dialog.selectedIds.length > 0
                     onClicked: { dialog.cleanupPreview = dialog.projects.previewSendRecordCleanup(dialog.selectedIds); confirmed.checked = false; dialog.localError = dialog.cleanupPreview.ready ? "" : dialog.cleanupPreview.error } }
-                Label { textFormat: Text.PlainText; visible: !!dialog.cleanupPreview.ready; Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#E9C477"; text: dialog.cleanupPreview.notice || "" }
+                Label { textFormat: Text.PlainText; visible: !!dialog.cleanupPreview.ready; Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.warning; text: dialog.cleanupPreview.notice || "" }
                 Repeater {
                     model: dialog.cleanupPreview.records || []
-                    Label { textFormat: Text.PlainText; required property var modelData; Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; color: "#ECEDEF"
+                    Label { textFormat: Text.PlainText; required property var modelData; Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; color: Theme.text
                         text: qsTr("将清理：%1 · %2 · %3（候选内容 %4 字符）").arg(modelData.service).arg(dialog.operationName(modelData.purpose)).arg(modelData.createdAt).arg(modelData.candidateCharacters) }
                 }
                 CheckBox { id: confirmed; objectName: "privacyCleanupConsent"; visible: !!dialog.cleanupPreview.ready
                     text: qsTr("确认清理上述本地记录及其任务候选，了解服务端副本不会因此删除")
-                    Layout.fillWidth: true; contentItem: Label { textFormat: Text.PlainText; text: confirmed.text; wrapMode: Text.Wrap; leftPadding: confirmed.indicator.width + confirmed.spacing; color: "#ECEDEF" } }
+                    Layout.fillWidth: true; contentItem: Label { textFormat: Text.PlainText; text: confirmed.text; wrapMode: Text.Wrap; leftPadding: confirmed.indicator.width + confirmed.spacing; color: Theme.text } }
             }
         }
         RowLayout {

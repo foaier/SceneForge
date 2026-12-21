@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Forge"
 
 Dialog {
     id: dialog
@@ -15,11 +16,6 @@ Dialog {
     width: Math.min(680, parent.width - 48)
     height: Math.min(480, parent.height - 48)
     standardButtons: Dialog.Close
-    palette.windowText: "#ECEDEF"
-    palette.text: "#ECEDEF"
-    palette.button: "#303338"
-    palette.buttonText: "#ECEDEF"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     contentItem: ColumnLayout {
         Label {
             Layout.fillWidth: true
@@ -73,7 +69,6 @@ Dialog {
     Dialog {
         id: discardConfirmation
         objectName: "discardImportDraftConfirmation"
-        palette: dialog.palette
         title: qsTr("放弃这份导入草稿？")
         modal: true
         parent: Overlay.overlay
@@ -85,9 +80,8 @@ Dialog {
         contentItem: Label {
             text: qsTr("未确认的校正和分集计划将从草稿列表移除，已有作品和外部原文件保持不变。")
             wrapMode: Text.Wrap
-            color: "#ECEDEF"
+            color: Theme.text
         }
-        background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
         onDiscarded: dialog.importer.discardSavedDraft(dialog.discardId)
     }
 }

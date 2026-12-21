@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Forge"
 
 Dialog {
     id: dialog
@@ -15,13 +16,6 @@ Dialog {
     width: Math.min(680, parent.width - 48)
     height: Math.min(550, parent.height - 48)
     standardButtons: Dialog.Close
-    palette.windowText: "#ECEDEF"
-    palette.text: "#ECEDEF"
-    palette.base: "#1E2023"
-    palette.button: "#303338"
-    palette.buttonText: "#ECEDEF"
-    palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     onOpened: {
         projectTitle.text = importer.target.projectTitle || ""
         if (importer.newProject) projectTitle.forceActiveFocus(Qt.PopupFocusReason)

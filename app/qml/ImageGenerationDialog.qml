@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Forge"
 
 Dialog {
     id: root
@@ -33,15 +34,6 @@ Dialog {
     modal: true
     closePolicy: Popup.CloseOnEscape
     title: reviewMode ? qsTr("确认图片生成请求") : qsTr("生成视觉参考图片")
-    palette.window: "#27292D"
-    palette.windowText: "#ECEDEF"
-    palette.text: "#ECEDEF"
-    palette.base: "#1E2023"
-    palette.button: "#303338"
-    palette.buttonText: "#ECEDEF"
-    palette.highlight: "#C49A57"
-    palette.placeholderText: "#9EA2AA"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
 
     property var availableProfiles: settingsController.profiles.filter(function(profile) {
         return profile.capability === "image"
@@ -231,15 +223,16 @@ Dialog {
                     Layout.fillWidth: true
                     visible: root.selectedAssetIds.length > 0
                     text: qsTr("所选图像会发送给当前服务；使用图像输入时一次生成一张。")
-                    color: "#E7BE7A"
+                    color: Theme.warning
                     wrapMode: Text.Wrap
                 }
-                Label { Layout.fillWidth: true; text: root.generationController.errorMessage; visible: text.length > 0; color: "#E48A82"; wrapMode: Text.Wrap; textFormat: Text.PlainText }
+                Label { Layout.fillWidth: true; text: root.generationController.errorMessage; visible: text.length > 0; color: Theme.error; wrapMode: Text.Wrap; textFormat: Text.PlainText }
                 RowLayout {
                     Layout.fillWidth: true
                     Item { Layout.fillWidth: true }
                     Button { text: qsTr("取消"); onClicked: root.close() }
                     Button {
+                        primaryAction: true
                         objectName: "previewImageGenerationRequest"
                         text: qsTr("预览发送范围")
                         enabled: root.canPreview()
@@ -253,7 +246,7 @@ Dialog {
             ColumnLayout {
                 anchors.fill: parent
                 spacing: 10
-                Label { Layout.fillWidth: true; text: qsTr("将向所选服务发送以下内容。确认后请求才会发出；候选保存后仍需你手动采用。"); wrapMode: Text.Wrap; color: "#E7BE7A" }
+                Label { Layout.fillWidth: true; text: qsTr("将向所选服务发送以下内容。确认后请求才会发出；候选保存后仍需你手动采用。"); wrapMode: Text.Wrap; color: Theme.warning }
                 Label { text: qsTr("数据来源") }
                 ScrollView {
                     Layout.fillWidth: true
@@ -327,7 +320,7 @@ Dialog {
                     color: "#C5C7CB"
                 }
                 Label { Layout.fillWidth: true; text: root.generationController.statusMessage; wrapMode: Text.Wrap }
-                Label { Layout.fillWidth: true; text: root.generationController.errorMessage; visible: text.length > 0; color: "#E48A82"; wrapMode: Text.Wrap; textFormat: Text.PlainText }
+                Label { Layout.fillWidth: true; text: root.generationController.errorMessage; visible: text.length > 0; color: Theme.error; wrapMode: Text.Wrap; textFormat: Text.PlainText }
                 RowLayout {
                     Layout.fillWidth: true
                     Item { Layout.fillWidth: true }

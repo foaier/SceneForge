@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Forge"
 
 Dialog {
     id: dialog
@@ -33,15 +34,6 @@ Dialog {
     width: Math.min(700, parent.width - 32)
     height: Math.min(560, parent.height - 32)
     closePolicy: Popup.NoAutoClose
-    palette.window: "#27292D"
-    palette.windowText: "#ECEDEF"
-    palette.text: "#ECEDEF"
-    palette.placeholderText: "#9EA2AA"
-    palette.base: "#1E2023"
-    palette.button: "#303338"
-    palette.buttonText: "#ECEDEF"
-    palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
 
     function showScene(sceneId) {
         var snapshot = projects.sceneDetailsSnapshot(sceneId)
@@ -99,7 +91,7 @@ Dialog {
             wrapMode: Text.Wrap
             maximumLineCount: 3
             elide: Text.ElideRight
-            color: "#A5A8AE"
+            color: Theme.secondary
         }
         TabBar {
             id: tabs
@@ -122,7 +114,7 @@ Dialog {
                   : tabs.currentIndex === 2 ? qsTr("选择本场引用的角色、地点或道具。应用后保存关联，手写说明保持原文。设定变化会提示相关内容复核。")
                   : qsTr("从关联剧本整理候选，逐项采用到窗口草稿；现有信息不会自动替换。")
             wrapMode: Text.Wrap
-            color: "#A5A8AE"
+            color: Theme.secondary
         }
         StackLayout {
             Layout.fillWidth: true
@@ -149,7 +141,7 @@ Dialog {
                         }
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
-                        color: "#A5A8AE"
+                        color: Theme.secondary
                     }
                     Label { text: qsTr("内外景") }
                     ComboBox {
@@ -182,8 +174,8 @@ Dialog {
                                 selectByMouse: true
                                 padding: 8
                                 background: Rectangle {
-                                    color: "#1E2023"
-                                    border.color: fieldEditor.activeFocus ? "#C49A57" : "#3A3D42"
+                                    color: Theme.field
+                                    border.color: fieldEditor.activeFocus ? Theme.accent : Theme.border
                                     radius: 4
                                 }
                                 onTextChanged: dialog.setField(modelData.key, text)
@@ -282,7 +274,7 @@ Dialog {
             text: dialog.localError
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
-            color: "#EE9A9A"
+            color: Theme.error
         }
         RowLayout {
             Layout.fillWidth: true
@@ -292,7 +284,7 @@ Dialog {
                 id: applyButton
                 objectName: "applySceneDetails"
                 text: qsTr("应用到场次")
-                highlighted: true
+                primaryAction: true
                 onClicked: dialog.apply()
             }
         }

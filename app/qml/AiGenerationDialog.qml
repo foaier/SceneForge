@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog
@@ -18,20 +19,9 @@ Dialog {
     width: Math.min(1050, parent.width - 32)
     height: Math.min(760, parent.height - 32)
     focus: true
-    palette.window: panelColor
-    palette.windowText: primaryText
-    palette.text: primaryText
-    palette.base: "#1E2023"
-    palette.button: raisedColor
-    palette.buttonText: primaryText
-    palette.highlight: accentColor
-    palette.highlightedText: "#17191B"
-    palette.placeholderText: secondaryText
-    background: Rectangle { color: dialog.panelColor; border.color: dialog.borderColor; radius: 8 }
     footer: DialogButtonBox {
         Button { text: qsTr("关闭"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
         onRejected: dialog.close()
-        background: Rectangle { color: dialog.panelColor }
     }
 
     property string selectedTaskId: ""
@@ -71,12 +61,12 @@ Dialog {
     property string loadedStoryboardCandidateTaskId: ""
     property string loadedStoryboardCandidateText: ""
 
-    readonly property color panelColor: "#27292D"
-    readonly property color raisedColor: "#303338"
-    readonly property color borderColor: "#3A3D42"
-    readonly property color primaryText: "#ECEDEF"
-    readonly property color secondaryText: "#A5A8AE"
-    readonly property color accentColor: "#C49A57"
+    readonly property color panelColor: Theme.panel
+    readonly property color raisedColor: Theme.raised
+    readonly property color borderColor: Theme.border
+    readonly property color primaryText: Theme.text
+    readonly property color secondaryText: Theme.secondary
+    readonly property color accentColor: Theme.accent
 
     function textProfiles() {
         var result = []
@@ -1709,7 +1699,8 @@ Dialog {
         spacing: 16
 
         ColumnLayout {
-            Layout.preferredWidth: 300
+            Layout.preferredWidth: 320
+            Layout.maximumWidth: 344
             Layout.fillHeight: true
             spacing: 10
 
@@ -1802,6 +1793,7 @@ Dialog {
                 Accessible.name: qsTr("本次文本服务")
                 id: profileBox
                 objectName: "aiGenerationProfile"
+                displayText: count === 0 ? qsTr("请先配置文本服务") : currentText
                 Layout.fillWidth: true
                 textRole: "name"
                 valueRole: "id"
@@ -1816,7 +1808,7 @@ Dialog {
                         + dialog.selectedProfile().model
                       : qsTr("还没有配置文本服务")
                 color: dialog.secondaryText
-                font.pixelSize: 11
+                font.pixelSize: 12
                 wrapMode: Text.WrapAnywhere
             }
 
@@ -1853,7 +1845,7 @@ Dialog {
                 visible: dialog.selectedOperation === "script_analysis"
                 text: qsTr("分析建议默认参考简报、相关设定和剧本；可取消不希望发送的资料，发送前会显示完整内容。")
                 color: dialog.secondaryText
-                font.pixelSize: 11
+                font.pixelSize: 12
                 wrapMode: Text.WordWrap
             }
 
@@ -1896,7 +1888,7 @@ Dialog {
                 visible: dialog.selectedOperation === "bible_update_suggest"
                 text: qsTr("多个设定方案可切换比较；采纳时选择一个方案，并逐字段确认要应用的修改。")
                 color: dialog.secondaryText
-                font.pixelSize: 11
+                font.pixelSize: 12
                 wrapMode: Text.WordWrap
             }
 
@@ -1904,7 +1896,7 @@ Dialog {
                 Layout.fillWidth: true
                 text: qsTr("发送前可以逐字查看和编辑完整请求。未勾选的资料不会加入上下文；分析结果不会自动改写正式内容。")
                 color: dialog.secondaryText
-                font.pixelSize: 11
+                font.pixelSize: 12
                 wrapMode: Text.WordWrap
             }
 
@@ -1927,7 +1919,7 @@ Dialog {
                 objectName: "prepareAiGenerationButton"
                 Layout.fillWidth: true
                 text: qsTr("生成发送预览")
-                highlighted: true
+                primaryAction: true
                 enabled: projectController.hasOpenProject
                          && dialog.selectedProfileId.length > 0
                          && dialog.targetOptions().length > 0
@@ -1954,7 +1946,7 @@ Dialog {
                 Layout.fillWidth: true
                 visible: generationController.errorMessage.length > 0
                 text: generationController.errorMessage
-                color: "#F0C4C1"
+                color: Theme.error
                 wrapMode: Text.WordWrap
             }
             Text {
@@ -1982,6 +1974,15 @@ Dialog {
 
             ListView {
                 id: taskList
+                Label {
+                    visible: taskList.count === 0
+                    width: parent.width
+                    padding: 16
+                    text: qsTr("暂无创作任务。选择操作、目标和服务后，先预览要发送的内容。")
+                    color: Theme.secondary
+                    wrapMode: Text.Wrap
+                    background: Rectangle { radius: 6; color: Theme.field }
+                }
                 objectName: "aiGenerationTaskList"
                 Layout.fillWidth: true
                 Layout.preferredHeight: 135
@@ -2008,14 +2009,14 @@ Dialog {
                 visible: selectedTask.status === "awaiting_confirmation"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                contentWidth: availableWidth
+                contentWidth: width
                 contentHeight: requestContent.implicitHeight
                 clip: true
                 ScrollBar.vertical: ScrollBar {}
 
                 ColumnLayout {
                     id: requestContent
-                    width: requestPane.width
+                    width: requestPane.width - 16
                     spacing: 9
 
                     property var selectedTask: dialog.taskById(dialog.selectedTaskId)
@@ -2092,7 +2093,7 @@ Dialog {
                         Button {
                             objectName: "confirmAiSendButton"
                             text: qsTr("确认并发送")
-                            highlighted: true
+                            primaryAction: true
                             enabled: requestContent.selectedTask.id.length > 0
                             onClicked: {
                                 if (generationController.updatePreparedRequest(
@@ -2129,7 +2130,7 @@ Dialog {
                 Text {
                     Layout.fillWidth: true
                     text: candidatePane.selectedTask.errorMessage || qsTr("候选内容")
-                    color: candidatePane.selectedTask.errorMessage ? "#F0C4C1" : dialog.secondaryText
+                    color: candidatePane.selectedTask.errorMessage ? Theme.error : dialog.secondaryText
                     wrapMode: Text.WordWrap
                 }
 
@@ -2305,7 +2306,7 @@ Dialog {
                     visible: dialog.isStoryboardTask(candidatePane.selectedTask)
                              && !dialog.storyboardCandidateValid(candidatePane.selectedTask)
                     text: qsTr("候选结构或目标来源无效。请检查场次、来源和镜头字段，并至少勾选一个要采纳的镜头。")
-                    color: "#F0C4C1"
+                    color: Theme.error
                     wrapMode: Text.WordWrap
                 }
 
@@ -2351,7 +2352,7 @@ Dialog {
                     visible: dialog.isProjectScriptTask(candidatePane.selectedTask)
                              && !dialog.projectScriptCandidateValid(candidatePane.selectedTask)
                     text: qsTr("全剧候选格式无效、存在空正文，或剧集列表已变化。请核对候选或重新生成；当前结果不能采纳。")
-                    color: "#F0C4C1"
+                    color: Theme.error
                     wrapMode: Text.WordWrap
                 }
 
@@ -2360,7 +2361,7 @@ Dialog {
                     visible: dialog.isBatchScriptRewriteTask(candidatePane.selectedTask)
                              && !dialog.batchRewriteCandidateValid(candidatePane.selectedTask)
                     text: qsTr("批量候选结构无效，或生成后目标剧本已变化。请重新生成；整批结果不能采纳。")
-                    color: "#F0C4C1"
+                    color: Theme.error
                     wrapMode: Text.WordWrap
                 }
 
@@ -2764,7 +2765,7 @@ Dialog {
                              && !dialog.scriptAnalysisReviewValid
                              && dialog.scriptAnalysisReviewError.length > 0
                     text: dialog.scriptAnalysisReviewError
-                    color: "#F0C4C1"
+                    color: Theme.error
                     wrapMode: Text.WordWrap
                 }
 
@@ -3214,7 +3215,7 @@ Dialog {
                     Button {
                         objectName: "acceptAiBibleCandidatesButton"
                         text: qsTr("采纳候选")
-                        highlighted: true
+                        primaryAction: true
                         visible: candidatePane.selectedTask.operation !== "script_analysis"
                                  && !dialog.isStoryboardTask(candidatePane.selectedTask)
                         enabled: (!dialog.scriptPartialSelectionActive
@@ -3249,7 +3250,7 @@ Dialog {
                     Button {
                         objectName: "acceptAiStoryboardCandidatesButton"
                         text: qsTr("采纳勾选的镜头")
-                        highlighted: true
+                        primaryAction: true
                         visible: dialog.isStoryboardTask(candidatePane.selectedTask)
                                  && candidatePane.selectedTask.status === "succeeded"
                         enabled: dialog.storyboardCandidateValid(candidatePane.selectedTask)

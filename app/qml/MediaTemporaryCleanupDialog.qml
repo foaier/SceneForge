@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog
@@ -11,10 +12,6 @@ Dialog {
     parent: Overlay.overlay; anchors.centerIn: parent; modal: true; focus: true
     width: Math.min(660, parent.width - 32); height: Math.min(470, parent.height - 32)
     closePolicy: Popup.CloseOnEscape
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"; palette.base: "#1E2023"
-    palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
-    header: Label { text: dialog.title; color: "#ECEDEF"; padding: 12; font.pixelSize: 18 }
     onClosed: cleaner.cancel()
     contentItem: ColumnLayout {
         ScrollView {
@@ -36,7 +33,7 @@ Dialog {
                     Accessible.name: text
                 }
                 BusyIndicator { running: dialog.cleaner.busy; visible: running; Accessible.name: qsTr("正在清理临时媒体") }
-                Label { objectName: "mediaCleanupMessage"; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#D8B575"; text: dialog.cleaner.message; Accessible.name: text }
+                Label { objectName: "mediaCleanupMessage"; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.warning; text: dialog.cleaner.message; Accessible.name: text }
             }
         }
         Flow {

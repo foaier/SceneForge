@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
+import "Forge"
 
 Dialog {
     id: dialog
@@ -29,14 +30,6 @@ Dialog {
     width: Math.min(860, parent.width - 32)
     height: Math.min(700, parent.height - 32)
     closePolicy: Popup.NoAutoClose
-    palette.window: "#27292D"
-    palette.windowText: "#ECEDEF"
-    palette.text: "#ECEDEF"
-    palette.base: "#1E2023"
-    palette.button: "#303338"
-    palette.buttonText: "#ECEDEF"
-    palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
 
     function options() {
         var selectedLanguages = []
@@ -295,8 +288,8 @@ Dialog {
                             + dialog.preview.warnings.join("\n") : "") : ""
                     Accessible.name: qsTr("资料包保存位置、内容数量与缺失原件提示")
                     background: Rectangle {
-                        color: "#1E2023"
-                        border.color: previewText.activeFocus ? "#A4C8FF" : "#3A3D42"
+                        color: Theme.field
+                        border.color: previewText.activeFocus ? "#A4C8FF" : Theme.border
                     }
                 }
             }
@@ -388,7 +381,7 @@ Dialog {
             Button {
                 objectName: "confirmPackageExport"
                 text: qsTr("确认创建资料包")
-                highlighted: true
+                primaryAction: true
                 visible: dialog.hasPreview
                 enabled: dialog.hasPreview && acknowledged.checked
                 onClicked: {

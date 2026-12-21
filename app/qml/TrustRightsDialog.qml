@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog
@@ -32,11 +33,6 @@ Dialog {
     modal: true; focus: true; closePolicy: Popup.CloseOnEscape
     parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(880, parent.width - 32); height: Math.min(840, parent.height - 32)
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    palette.placeholderText: "#A5A8AE"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
-    header: Label { textFormat: Text.PlainText; text: dialog.title; padding: 12; font.pixelSize: 18; color: "#ECEDEF" }
     function statusText(value) {
         return ({confirmed: qsTr("已确认（用户声明）"), restricted: qsTr("有限制"), pending: qsTr("待确认"),
             expired: qsTr("已过期"), unusable: qsTr("不可使用")})[value] || qsTr("待确认")
@@ -96,7 +92,7 @@ Dialog {
     }
     contentItem: ColumnLayout {
         spacing: 8
-        Label { textFormat: Text.PlainText; Layout.fillWidth: true; text: qsTr("记录来源、使用条件与已知引用。用户填写的授权不代表系统已验证权利。"); wrapMode: Text.Wrap; color: "#A5A8AE" }
+        Label { textFormat: Text.PlainText; Layout.fillWidth: true; text: qsTr("记录来源、使用条件与已知引用。用户填写的授权不代表系统已验证权利。"); wrapMode: Text.Wrap; color: Theme.secondary }
         ComboBox {
             id: assetChoice; objectName: "trustAssetChoice"; Layout.fillWidth: true; model: dialog.assets; textRole: "display"
             Accessible.name: qsTr("选择来源与权利对象")
@@ -106,17 +102,17 @@ Dialog {
                 else dialog.load(key)
             }
         }
-        Label { textFormat: Text.PlainText; Layout.fillWidth: true; visible: dialog.localError.length > 0; text: dialog.localError; color: "#F2B8B5"; wrapMode: Text.Wrap; Accessible.name: text }
+        Label { textFormat: Text.PlainText; Layout.fillWidth: true; visible: dialog.localError.length > 0; text: dialog.localError; color: Theme.error; wrapMode: Text.Wrap; Accessible.name: text }
         ScrollView {
             id: scroll; Layout.fillWidth: true; Layout.fillHeight: true; clip: true; contentWidth: availableWidth
             ColumnLayout {
                 width: scroll.availableWidth; spacing: 8
-                Label { textFormat: Text.PlainText; text: dialog.asset.needsReview ? qsTr("来源或权利尚待复核") : qsTr("当前依据已由用户复核"); color: "#ECEDEF"; wrapMode: Text.Wrap; Layout.fillWidth: true }
-                Label { textFormat: Text.PlainText; text: dialog.observedText(); color: "#A5A8AE"; wrapMode: Text.WrapAnywhere; Layout.fillWidth: true }
-                Label { text: qsTr("C2PA 来源凭证"); font.bold: true; color: "#ECEDEF" }
-                Label { Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere; color: "#A5A8AE"
+                Label { textFormat: Text.PlainText; text: dialog.asset.needsReview ? qsTr("来源或权利尚待复核") : qsTr("当前依据已由用户复核"); color: Theme.text; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                Label { textFormat: Text.PlainText; text: dialog.observedText(); color: Theme.secondary; wrapMode: Text.WrapAnywhere; Layout.fillWidth: true }
+                Label { text: qsTr("C2PA 来源凭证"); font.bold: true; color: Theme.text }
+                Label { Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere; color: Theme.secondary
                     text: dialog.credential.message || qsTr("尚未检查来源凭证。凭证声明不等于内容真实或已获商业授权。") }
-                Label { Layout.fillWidth: true; visible: dialog.credential.state === "recognized"; textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere; color: "#ECEDEF"
+                Label { Layout.fillWidth: true; visible: dialog.credential.state === "recognized"; textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere; color: Theme.text
                     text: qsTr("签名：%1；文件绑定：%2；证书信任：%3\n签名者声明：%4\n验证详情：%5")
                         .arg(dialog.credential.signatureStatus === "validated" ? qsTr("验证通过") : qsTr("未验证通过"))
                         .arg(dialog.credential.contentBindingStatus === "matched" ? qsTr("匹配") : qsTr("未验证通过"))
@@ -127,16 +123,16 @@ Dialog {
                         onClicked: dialog.credentialInspector.inspect(dialog.selectedKey) }
                     Button { text: qsTr("取消凭证检查"); visible: dialog.credentialInspector.busy; onClicked: dialog.credentialInspector.cancel() }
                 }
-                Label { textFormat: Text.PlainText; text: qsTr("用户声明"); font.bold: true; color: "#ECEDEF" }
-                Label { textFormat: Text.PlainText; text: qsTr("授权状态"); color: "#A5A8AE" }
+                Label { textFormat: Text.PlainText; text: qsTr("用户声明"); font.bold: true; color: Theme.text }
+                Label { textFormat: Text.PlainText; text: qsTr("授权状态"); color: Theme.secondary }
                 ComboBox { id: rightsStatus; objectName: "trustRightsStatus"; Layout.fillWidth: true; Accessible.name: qsTr("授权状态")
                     model: [qsTr("待确认"), qsTr("已确认（用户声明）"), qsTr("有限制"), qsTr("已过期"), qsTr("不可使用")]
                     onActivated: dialog.edit("status", ["pending", "confirmed", "restricted", "expired", "unusable"][currentIndex]) }
-                Label { textFormat: Text.PlainText; text: qsTr("商业用途"); color: "#A5A8AE" }
+                Label { textFormat: Text.PlainText; text: qsTr("商业用途"); color: Theme.secondary }
                 ComboBox { id: commercial; objectName: "trustCommercialUse"; Layout.fillWidth: true; Accessible.name: qsTr("商业用途")
                     model: [qsTr("未知"), qsTr("允许（用户声明）"), qsTr("受限制"), qsTr("禁止")]
                     onActivated: dialog.edit("commercialUse", ["unknown", "allowed", "restricted", "prohibited"][currentIndex]) }
-                Label { textFormat: Text.PlainText; text: qsTr("创作来源"); color: "#A5A8AE" }
+                Label { textFormat: Text.PlainText; text: qsTr("创作来源"); color: Theme.secondary }
                 ComboBox { id: origin; objectName: "trustOrigin"; Layout.fillWidth: true; Accessible.name: qsTr("用户声明的创作来源")
                     model: [qsTr("未知"), qsTr("人工创作"), qsTr("AI 辅助修改"), qsTr("AI 生成")]
                     onActivated: dialog.edit("origin", ["unknown", "human", "ai_assisted", "ai_generated"][currentIndex]) }
@@ -145,7 +141,7 @@ Dialog {
                     ColumnLayout {
                         required property var modelData
                         Layout.fillWidth: true
-                        Label { textFormat: Text.PlainText; text: parent.modelData.label; color: "#A5A8AE" }
+                        Label { textFormat: Text.PlainText; text: parent.modelData.label; color: Theme.secondary }
                         TextField {
                             objectName: "trustField_" + parent.modelData.key; Layout.fillWidth: true
                             Accessible.name: parent.modelData.label; text: dialog.values[parent.modelData.key] || ""
@@ -154,7 +150,7 @@ Dialog {
                         }
                     }
                 }
-                Label { textFormat: Text.PlainText; text: qsTr("补充衍生来源关联"); font.bold: true; color: "#ECEDEF" }
+                Label { textFormat: Text.PlainText; text: qsTr("补充衍生来源关联"); font.bold: true; color: Theme.text }
                 ComboBox { id: sourceChoice; objectName: "trustSourceChoice"; Layout.fillWidth: true; model: dialog.assets; textRole: "display"; Accessible.name: qsTr("选择来源资产") }
                 Button { objectName: "trustAddSource"; text: qsTr("添加所选来源"); enabled: sourceChoice.currentIndex >= 0
                     onClicked: {
@@ -166,14 +162,14 @@ Dialog {
                     RowLayout {
                         required property string modelData
                         Layout.fillWidth: true
-                        Label { textFormat: Text.PlainText; Layout.fillWidth: true; text: dialog.sourceTitle(parent.modelData); color: "#ECEDEF"; wrapMode: Text.Wrap }
+                        Label { textFormat: Text.PlainText; Layout.fillWidth: true; text: dialog.sourceTitle(parent.modelData); color: Theme.text; wrapMode: Text.Wrap }
                         Button { text: qsTr("移除关联"); onClicked: { var key = parent.modelData; dialog.edit("sourceKeys", dialog.values.sourceKeys.filter(item => item !== key)) } }
                     }
                 }
-                Label { textFormat: Text.PlainText; text: qsTr("来源权利与已知引用"); font.bold: true; color: "#ECEDEF" }
+                Label { textFormat: Text.PlainText; text: qsTr("来源权利与已知引用"); font.bold: true; color: Theme.text }
                 Repeater {
                     model: dialog.asset.rightsWarnings || []
-                    Label { textFormat: Text.PlainText; required property var modelData; Layout.fillWidth: true; text: modelData.title + " · " + dialog.statusText(modelData.status); color: "#E9C477"; wrapMode: Text.Wrap }
+                    Label { textFormat: Text.PlainText; required property var modelData; Layout.fillWidth: true; text: modelData.title + " · " + dialog.statusText(modelData.status); color: Theme.warning; wrapMode: Text.Wrap }
                 }
                 Repeater {
                     model: dialog.asset.sourceAssets || []
@@ -190,12 +186,12 @@ Dialog {
                         enabled: !dialog.dirty
                         onClicked: { dialog.close(); dialog.locateContent(modelData) } }
                 }
-                Label { textFormat: Text.PlainText; text: qsTr("授权与复核历史"); font.bold: true; color: "#ECEDEF" }
+                Label { textFormat: Text.PlainText; text: qsTr("授权与复核历史"); font.bold: true; color: Theme.text }
                 Repeater {
                     model: dialog.history
                     Label { textFormat: Text.PlainText;
                         required property var modelData
-                        Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; color: "#A5A8AE"
+                        Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; color: Theme.secondary
                         text: modelData.recordedAt + " · " + (modelData.scope === "trust_ack" ? qsTr("用户复核当前依据")
                             : modelData.scope === "trust_change" ? qsTr("内容 / 关联修改：%1").arg((modelData.data.changedFields || []).join("、"))
                             : modelData.scope === "trust_generation" ? qsTr("生成记录：%1；%2；服务：%3；时间：%4").arg(modelData.data.operation || "").arg(modelData.data.origin || "").arg(modelData.data.service || qsTr("未知")).arg(modelData.data.generatedAt || qsTr("未知"))

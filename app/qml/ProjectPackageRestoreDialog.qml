@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
+import "Forge"
 
 Dialog {
     id: dialog
@@ -27,14 +28,6 @@ Dialog {
     width: Math.min(860, parent.width - 32)
     height: Math.min(700, parent.height - 32)
     closePolicy: Popup.NoAutoClose
-    palette.window: "#27292D"
-    palette.windowText: "#ECEDEF"
-    palette.text: "#ECEDEF"
-    palette.base: "#1E2023"
-    palette.button: "#303338"
-    palette.buttonText: "#ECEDEF"
-    palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
 
     function invalidate() {
         if (acknowledged) acknowledged.checked = false
@@ -172,8 +165,8 @@ Dialog {
                         + "\n\n" + qsTr("以上按资料包清单展示。确认后校验实际文件，全部成功才生成副本；原资料包保持原样。") : ""
                     Accessible.name: qsTr("恢复位置、内容范围与缺失项预览")
                     background: Rectangle {
-                        color: "#1E2023"
-                        border.color: previewText.activeFocus ? "#A4C8FF" : "#3A3D42"
+                        color: Theme.field
+                        border.color: previewText.activeFocus ? "#A4C8FF" : Theme.border
                     }
                 }
             }
@@ -258,7 +251,7 @@ Dialog {
             Button {
                 objectName: "confirmPackageRestore"
                 text: qsTr("确认恢复副本")
-                highlighted: true
+                primaryAction: true
                 visible: dialog.hasPreview
                 enabled: dialog.hasPreview && !dialog.running && acknowledged.checked
                 onClicked: {

@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog
@@ -22,11 +23,6 @@ Dialog {
     parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(880, parent.width - 32); height: Math.min(840, parent.height - 32)
     modal: true; focus: true; closePolicy: Popup.CloseOnEscape
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    palette.placeholderText: "#A5A8AE"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
-    header: Label { text: dialog.title; textFormat: Text.PlainText; padding: 12; color: "#ECEDEF"; font.pixelSize: 18 }
     function load() {
         workspace = projects.trustRiskWorkspace()
         if (!workspace.ready) { localError = workspace.error; return }
@@ -60,8 +56,8 @@ Dialog {
         function onActiveFocusItemChanged() { if (dialog.visible) FocusNavigation.reveal(dialog.contentItem.Window.window.activeFocusItem) }
     }
     contentItem: ColumnLayout {
-        Label { Layout.fillWidth: true; text: dialog.workspace.notice || ""; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: "#A5A8AE" }
-        Label { Layout.fillWidth: true; visible: !!dialog.localError; text: dialog.localError; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: "#F2B8B5"; Accessible.name: text }
+        Label { Layout.fillWidth: true; text: dialog.workspace.notice || ""; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: Theme.secondary }
+        Label { Layout.fillWidth: true; visible: !!dialog.localError; text: dialog.localError; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: Theme.error; Accessible.name: text }
         ScrollView {
             id: scroll; Layout.fillHeight: true; Layout.fillWidth: true; contentWidth: availableWidth; clip: true
             ColumnLayout {
@@ -90,12 +86,12 @@ Dialog {
                     Repeater {
                         model: [{key: "title", label: qsTr("规则名称")}, {key: "source", label: qsTr("规则依据 / 来源")}, {key: "version", label: qsTr("规则版本")}, {key: "updatedAt", label: qsTr("更新日期 YYYY-MM-DD")}]
                         ColumnLayout { required property var modelData; Layout.fillWidth: true
-                            Label { text: parent.modelData.label; color: "#A5A8AE" }
+                            Label { text: parent.modelData.label; color: Theme.secondary }
                             TextField { Layout.fillWidth: true; text: dialog.selected[parent.modelData.key] || ""; maximumLength: 2000
                                 Accessible.name: parent.modelData.label; onTextEdited: dialog.edit(parent.modelData.key, text) }
                         }
                     }
-                    Label { text: qsTr("检查方式"); color: "#A5A8AE" }
+                    Label { text: qsTr("检查方式"); color: Theme.secondary }
                     ComboBox {
                         objectName: "riskMatcher"; Layout.fillWidth: true; Accessible.name: qsTr("检查方式")
                         model: [qsTr("文字包含关键词"), qsTr("授权状态"), qsTr("来源未知"), qsTr("提醒人工检查"), qsTr("声音许可状态")]
@@ -105,7 +101,7 @@ Dialog {
                     TextField { objectName: "riskPattern"; Layout.fillWidth: true; visible: dialog.selected.matcher === "contains"
                         text: dialog.selected.pattern || ""; placeholderText: qsTr("匹配文字（不识别画面或音频内容）"); Accessible.name: placeholderText
                         maximumLength: 2000; onTextEdited: dialog.edit("pattern", text) }
-                    Label { text: qsTr("检查范围"); color: "#A5A8AE" }
+                    Label { text: qsTr("检查范围"); color: Theme.secondary }
                     Flow { Layout.fillWidth: true; spacing: 4
                         Repeater { model: dialog.kinds
                             CheckBox { required property string modelData; required property int index
@@ -116,24 +112,24 @@ Dialog {
                     }
                 }
                 RowLayout {
-                    Button { objectName: "riskSaveRules"; text: qsTr("保存规则"); enabled: dialog.dirty
+                    Button { objectName: "riskSaveRules"; primaryAction: dialog.dirty; text: qsTr("保存规则"); enabled: dialog.dirty
                         onClicked: { if (dialog.projects.saveTrustRiskRules(dialog.workspace, dialog.rules)) dialog.load(); else dialog.localError = dialog.projects.errorMessage } }
-                    Button { objectName: "riskRun"; text: qsTr("重新检查"); enabled: !dialog.dirty
+                    Button { objectName: "riskRun"; primaryAction: !dialog.dirty; text: qsTr("重新检查"); enabled: !dialog.dirty
                         onClicked: { var result = dialog.projects.runTrustRiskReview(); if (result.ready) dialog.load(); else dialog.localError = result.error } }
                 }
-                Label { objectName: "riskCurrentState"; Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#E9C477"
+                Label { objectName: "riskCurrentState"; Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.warning
                     text: dialog.workspace.current ? qsTr("当前依据的检查结果；处理选择不改写作品") : qsTr("待检查 / 依据已变化，旧结果仅供查看") }
                 Repeater {
                     model: (dialog.workspace.report || {}).findings || []
                     Frame {
                         required property var modelData; Layout.fillWidth: true
                         ColumnLayout { width: parent.width
-                            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#ECEDEF"
+                            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.text
                                 text: modelData.title + " · " + modelData.rule.title + "\n" + ({recorded_fact: qsTr("记录事实"), rule_match: qsTr("规则匹配"), model_judgment: qsTr("模型判断"), uncertain: qsTr("不确定")})[modelData.classification]
                                     + "\n" + modelData.evidence + "\n" + qsTr("依据：%1 · 版本 %2 · %3").arg(modelData.rule.source).arg(modelData.rule.version).arg(modelData.rule.updatedAt)
                                     + "\n" + qsTr("处理：%1；%2").arg(({open: qsTr("待处理"), ignored: qsTr("已忽略"), addressed: qsTr("已处理")})[modelData.status]).arg(modelData.reason || "") }
                             Repeater { model: modelData.impact || []
-                                Label { required property var modelData; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#A5A8AE"; text: qsTr("影响：%1").arg(modelData.title) }
+                                Label { required property var modelData; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.secondary; text: qsTr("影响：%1").arg(modelData.title) }
                             }
                             Button { text: qsTr("定位内容及引用"); onClicked: dialog.inspectAsset(modelData.key) }
                             TextField { id: reason; Layout.fillWidth: true; maximumLength: 2000; placeholderText: qsTr("处理理由"); Accessible.name: qsTr("处理此风险的理由") }
@@ -145,9 +141,9 @@ Dialog {
                         }
                     }
                 }
-                Label { text: qsTr("规则与处理历史"); color: "#ECEDEF"; font.bold: true }
+                Label { text: qsTr("规则与处理历史"); color: Theme.text; font.bold: true }
                 Repeater { model: dialog.history
-                    Label { required property var modelData; Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; textFormat: Text.PlainText; color: "#A5A8AE"
+                    Label { required property var modelData; Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; textFormat: Text.PlainText; color: Theme.secondary
                         text: modelData.recordedAt + " · " + (modelData.scope === "trust_risk_rules" ? qsTr("规则更新") : qsTr("检查 / 处理")) + "\n" + JSON.stringify(modelData.data) }
                 }
                 Button { text: qsTr("更多历史"); visible: dialog.historyHasMore; onClicked: dialog.moreHistory() }

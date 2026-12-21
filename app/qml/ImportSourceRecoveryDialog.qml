@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
+import "Forge"
 
 Dialog {
     id: dialog
@@ -22,14 +23,6 @@ Dialog {
     width: Math.min(700, parent.width - 32)
     height: Math.min(480, parent.height - 32)
     closePolicy: Popup.CloseOnEscape
-    palette.window: "#27292D"
-    palette.windowText: "#ECEDEF"
-    palette.text: "#ECEDEF"
-    palette.base: "#1E2023"
-    palette.button: "#303338"
-    palette.buttonText: "#ECEDEF"
-    palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
 
     function openFor(record, returnItem) {
         targetProjectId = projects.currentProjectId
@@ -104,7 +97,7 @@ Dialog {
                 id: restoreButton
                 objectName: "confirmSourceRecovery"
                 text: qsTr("核验并补回")
-                highlighted: true
+                primaryAction: true
                 enabled: dialog.sourceFile.toString().length > 0
                 onClicked: {
                     if (dialog.projects.restoreImportedSource(dialog.targetProjectId, dialog.importId, dialog.sourceFile))

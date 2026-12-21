@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Forge"
 
 Dialog {
     id: root
@@ -17,14 +18,6 @@ Dialog {
     modal: true
     closePolicy: Popup.CloseOnEscape
     title: qsTr("识别结构 · 核对后采用")
-    palette.window: "#27292D"
-    palette.windowText: "#ECEDEF"
-    palette.text: "#ECEDEF"
-    palette.base: "#1E2023"
-    palette.button: "#303338"
-    palette.buttonText: "#ECEDEF"
-    palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     function inspect() {
         preview = reviewModel.structureSuggestions()
         selectedRows = []
@@ -88,23 +81,24 @@ Dialog {
                     Label {
                         Layout.fillWidth: true
                         text: rowControl.modelData.parts.map(p => root.typeName(p.type) + "：" + p.text).join("\n")
-                        color: "#E7BE7A"; wrapMode: Text.Wrap; textFormat: Text.PlainText
+                        color: Theme.warning; wrapMode: Text.Wrap; textFormat: Text.PlainText
                     }
                     Label { Layout.fillWidth: true; text: rowControl.modelData.reason; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#B8BDC5" }
                 }
                 background: Rectangle {
-                    color: rowControl.highlighted ? "#3C3429" : "#222428"
-                    border.color: rowControl.highlighted && choices.activeFocus ? "#A4C8FF" : "#3A3D42"
+                    color: rowControl.highlighted ? "#3C3429" : Theme.field
+                    border.color: rowControl.highlighted && choices.activeFocus ? "#A4C8FF" : Theme.border
                     border.width: rowControl.highlighted && choices.activeFocus ? 2 : 1
                     radius: 3
                 }
             }
         }
-        Label { Layout.fillWidth: true; text: root.errorMessage; color: "#E48A82"; wrapMode: Text.Wrap; textFormat: Text.PlainText }
+        Label { Layout.fillWidth: true; text: root.errorMessage; color: Theme.error; wrapMode: Text.Wrap; textFormat: Text.PlainText }
         RowLayout {
             Button { text: qsTr("重新识别"); onClicked: root.inspect() }
             Button { text: qsTr("取消"); onClicked: root.close() }
             Button {
+                primaryAction: true
                 objectName: "applyImportStructure"
                 text: qsTr("采用选中建议（%1）").arg(root.selectedRows.length)
                 enabled: root.selectedRows.length > 0

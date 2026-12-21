@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Forge"
 
 Dialog {
     id: root
@@ -18,14 +19,6 @@ Dialog {
     anchors.centerIn: parent
     closePolicy: Popup.CloseOnEscape
     title: qsTr("拆分与合并 · 先核对影响范围")
-    palette.window: "#27292D"
-    palette.windowText: "#ECEDEF"
-    palette.text: "#ECEDEF"
-    palette.base: "#1E2023"
-    palette.button: "#303338"
-    palette.buttonText: "#ECEDEF"
-    palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
 
     function showOperation(action, id) {
         baseline = controller.storyStructureSnapshot()
@@ -95,7 +88,7 @@ Dialog {
             Label {
                 Layout.fillWidth: true
                 text: root.controller.errorMessage
-                color: "#E48A82"
+                color: Theme.error
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
             }

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Forge"
 
 Dialog {
     id: dialog
@@ -21,14 +22,6 @@ Dialog {
     anchors.centerIn: parent
     width: Math.min(1100, parent.width - 32)
     height: Math.min(740, parent.height - 32)
-    palette.window: "#27292D"
-    palette.base: "#1E2023"
-    palette.button: "#303338"
-    palette.text: "#ECEDEF"
-    palette.windowText: "#ECEDEF"
-    palette.buttonText: "#ECEDEF"
-    palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
 
     function loadEditor() {
         loadingEditor = true
@@ -201,14 +194,14 @@ Dialog {
                               + (blockData.included ? "" : qsTr(" · 不采用"))
                         contentItem: Label {
                             text: parent.text
-                            color: "#ECEDEF"
+                            color: Theme.text
                             elide: Text.ElideRight
                             verticalAlignment: Text.AlignVCenter
                         }
                         background: Rectangle {
-                            color: parent.highlighted ? "#3C3429" : parent.hovered ? "#303338" : "#27292D"
+                            color: parent.highlighted ? "#3C3429" : parent.hovered ? Theme.raised : Theme.panel
                             border.color: blockList.activeFocus && parent.highlighted ? "#A4C8FF"
-                                : parent.highlighted ? "#C49A57" : "transparent"
+                                : parent.highlighted ? Theme.accent : "transparent"
                             border.width: blockList.activeFocus && parent.highlighted ? 2 : 1
                         }
                         onClicked: {
@@ -250,7 +243,7 @@ Dialog {
                             selectByMouse: true
                             wrapMode: TextEdit.Wrap
                             textFormat: TextEdit.PlainText
-                            background: Rectangle { color: "#1E2023"; border.color: "#3A3D42" }
+                            background: Rectangle { color: Theme.field; border.color: Theme.border }
                             Accessible.name: qsTr("原始提取文字")
                         }
                     }
@@ -312,8 +305,8 @@ Dialog {
                             wrapMode: TextEdit.Wrap
                             textFormat: TextEdit.PlainText
                             background: Rectangle {
-                                color: "#1E2023"
-                                border.color: candidateText.activeFocus ? "#A4C8FF" : "#3A3D42"
+                                color: Theme.field
+                                border.color: candidateText.activeFocus ? "#A4C8FF" : Theme.border
                                 border.width: candidateText.activeFocus ? 2 : 1
                             }
                             onTextChanged: dialog.saveEditor()
@@ -392,7 +385,7 @@ Dialog {
                 objectName: "confirmDocumentImport"
                 text: dialog.importer.newProject ? qsTr("确认创建并保存") : qsTr("确认追加并保存")
                 enabled: dialog.importer.canConfirm
-                highlighted: true
+                primaryAction: true
                 onClicked: { if (dialog.importer.confirm()) dialog.close() }
             }
         }

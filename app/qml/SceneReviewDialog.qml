@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Forge"
 
 Dialog {
     id: dialog
@@ -19,14 +20,6 @@ Dialog {
     width: Math.min(720, parent.width - 32)
     height: Math.min(570, parent.height - 32)
     closePolicy: Popup.NoAutoClose
-    palette.window: "#27292D"
-    palette.windowText: "#ECEDEF"
-    palette.text: "#ECEDEF"
-    palette.base: "#1E2023"
-    palette.button: "#303338"
-    palette.buttonText: "#ECEDEF"
-    palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
 
     function showImpact(id) {
         var snapshot = projects.sceneImpactSnapshot(id)
@@ -81,7 +74,7 @@ Dialog {
         Label {
             Layout.fillWidth: true
             text: qsTr("这里只处理本次变化。保留当前值不会改写场次或剧本，也不会自动确认其他变更。")
-            color: "#A5A8AE"
+            color: Theme.secondary
             wrapMode: Text.Wrap
         }
         TabBar {
@@ -132,7 +125,7 @@ Dialog {
             text: dialog.localError
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
-            color: "#EE9A9A"
+            color: Theme.error
         }
         RowLayout {
             Layout.fillWidth: true
@@ -151,7 +144,7 @@ Dialog {
             Button {
                 objectName: "keepSceneValues"
                 text: qsTr("保留当前值并标记已复核")
-                highlighted: true
+                primaryAction: true
                 enabled: dialog.projects.saveStatus === "saved" && dialog.impact.reviewStatus === "open"
                 onClicked: dialog.keepValues()
             }

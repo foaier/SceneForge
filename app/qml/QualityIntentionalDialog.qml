@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Forge"
 
 Dialog {
     id: dialog
@@ -17,15 +18,6 @@ Dialog {
     width: Math.min(640, parent.width - 32)
     height: Math.min(480, parent.height - 32)
     closePolicy: Popup.NoAutoClose
-    palette.window: "#27292D"
-    palette.windowText: "#ECEDEF"
-    palette.text: "#ECEDEF"
-    palette.placeholderText: "#9EA2AA"
-    palette.base: "#1E2023"
-    palette.button: "#303338"
-    palette.buttonText: "#ECEDEF"
-    palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
 
     function showFinding(finding) {
         baseline = JSON.parse(JSON.stringify(finding))
@@ -60,7 +52,7 @@ Dialog {
             Layout.fillWidth: true
             text: qsTr("说明这是有意的创作安排。确认后保存理由；镜头和剧本保持当前内容。")
             wrapMode: Text.Wrap
-            color: "#A5A8AE"
+            color: Theme.secondary
         }
         ScrollView {
             Layout.fillWidth: true
@@ -85,7 +77,7 @@ Dialog {
             Layout.fillWidth: true
             visible: dialog.localError !== ""
             text: dialog.localError
-            color: "#EE9A9A"
+            color: Theme.error
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
         }
@@ -103,7 +95,7 @@ Dialog {
                 id: saveButton
                 objectName: "saveQualityIntentional"
                 text: qsTr("确认有意变化")
-                highlighted: true
+                primaryAction: true
                 onClicked: dialog.apply()
                 KeyNavigation.tab: cancelButton
             }

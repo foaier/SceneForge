@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog
@@ -17,9 +18,6 @@ Dialog {
     title: qsTr("独立媒体处理")
     modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(900, parent.width - 32); height: Math.min(760, parent.height - 32)
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
 
     function localPath(url) { return processor.localPath(url) }
     function invalidate() {
@@ -116,12 +114,12 @@ Dialog {
             Button { objectName: "chooseReplacementAudio"; text: qsTr("选择替换声音…"); onClicked: replacementAudioDialog.open() }
             Label { Layout.fillWidth: true; elide: Text.ElideMiddle; text: replacementAudioFiles.length ? localPath(replacementAudioFiles[0]) : qsTr("尚未选择替换声音") }
         }
-        Button { objectName: "prepareMediaProcessing"; text: qsTr("检查处理范围"); enabled: !processor.busy && sourceFiles.length > 0
+        Button { primaryAction: true; objectName: "prepareMediaProcessing"; text: qsTr("检查处理范围"); enabled: !processor.busy && sourceFiles.length > 0
             && (operationChoice.currentIndex === 0 ? outputDirectory.length > 0 : outputFile.length > 0)
             && (operationChoice.currentIndex !== 3 || replacementAudioFiles.length === 1)
             && (operationChoice.currentIndex !== 1 && operationChoice.currentIndex !== 2 || sourceFiles.length > 1)
             && (operationChoice.currentIndex !== 3 || sourceFiles.length === 1); onClicked: { reviewed = false; var result = processor.prepare(selectedSources(), prepareOptions()); preparationError = result.ok ? "" : result.error } }
-        Label { objectName: "mediaProcessingMessage"; Layout.fillWidth: true; wrapMode: Text.Wrap; color: preparationError || processor.status === "failed" || processor.status === "partial" ? "#FFB4A9" : "#ECEDEF"; text: preparationError || processor.message || "" }
+        Label { objectName: "mediaProcessingMessage"; Layout.fillWidth: true; wrapMode: Text.Wrap; color: preparationError || processor.status === "failed" || processor.status === "partial" ? Theme.error : Theme.text; text: preparationError || processor.message || "" }
         Repeater { model: processor.rows || []; delegate: RowLayout {
             required property var modelData; Layout.fillWidth: true
             Label { Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; text: qsTr("第 %1 项 · %2\n%3\n%4").arg(modelData.index + 1)

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Forge"
 
 Dialog {
     id: dialog
@@ -17,14 +18,6 @@ Dialog {
     width: Math.min(620, parent.width - 32)
     height: Math.min(370, parent.height - 32)
     closePolicy: Popup.NoAutoClose
-    palette.window: "#27292D"
-    palette.windowText: "#ECEDEF"
-    palette.text: "#ECEDEF"
-    palette.base: "#1E2023"
-    palette.button: "#303338"
-    palette.buttonText: "#ECEDEF"
-    palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
 
     function showProject(path) {
         if (projects.startProjectDuplicate(path)) {
@@ -98,9 +91,7 @@ Dialog {
             }
         }
     }
-    footer: RowLayout {
-        spacing: 12
-        Item { Layout.fillWidth: true }
+    footer: DialogButtonBox {
         Button {
             objectName: "retryProjectDuplicate"
             text: qsTr("重新复制")

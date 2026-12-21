@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog
@@ -17,21 +18,10 @@ Dialog {
     width: Math.min(860, parent.width - 32)
     height: Math.min(650, parent.height - 32)
     focus: true
-    palette.window: "#27292D"
-    palette.windowText: "#ECEDEF"
-    palette.text: "#ECEDEF"
-    palette.base: "#1E2023"
-    palette.button: "#303338"
-    palette.buttonText: "#ECEDEF"
-    palette.highlight: "#C49A57"
-    palette.highlightedText: "#17191B"
-    palette.placeholderText: "#A5A8AE"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     footer: DialogButtonBox {
         Button { objectName: "openNativeSpeechSettings"; text: qsTr("本机语音设置…"); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole; onClicked: nativeSpeechSettings.showSettings() }
         Button { text: qsTr("关闭"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
         onRejected: dialog.close()
-        background: Rectangle { color: "#27292D" }
     }
 
     property string selectedProfileId: ""
@@ -112,17 +102,18 @@ Dialog {
         RowLayout {
         id: settingsColumns
         width: settingsScroll.availableWidth
-        height: Math.max(650, implicitHeight, settingsScroll.availableHeight)
+        height: settingsScroll.availableHeight
         spacing: 18
 
         ColumnLayout {
-            Layout.preferredWidth: 260
+            Layout.preferredWidth: 218
+            Layout.maximumWidth: 218
             Layout.fillHeight: true
             spacing: 10
 
             Text {
                 text: qsTr("已配置服务")
-                color: "#ECEDEF"
+                color: Theme.text
                 font.pixelSize: 15
                 font.weight: Font.DemiBold
             }
@@ -136,6 +127,15 @@ Dialog {
                 clip: true
                 spacing: 6
                 model: dialog.settingsController.profiles
+
+                Label {
+                    width: parent.width
+                    topPadding: 18
+                    visible: serviceList.count === 0
+                    text: qsTr("还没有服务。填写右侧配置后，即可在这里切换和管理服务。")
+                    color: Theme.secondary
+                    wrapMode: Text.Wrap
+                }
 
                 delegate: ItemDelegate {
                     required property var modelData
@@ -157,6 +157,7 @@ Dialog {
             Button {
                 objectName: "newAiServiceProfileButton"
                 text: qsTr("新增服务")
+                icon.source: "icons/plus.svg"
                 Layout.fillWidth: true
                 onClicked: dialog.clearForm()
             }
@@ -165,33 +166,36 @@ Dialog {
         Rectangle {
             Layout.fillHeight: true
             Layout.preferredWidth: 1
-            color: "#3A3D42"
+            color: Theme.border
         }
 
         Flickable {
+            id: settingsForm
             Layout.fillWidth: true
+            Layout.preferredWidth: 520
             Layout.fillHeight: true
-            contentWidth: availableWidth
+            contentWidth: width
+            boundsBehavior: Flickable.StopAtBounds
             contentHeight: formColumn.implicitHeight
             clip: true
             ScrollBar.vertical: ScrollBar {}
 
             ColumnLayout {
                 id: formColumn
-                width: parent.width
-                spacing: 10
+                width: settingsForm.width - 18
+                spacing: 8
 
                 Text {
                     text: dialog.selectedProfileId.length > 0
                           ? qsTr("编辑服务") : qsTr("新增服务")
-                    color: "#ECEDEF"
+                    color: Theme.text
                     font.pixelSize: 18
                     font.weight: Font.DemiBold
                 }
 
                 Label {
                     text: qsTr("服务名称")
-                    color: "#A5A8AE"
+                    color: Theme.secondary
                 }
                 TextField {
                     id: serviceNameField
@@ -204,7 +208,7 @@ Dialog {
 
                 Label {
                     text: qsTr("服务能力")
-                    color: "#A5A8AE"
+                    color: Theme.secondary
                 }
                 ComboBox {
                     id: capabilityBox
@@ -216,7 +220,7 @@ Dialog {
 
                 Label {
                     text: qsTr("兼容协议")
-                    color: "#A5A8AE"
+                    color: Theme.secondary
                 }
                 TextField {
                     Accessible.name: qsTr("服务协议状态，只读")
@@ -229,7 +233,7 @@ Dialog {
 
                 Label {
                     text: qsTr("服务地址")
-                    color: "#A5A8AE"
+                    color: Theme.secondary
                 }
                 TextField {
                     id: endpointField
@@ -242,7 +246,7 @@ Dialog {
 
                 Label {
                     text: qsTr("模型标识")
-                    color: "#A5A8AE"
+                    color: Theme.secondary
                 }
                 TextField {
                     id: modelField
@@ -256,7 +260,7 @@ Dialog {
                 Label {
                     id: apiKeyLabel
                     text: qsTr("API 密钥（可选）")
-                    color: "#A5A8AE"
+                    color: Theme.secondary
                     Accessible.name: qsTr("API 密钥（可选）")
                     Accessible.labelFor: apiKeyField
                 }
@@ -286,7 +290,7 @@ Dialog {
 
                 Label {
                     text: qsTr("数据处理说明")
-                    color: "#A5A8AE"
+                    color: Theme.secondary
                 }
                 TextArea {
                     id: handlingNoteField
@@ -304,14 +308,14 @@ Dialog {
 
                 Label {
                     text: qsTr("服务资料（未知项目留空）")
-                    color: "#ECEDEF"; font.bold: true
+                    color: Theme.text; font.bold: true
                 }
                 Repeater {
                     model: dialog.disclosureFields
                     ColumnLayout {
                         required property var modelData
                         Layout.fillWidth: true
-                        Label { text: parent.modelData.label; color: "#A5A8AE" }
+                        Label { text: parent.modelData.label; color: Theme.secondary }
                         TextField {
                             Layout.fillWidth: true; objectName: "serviceDisclosure_" + parent.modelData.key
                             Accessible.name: parent.modelData.label; placeholderText: qsTr("未知")
@@ -321,12 +325,12 @@ Dialog {
                     }
                 }
                 Label {
-                    Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#A5A8AE"
+                    Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.secondary
                     text: qsTr("资料由你登记，应用不独立验证服务承诺。撤销授权或清理本地记录不会删除服务端副本。变更资料后，外部服务授权及待发送预览需重新确认。")
                 }
                 Label {
                     visible: dialog.selectedProfileId.length > 0
-                    Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; color: "#A5A8AE"
+                    Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; color: Theme.secondary
                     text: dialog.selectedProfile.dataHandlingSummary || ""
                     textFormat: Text.PlainText
                 }
@@ -342,7 +346,7 @@ Dialog {
                              ? qsTr("外部服务已授权。每次任务发送前仍会单独展示发送范围。")
                              : qsTr("外部服务尚未授权；首次使用前需要查看说明并确认。"))
                           : qsTr("这是本机回环服务，不会将输入发送到外部服务。")
-                    color: dialog.selectedProfile.authorized ? "#A9D1B0" : "#A5A8AE"
+                    color: dialog.selectedProfile.authorized ? "#A9D1B0" : Theme.secondary
                     wrapMode: Text.WordWrap
                     font.pixelSize: 12
                 }
@@ -359,7 +363,7 @@ Dialog {
                 Text {
                     Layout.fillWidth: true
                     text: qsTr("本机回环地址按本地服务处理；其他地址按外部服务处理。外部服务必须使用 HTTPS。添加配置不会发送作品内容。")
-                    color: "#A5A8AE"
+                    color: Theme.secondary
                     wrapMode: Text.WordWrap
                     font.pixelSize: 12
                 }
@@ -369,7 +373,7 @@ Dialog {
                     Accessible.name: qsTr("服务配置错误：") + dialog.settingsController.errorMessage
                     Layout.fillWidth: true
                     text: dialog.settingsController.errorMessage
-                    color: "#F0C4C1"
+                    color: Theme.error
                     wrapMode: Text.WordWrap
                 }
 
@@ -378,7 +382,7 @@ Dialog {
                     Button {
                         objectName: "saveAiServiceProfileButton"
                         text: qsTr("保存配置")
-                        highlighted: true
+                        primaryAction: true
                         onClicked: {
                             const profileId = dialog.settingsController.upsertProfile({
                                 id: dialog.selectedProfileId,
@@ -434,7 +438,7 @@ Dialog {
         contentItem: Label {
             text: qsTr("此操作也会从 Windows 凭据管理器删除该服务保存的密钥。")
             wrapMode: Text.WordWrap
-            color: "#ECEDEF"
+            color: Theme.text
         }
         onAccepted: {
             if (dialog.settingsController.removeProfile(dialog.selectedProfileId))
