@@ -620,6 +620,7 @@ qt_add_qml_module(SceneForge
         qml/DocumentImportDialog.qml
         qml/AiGenerationDialog.qml
         qml/AiServiceSettingsDialog.qml
+        qml/WorkspaceRail.qml
         qml/Main.qml
 )
 

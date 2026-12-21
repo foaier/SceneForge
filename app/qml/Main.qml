@@ -1,9 +1,9 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
 import QtQuick.Dialogs
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 ApplicationWindow {
     id: window
@@ -14,10 +14,6 @@ ApplicationWindow {
     minimumWidth: 900
     minimumHeight: 620
     title: qsTr("镜造")
-    color: "#171A1D"
-    Material.theme: Material.Dark
-    Material.accent: "#D7A65F"
-    Material.primary: "#272D32"
     onActiveFocusItemChanged: focusRevealTimer.restart()
     Timer {
         id: focusRevealTimer
@@ -26,13 +22,21 @@ ApplicationWindow {
         onTriggered: FocusNavigation.reveal(window.activeFocusItem)
     }
 
-    readonly property color panelColor: "#202428"
-    readonly property color raisedColor: "#282E33"
-    readonly property color borderColor: "#363E44"
-    readonly property color primaryText: "#F1EEE8"
-    readonly property color secondaryText: "#A6B0B7"
-    readonly property color accentColor: "#D7A65F"
+    readonly property color panelColor: Theme.panel
+    readonly property color raisedColor: Theme.raised
+    readonly property color borderColor: Theme.border
+    readonly property color primaryText: Theme.text
+    readonly property color secondaryText: Theme.secondary
+    readonly property color accentColor: Theme.accent
     readonly property var projectControllerReference: projectController
+    property bool compactNavigation: false
+    readonly property string activeProjectId: projectController.currentProjectId
+    onActiveProjectIdChanged: {
+        if (!pageScroll || !pageScroll.contentItem) return
+        pageScroll.contentItem.contentY = 0
+        workspaceRail.requestedIndex = -1
+        showDetails.checked = false
+    }
     property var sequenceOriginReturn: ({})
     property string sequenceOriginError: ""
     property int sequenceOriginNavigation: 0
@@ -781,42 +785,63 @@ ApplicationWindow {
         }
     }
 
+    WorkspaceRail {
+        id: workspaceRail
+        objectName: "workspaceRail"
+        visible: projectController.hasOpenProject
+        compact: window.width < 1140 || window.compactNavigation
+        width: implicitWidth
+        height: pageScroll.height
+        y: pageScroll.y
+        viewport: pageScroll.contentItem
+        sections: [
+            { group: qsTr("作品"), key: "overview", label: qsTr("作品概览"), icon: "overview", target: workspacePanel },
+            { key: "episodes", label: qsTr("剧集结构"), icon: "episodes", target: episodeListPanel },
+            { group: qsTr("创作"), key: "bible", label: qsTr("创作圣经"), icon: "book", target: biblePanel },
+            { key: "episode", label: qsTr("单集简报"), icon: "brief", target: episodeBriefPanel },
+            { key: "brief", label: qsTr("作品简报"), icon: "brief", target: briefPanel },
+            { key: "scene", label: qsTr("场次信息"), icon: "scene", target: scenePanel },
+            { key: "script", label: qsTr("剧本正文"), icon: "script", target: scriptPanel },
+            { key: "storyboard", label: qsTr("分镜与参考"), icon: "shots", target: storyboardPanel },
+            { key: "versions", label: qsTr("版本与语言"), icon: "versions", target: scriptVersionsPanel },
+            { group: qsTr("制作"), key: "dialogue", label: qsTr("对白与字幕"), icon: "voice" },
+            { key: "sound", label: qsTr("音乐与音效"), icon: "audio" },
+            { key: "sequence", label: qsTr("剪辑与导出"), icon: "cut" },
+            { group: qsTr("管理"), key: "quality", label: qsTr("作品检查"), icon: "check", target: qualityPanel },
+            { key: "impact", label: qsTr("变化影响"), icon: "link", target: storyImpactPanel },
+            { key: "history", label: qsTr("修改历史"), icon: "history", target: projectHistoryPanel }
+        ]
+        onLaunch: action => {
+            if (action === "dialogue") dialogueManagerDialog.open()
+            else if (action === "sound") soundManagerDialog.showManager()
+            else if (action === "sequence") sequenceManagerDialog.showManager()
+        }
+    }
+
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
 
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 70
-            color: "#151719"
-            border.color: "#30363B"
-            border.width: 1
+            Layout.preferredHeight: window.height < 650 ? 50 : 58
+            color: Theme.chrome
+            Rectangle { width: parent.width; height: 1; anchors.bottom: parent.bottom; color: Theme.border }
 
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 28
-                anchors.rightMargin: 28
-                spacing: 12
+                anchors.leftMargin: 18
+                anchors.rightMargin: 18
+                spacing: window.width < 1140 ? 6 : 10
 
-                Rectangle {
-                    Layout.preferredWidth: 34
-                    Layout.preferredHeight: 34
-                    radius: 9
-                    color: accentColor
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: "镜"
-                        color: "#17191B"
-                        font.pixelSize: 18
-                        font.bold: true
-                    }
+                Image {
+                    source: "icons/mark.svg"
+                    sourceSize.width: 32; sourceSize.height: 32
                 }
-
                 Text {
                     text: qsTr("镜造")
                     color: primaryText
-                    font.pixelSize: 20
+                    font.pixelSize: 18
                     font.weight: Font.DemiBold
                 }
 
@@ -826,22 +851,43 @@ ApplicationWindow {
                     color: borderColor
                 }
 
+                Button {
+                    objectName: "toggleWorkspaceRail"
+                    visible: projectController.hasOpenProject && window.width >= 1140
+                    flat: true
+                    horizontalPadding: 6
+                    Layout.preferredWidth: 34
+                    icon.source: "icons/collapse.svg"
+                    display: AbstractButton.IconOnly
+                    text: window.compactNavigation ? qsTr("展开导航") : qsTr("收起导航")
+                    Accessible.name: text
+                    ToolTip.text: text
+                    ToolTip.visible: hovered || visualFocus
+                    onClicked: window.compactNavigation = !window.compactNavigation
+                }
+
                 Text {
+                    textFormat: Text.PlainText
                     text: projectController.hasOpenProject
                           ? projectController.currentProjectName
                           : qsTr("作品资料库")
                     color: secondaryText
                     font.pixelSize: 14
                     elide: Text.ElideRight
+                    Layout.minimumWidth: 24
                     Layout.fillWidth: true
                 }
 
                 Button {
+                    icon.source: window.width < 1100 ? "" : "icons/settings.svg"
+                    flat: true
                     objectName: "openAiServiceSettingsButton"
                     text: qsTr("AI 服务")
                     onClicked: aiServiceSettingsDialog.open()
                 }
                 Button {
+                    icon.source: window.width < 1100 ? "" : "icons/tools.svg"
+                    flat: true
                     objectName: "openMaintenanceMenu"; text: qsTr("工具"); Accessible.name: qsTr("工具与维护")
                     onClicked: maintenanceMenu.popup()
                     Menu {
@@ -860,16 +906,17 @@ ApplicationWindow {
                 }
 
                 Button {
+                    icon.source: "icons/spark.svg"
                     objectName: "openAiGenerationButton"
                     text: qsTr("AI 创作")
                     visible: projectController.hasOpenProject
-                    highlighted: true
+                    primaryAction: true
                     onClicked: aiGenerationDialog.open()
                 }
 
                 Rectangle {
                     visible: projectController.hasOpenProject
-                    radius: 12
+                    radius: 6
                     color: projectController.saveStatus === "failed"
                            ? "#572F31"
                            : projectController.saveStatus === "unsaved"
@@ -885,7 +932,8 @@ ApplicationWindow {
                     objectName: "saveStatusIndicator"
                         anchors.centerIn: parent
                         text: projectController.saveStatusLabel
-                        color: projectController.saveStatus === "failed" ? "#F3B5B3" : primaryText
+                        color: projectController.saveStatus === "failed" ? Theme.error
+                               : projectController.saveStatus === "saved" ? Theme.success : primaryText
                         font.pixelSize: 12
                     }
                 }
@@ -895,12 +943,14 @@ ApplicationWindow {
                              && projectController.saveStatus === "failed"
                     objectName: "retrySaveButton"
                     text: qsTr("重试保存")
-                    highlighted: true
+                    primaryAction: true
                     onClicked: projectController.retrySave()
                 }
 
                 Button {
                     visible: projectController.hasOpenProject
+                    icon.source: window.width < 1100 ? "" : "icons/export.svg"
+                    flat: true
                     objectName: "createProjectPackageButton"
                     text: qsTr("导出资料包")
                     onClicked: packageContentsDialog.open()
@@ -908,6 +958,8 @@ ApplicationWindow {
 
                 Button {
                     visible: projectController.hasOpenProject
+                    icon.source: window.width < 1100 ? "" : "icons/return.svg"
+                    flat: true
                     objectName: "closeProjectButton"
                     text: qsTr("关闭作品")
                     onClicked: projectController.closeProject()
@@ -930,7 +982,7 @@ ApplicationWindow {
                 anchors.topMargin: 11
                 anchors.bottomMargin: 11
                 text: projectController.errorMessage
-                color: "#F0C4C1"
+                color: Theme.error
                 font.pixelSize: 13
                 wrapMode: Text.WordWrap
             }
@@ -962,68 +1014,72 @@ ApplicationWindow {
             visible: Boolean(window.sequenceOriginReturn.versionId)
             Button { objectName: "returnToSequenceOrigin"; text: qsTr("返回剪辑来源"); enabled: !projectController.audioIoBusy
                 onClicked: window.returnToSequenceOrigin() }
-            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: window.sequenceOriginError ? "#FFB4A9" : secondaryText
+            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: window.sequenceOriginError ? Theme.error : secondaryText
                 text: window.sequenceOriginError || qsTr("正在查看剪辑关联的来源。关闭来源窗口后，可返回原剪辑版本。") }
         }
         ScrollView {
             id: pageScroll
+            rightPadding: 0
             objectName: "projectPageScroll"
+            Layout.leftMargin: workspaceRail.visible ? workspaceRail.width : 0
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
             contentWidth: availableWidth
-            contentHeight: pageContent.implicitHeight
+            contentHeight: pageContent.implicitHeight + 16
 
             ColumnLayout {
                 id: pageContent
                 onImplicitHeightChanged: focusRevealTimer.restart()
-                width: Math.min(pageScroll.availableWidth - 56, 1000)
+                width: Math.min(pageScroll.availableWidth - (window.width < 1140 ? 36 : 56),
+                                projectController.hasOpenProject ? 1176 : 1080)
                 anchors.horizontalCenter: parent.horizontalCenter
-                anchors.topMargin: 36
-                spacing: 18
+                spacing: 16
 
-                ColumnLayout {
+                Item { Layout.preferredHeight: 4 }
+
+                Item {
                     visible: !projectController.hasOpenProject
                     Layout.fillWidth: true
-                    spacing: 10
-
-                    Text {
-                        text: qsTr("镜造 · 故事工作台")
-                        color: accentColor
-                        font.pixelSize: 12
-                        font.weight: Font.DemiBold
-                        font.letterSpacing: 1.2
+                    implicitHeight: Math.round(width * 156 / 1080)
+                    Image {
+                        anchors.fill: parent
+                        source: "icons/dusk.svg"
+                        sourceSize.width: 1620; sourceSize.height: 234
                     }
-
-                    Text {
-                        text: qsTr("从一个故事开始")
-                        color: primaryText
-                        font.pixelSize: 32
-                        font.weight: Font.DemiBold
-                    }
-
-                    Text {
-                        text: qsTr("从一句灵感出发，逐步整理故事、场次与镜头。作品保存在你选择的本地资料库中。")
-                        color: secondaryText
-                        font.pixelSize: 15
-                        wrapMode: Text.WordWrap
-                        Layout.fillWidth: true
+                    Column {
+                        anchors.left: parent.left
+                        anchors.leftMargin: 28
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 8
+                        Text {
+                            text: qsTr("从一个故事开始")
+                            color: Theme.text
+                            font.pixelSize: window.width < 1050 ? 26 : 30
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: 1
+                        }
+                        Text {
+                            text: qsTr("把一句灵感写成剧本，再把每一场故事变成镜头。")
+                            color: "#CAD2DF"
+                            font.pixelSize: 14
+                        }
                     }
                 }
 
                 Rectangle {
                     visible: !projectController.hasOpenProject
                     Layout.fillWidth: true
-                    implicitHeight: libraryContent.implicitHeight + 44
-                    radius: 14
+                    implicitHeight: libraryContent.implicitHeight + 36
+                    radius: 10
                     color: panelColor
                     border.color: borderColor
 
                     ColumnLayout {
                         id: libraryContent
                         anchors.fill: parent
-                        anchors.margins: 22
-                        spacing: 15
+                        anchors.margins: 18
+                        spacing: 10
 
                         RowLayout {
                             Layout.fillWidth: true
@@ -1031,8 +1087,8 @@ ApplicationWindow {
                             Rectangle {
                                 Layout.preferredWidth: 32
                                 Layout.preferredHeight: 32
-                                radius: 9
-                                color: "#353027"
+                                radius: 6
+                                color: Theme.selected
                                 Text {
                                     anchors.centerIn: parent
                                     text: "01"
@@ -1044,7 +1100,7 @@ ApplicationWindow {
 
                             Text {
                                 Layout.fillWidth: true
-                                text: qsTr("作品资料库位置")
+                                text: qsTr("作品资料库")
                                 color: primaryText
                                 font.pixelSize: 16
                                 font.weight: Font.DemiBold
@@ -1059,6 +1115,8 @@ ApplicationWindow {
                             }
 
                             Button {
+                                icon.source: "icons/history.svg"
+                                flat: true
                                 objectName: "restoreProjectPackageButton"
                                 text: qsTr("恢复资料包")
                                 onClicked: packageSourceDialog.open()
@@ -1067,7 +1125,7 @@ ApplicationWindow {
 
                         Text {
                             Layout.fillWidth: true
-                            text: qsTr("首阶段支持本机 NTFS 固定磁盘目录；网络盘、同步目录和可移动磁盘暂不支持。")
+                            text: qsTr("请选择本机 NTFS 固定磁盘上的文件夹。暂不支持网络盘、同步目录或移动磁盘。")
                             color: secondaryText
                             font.pixelSize: 13
                             wrapMode: Text.WordWrap
@@ -1081,21 +1139,22 @@ ApplicationWindow {
                                 Accessible.name: qsTr("作品资料库目录")
                                 id: libraryPathField
                                 Layout.fillWidth: true
-                                Layout.minimumHeight: 46
+                                Layout.minimumHeight: 38
                                 text: projectController.libraryRoot
-                                placeholderText: qsTr("例如：D:/SceneForgeProjects")
+                                placeholderText: qsTr("选择本地文件夹，例如 D:/SceneForgeProjects")
                                 selectByMouse: true
                                 onAccepted: projectController.setLibraryRoot(text)
                             }
 
                             Button {
+                                icon.source: "icons/folder.svg"
                                 text: qsTr("浏览…")
                                 onClicked: libraryFolderDialog.open()
                             }
 
                             Button {
                                 text: qsTr("使用此目录")
-                                highlighted: true
+                                highlighted: projectController.libraryRoot.length === 0 || libraryPathField.text !== projectController.libraryRoot
                                 onClicked: projectController.setLibraryRoot(libraryPathField.text)
                             }
                         }
@@ -1106,16 +1165,16 @@ ApplicationWindow {
                 Rectangle {
                     visible: !projectController.hasOpenProject
                     Layout.fillWidth: true
-                    implicitHeight: createContent.implicitHeight + 44
-                    radius: 14
+                    implicitHeight: createContent.implicitHeight + 40
+                    radius: 10
                     color: panelColor
                     border.color: borderColor
 
                     ColumnLayout {
                         id: createContent
                         anchors.fill: parent
-                        anchors.margins: 22
-                        spacing: 16
+                        anchors.margins: 20
+                        spacing: 14
 
                         RowLayout {
                             Layout.fillWidth: true
@@ -1124,8 +1183,8 @@ ApplicationWindow {
                             Rectangle {
                                 Layout.preferredWidth: 32
                                 Layout.preferredHeight: 32
-                                radius: 9
-                                color: "#353027"
+                                radius: 6
+                                color: Theme.selected
                                 Text {
                                     anchors.centerIn: parent
                                     text: "02"
@@ -1154,12 +1213,16 @@ ApplicationWindow {
 
                         RowLayout {
                             Layout.fillWidth: true
-                            spacing: 10
+                            spacing: 8
 
+                            ButtonGroup { id: entryTypes }
+                            ButtonGroup { id: projectTypes }
                             Button {
+                                icon.source: "icons/spark.svg"
                                 text: qsTr("一句创意")
                                 objectName: "ideaEntryButton"
                                 checkable: true
+                                ButtonGroup.group: entryTypes
                                 checked: window.ideaMode
                                 onClicked: {
                                     window.ideaMode = true
@@ -1171,6 +1234,7 @@ ApplicationWindow {
                                 text: qsTr("空白作品")
                                 objectName: "blankEntryButton"
                                 checkable: true
+                                ButtonGroup.group: entryTypes
                                 checked: !window.ideaMode && !window.templateMode
                                 onClicked: {
                                     window.ideaMode = false
@@ -1181,27 +1245,14 @@ ApplicationWindow {
                             Button {
                                 text: qsTr("基础结构模板")
                                 checkable: true
+                                ButtonGroup.group: entryTypes
                                 checked: window.templateMode
                                 onClicked: {
                                     window.ideaMode = false
                                     window.templateMode = true
                                 }
                             }
-                        }
-
-                        Text {
-                            visible: window.templateMode
-                            Layout.fillWidth: true
-                            text: qsTr("模板只提供可编辑的结构建议，不会把示例内容当成已确认的故事事实。")
-                            color: secondaryText
-                            font.pixelSize: 12
-                            wrapMode: Text.WordWrap
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 8
-
+                            Item { Layout.fillWidth: true }
                             Text {
                                 text: qsTr("作品类型")
                                 color: secondaryText
@@ -1212,6 +1263,7 @@ ApplicationWindow {
                             Button {
                                 text: qsTr("单集短片")
                                 checkable: true
+                                ButtonGroup.group: projectTypes
                                 checked: window.newProjectType === "single_short"
                                 onClicked: window.newProjectType = "single_short"
                             }
@@ -1219,9 +1271,18 @@ ApplicationWindow {
                             Button {
                                 text: qsTr("多集短剧")
                                 checkable: true
+                                ButtonGroup.group: projectTypes
                                 checked: window.newProjectType === "series"
                                 onClicked: window.newProjectType = "series"
                             }
+                        }
+
+                        Label {
+                            visible: window.templateMode
+                            Layout.fillWidth: true
+                            color: Theme.secondary
+                            text: qsTr("模板只提供可编辑的结构建议，示例内容不会被标为已确认。")
+                            wrapMode: Text.Wrap
                         }
 
                         TextArea {
@@ -1233,9 +1294,10 @@ ApplicationWindow {
                             objectName: "initialIdeaField"
                             visible: window.ideaMode
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 96
-                            Layout.minimumHeight: 96
-                            placeholderText: qsTr("用一句话描述你的故事想法；没有结局或目标也可以继续。")
+                            Layout.preferredHeight: 98
+                            Layout.minimumHeight: 88
+                            font.pixelSize: 15
+                            placeholderText: qsTr("写下一个画面、一句对白，或你想讲的故事…")
                             wrapMode: TextEdit.Wrap
                             selectByMouse: true
                         }
@@ -1249,7 +1311,7 @@ ApplicationWindow {
                                 id: projectNameField
                                 objectName: "projectNameField"
                                 Layout.fillWidth: true
-                                Layout.minimumHeight: 46
+                                Layout.minimumHeight: 38
                                 placeholderText: qsTr("作品名称（可留空）")
                                 selectByMouse: true
                                 onAccepted: {
@@ -1265,9 +1327,10 @@ ApplicationWindow {
                             }
 
                             Button {
+                                icon.source: "icons/plus.svg"
                                 objectName: "createProjectButton"
                                 text: qsTr("创建作品")
-                                highlighted: true
+                                primaryAction: true
                                 enabled: projectController.libraryRoot.length > 0
                                 onClicked: {
                                     if (projectController.createProject(
@@ -1281,6 +1344,7 @@ ApplicationWindow {
                                 }
                             }
                             Button {
+                                icon.source: "icons/import.svg"
                                 objectName: "createProjectFromDocument"
                                 text: qsTr("从文档新建")
                                 enabled: projectController.libraryRoot.length > 0
@@ -1310,7 +1374,7 @@ ApplicationWindow {
                             Layout.fillWidth: true
 
                             Text {
-                                text: qsTr("作品列表")
+                                text: qsTr("作品列表 · %1").arg(projectController.projects.length)
                                 color: primaryText
                                 font.pixelSize: 15
                                 font.weight: Font.DemiBold
@@ -1332,7 +1396,7 @@ ApplicationWindow {
                                 required property var modelData
                                 objectName: "projectRow_" + modelData.id
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: 104
+                                Layout.preferredHeight: 82
                                 radius: 7
                                 color: raisedColor
 
@@ -1347,7 +1411,9 @@ ApplicationWindow {
                                         spacing: 3
 
                                         Text {
+                                            Layout.fillWidth: true
                                             text: modelData.name
+                                            font.weight: Font.DemiBold
                                             color: primaryText
                                             font.pixelSize: 14
                                             elide: Text.ElideRight
@@ -1357,18 +1423,20 @@ ApplicationWindow {
                                             visible: modelData.archived
                                             text: qsTr("已归档 · 仍可恢复")
                                             color: accentColor
-                                            font.pixelSize: 11
+                                            font.pixelSize: 12
                                         }
 
                                         Text {
-                                            text: modelData.id
+                                            Layout.fillWidth: true
+                                            text: modelData.path
                                             color: secondaryText
-                                            font.pixelSize: 11
+                                            font.pixelSize: 12
                                             elide: Text.ElideMiddle
                                         }
                                     }
 
                                     Button {
+                                        primaryAction: true
                                         objectName: "openProjectButton"
                                         Accessible.name: qsTr("打开作品：%1").arg(modelData.name)
                                         text: qsTr("打开")
@@ -1389,6 +1457,7 @@ ApplicationWindow {
                                                                                        !modelData.archived)
                                     }
                                     Button {
+                                        flat: true
                                         objectName: "removeProjectButton"
                                         Accessible.name: qsTr("移到回收站：%1").arg(modelData.name)
                                         text: qsTr("移到回收站…")
@@ -1419,7 +1488,7 @@ ApplicationWindow {
 
                         Text {
                             text: qsTr("有目录未能识别为作品")
-                            color: "#F0C4C1"
+                            color: Theme.error
                             font.pixelSize: 13
                             font.weight: Font.DemiBold
                         }
@@ -1440,7 +1509,7 @@ ApplicationWindow {
                              && projectController.projects.length === 0
                              && projectController.libraryIssues.length === 0
                     Layout.fillWidth: true
-                    implicitHeight: 84
+                    implicitHeight: 66
                     radius: 8
                     color: "transparent"
                     border.color: borderColor
@@ -1454,6 +1523,7 @@ ApplicationWindow {
                 }
 
                 Rectangle {
+                    id: workspacePanel
                     visible: projectController.hasOpenProject
                     Layout.fillWidth: true
                     implicitHeight: workspaceContent.implicitHeight + 48
@@ -1469,6 +1539,61 @@ ApplicationWindow {
 
                         RowLayout {
                             Layout.fillWidth: true
+                            Label {
+                                Layout.fillWidth: true
+                                text: projectController.currentProjectName
+                                font.pixelSize: 23
+                                font.weight: Font.DemiBold
+                                elide: Text.ElideRight
+                                textFormat: Text.PlainText
+                            }
+                            Label {
+                                text: projectController.currentProjectContentStatus === "confirmed"
+                                      ? qsTr("已确认") : qsTr("草稿，待确认")
+                                color: projectController.currentProjectContentStatus === "confirmed"
+                                       ? Theme.success : Theme.warning
+                            }
+                            Button {
+                                text: projectController.currentProjectContentStatus === "confirmed"
+                                      ? qsTr("改回草稿") : qsTr("标记全剧内容已确认")
+                                onClicked: projectController.setProjectContentConfirmed(
+                                               projectController.currentProjectContentStatus !== "confirmed")
+                            }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 12
+                            Label {
+                                text: projectController.currentProjectType === "single_short"
+                                      ? qsTr("单集短片") : qsTr("多集短剧")
+                                color: Theme.accent
+                            }
+                            Label {
+                                text: projectController.currentEpisodeTitle
+                                elide: Text.ElideRight
+                                Layout.maximumWidth: 180
+                                Layout.minimumWidth: 48
+                            }
+                            Label {
+                                text: qsTr("%1 场  ·  %2 个镜头  ·  %3 个剪辑版本")
+                                      .arg(projectController.scenes.length).arg(projectController.shots.length)
+                                      .arg(projectController.editSequences.length)
+                                color: Theme.secondary
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: qsTr("最近保存  ") + projectController.lastSavedAt
+                                horizontalAlignment: Text.AlignRight
+                                color: Theme.muted
+                                elide: Text.ElideRight
+                                font.pixelSize: 12
+                            }
+                        }
+                        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 10
+                            Label { text: qsTr("作品名称"); color: Theme.secondary }
                             TextField {
                                 Accessible.name: qsTr("当前作品名称")
                                 id: currentProjectNameEditor
@@ -1494,65 +1619,30 @@ ApplicationWindow {
                                     }
                                 }
                             }
+                            Item { Layout.fillWidth: true }
+                            Button {
+                                id: showDetails
+                                text: checked ? qsTr("收起存储信息") : qsTr("存储信息")
+                                flat: true
+                                checkable: true
+                                icon.source: "icons/folder.svg"
+                            }
                         }
-
-                        Text {
-                            text: qsTr("作品 ID：") + projectController.currentProjectId
-                            color: secondaryText
-                            font.pixelSize: 12
-                        }
-
-                        Text {
-                            text: qsTr("作品类型：")
-                                  + (projectController.currentProjectType === "single_short"
-                                     ? qsTr("单集短片") : qsTr("多集短剧"))
-                            color: secondaryText
-                            font.pixelSize: 12
-                        }
-
-                        Text {
-                            text: qsTr("作品确认状态：")
-                                  + (projectController.currentProjectContentStatus === "confirmed"
-                                     ? qsTr("已确认") : qsTr("草稿，待确认"))
-                            color: secondaryText
-                            font.pixelSize: 12
-                        }
-
-                        Button {
-                            text: projectController.currentProjectContentStatus === "confirmed"
-                                  ? qsTr("改回草稿") : qsTr("标记全剧内容已确认")
-                            onClicked: projectController.setProjectContentConfirmed(
-                                           projectController.currentProjectContentStatus !== "confirmed")
-                        }
-
-                        Text {
-                            text: qsTr("作品位置：") + projectController.currentProjectPath
-                            color: secondaryText
-                            font.pixelSize: 12
-                            wrapMode: Text.WrapAnywhere
-                        }
-
-                        Rectangle {
+                        Label {
+                            visible: showDetails.checked
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 1
-                            color: borderColor
-                        }
-
-                        Text {
-                            text: qsTr("作品已打开，可以安全关闭并在资料库中重新打开。")
-                            color: primaryText
-                            font.pixelSize: 14
-                        }
-
-                        Text {
-                            text: qsTr("最近保存：") + projectController.lastSavedAt
-                            color: secondaryText
+                            text: qsTr("作品 ID：%1\n作品位置：%2").arg(projectController.currentProjectId)
+                                  .arg(projectController.currentProjectPath)
+                            textFormat: Text.PlainText
+                            color: Theme.secondary
+                            wrapMode: Text.WrapAnywhere
                             font.pixelSize: 12
                         }
                     }
                 }
 
                 Rectangle {
+                    id: episodeListPanel
                     visible: projectController.hasOpenProject
                              && projectController.currentProjectType === "series"
                     Layout.fillWidth: true
@@ -1629,7 +1719,7 @@ ApplicationWindow {
                                                  ? qsTr("已确认 · ") : qsTr("草稿 · "))
                                               + modelData.sceneCount + qsTr(" 场")
                                         color: secondaryText
-                                        font.pixelSize: 11
+                                        font.pixelSize: 12
                                     }
 
                                     Button {
@@ -1669,6 +1759,7 @@ ApplicationWindow {
                 }
 
                 Rectangle {
+                    id: biblePanel
                     visible: projectController.hasOpenProject
                     Layout.fillWidth: true
                     implicitHeight: bibleContent.implicitHeight + 40
@@ -1732,7 +1823,7 @@ ApplicationWindow {
                             Button {
                                 objectName: "createBibleItemButton"
                                 text: qsTr("添加")
-                                highlighted: true
+                                primaryAction: true
                                 onClicked: {
                                     if (projectController.createBibleItem(
                                                 window.newBibleItemType,
@@ -1941,6 +2032,7 @@ ApplicationWindow {
                 }
 
                 Rectangle {
+                    id: episodeBriefPanel
                     visible: projectController.hasOpenProject
                              && projectController.currentProjectType === "series"
                     Layout.fillWidth: true
@@ -2097,6 +2189,7 @@ ApplicationWindow {
                 }
 
                 Rectangle {
+                    id: briefPanel
                     visible: projectController.hasOpenProject
                     Layout.fillWidth: true
                     implicitHeight: briefContent.implicitHeight + 40
@@ -2398,6 +2491,7 @@ ApplicationWindow {
                 }
 
                 Rectangle {
+                    id: scenePanel
                     visible: projectController.hasOpenProject
                     Layout.fillWidth: true
                     implicitHeight: sceneContent.implicitHeight + 40
@@ -2421,6 +2515,7 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                             }
                             Button {
+                                icon.source: "icons/plus.svg"
                                 objectName: "addSceneButton"
                                 text: qsTr("新增场次")
                                 onClicked: projectController.createScene()
@@ -2472,7 +2567,7 @@ ApplicationWindow {
                                               : window.contentStatuses[window.contentStatusIndex(
                                                     modelData.contentStatus)].label
                                         color: secondaryText
-                                        font.pixelSize: 11
+                                        font.pixelSize: 12
                                     }
                                     ComboBox {
                                         Accessible.name: qsTr("%1的确认状态").arg(modelData.title)
@@ -2603,6 +2698,7 @@ ApplicationWindow {
                 }
 
                 Rectangle {
+                    id: scriptPanel
                     visible: projectController.hasOpenProject
                     Layout.fillWidth: true
                     implicitHeight: scriptContent.implicitHeight + 40
@@ -2618,11 +2714,13 @@ ApplicationWindow {
 
                         RowLayout {
                             Button {
+                                icon.source: "icons/import.svg"
                                 objectName: "importScriptButton"
                                 text: qsTr("导入剧本文档")
                                 onClicked: scriptImportFileDialog.open()
                             }
                             Button {
+                                icon.source: "icons/export.svg"
                                 objectName: "exportScriptButton"
                                 text: qsTr("导出剧本")
                                 onClicked: scriptExportDialog.open()
@@ -2685,13 +2783,13 @@ ApplicationWindow {
                             font.weight: Font.DemiBold
                         }
 
-                        Button { objectName: "openSoundManager"; text: qsTr("音乐、环境声与音效…"); onClicked: soundManagerDialog.showManager() }
-                        Button { objectName: "openSequenceManager"; text: qsTr("多镜头剪辑版本…"); onClicked: sequenceManagerDialog.showManager() }
-                        Button { objectName: "openVoiceAuthorizations"; text: qsTr("声音授权记录…"); onClicked: voiceAuthorizationDialog.showManager() }
-                        Button {
-                            objectName: "openDialogueManager"
-                            text: qsTr("逐句对白与表演要求…")
-                            onClicked: dialogueManagerDialog.open()
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Button { objectName: "openDialogueManager"; icon.source: "icons/voice.svg"; text: qsTr("逐句对白与表演要求…"); onClicked: dialogueManagerDialog.open() }
+                            Button { objectName: "openSoundManager"; icon.source: "icons/audio.svg"; text: qsTr("音乐、环境声与音效…"); onClicked: soundManagerDialog.showManager() }
+                            Button { objectName: "openVoiceAuthorizations"; text: qsTr("声音授权记录…"); onClicked: voiceAuthorizationDialog.showManager() }
+                            Button { objectName: "openSequenceManager"; icon.source: "icons/cut.svg"; text: qsTr("多镜头剪辑版本…"); onClicked: sequenceManagerDialog.showManager() }
                         }
 
                         Text {
@@ -2731,7 +2829,7 @@ ApplicationWindow {
                             Button {
                                 objectName: "addScriptBlockButton"
                                 text: qsTr("添加剧本段落")
-                                highlighted: true
+                                primaryAction: true
                                 onClicked: projectController.createScriptBlock(
                                                window.newScriptBlockType,
                                                window.scriptSceneOptions[
@@ -2746,6 +2844,8 @@ ApplicationWindow {
                             Keys.onBacktabPressed: event => { FocusNavigation.advance(this, false); event.accepted = true }
                             id: scriptTextField
                             objectName: "scriptTextField"
+                            padding: 18
+                            font.pixelSize: 16
                             visible: projectController.scriptTextEditable
                             Layout.fillWidth: true
                             Layout.preferredHeight: 360
@@ -2933,6 +3033,7 @@ ApplicationWindow {
                 }
 
                 Rectangle {
+                    id: storyboardPanel
                     visible: projectController.hasOpenProject
                     Layout.fillWidth: true
                     implicitHeight: storyboardContent.implicitHeight + 40
@@ -2947,7 +3048,7 @@ ApplicationWindow {
                         spacing: 10
 
                         Text {
-                            text: qsTr("镜头与视觉参考基础")
+                            text: qsTr("分镜与视觉参考")
                             color: primaryText
                             font.pixelSize: 17
                             font.weight: Font.DemiBold
@@ -2975,6 +3076,7 @@ ApplicationWindow {
                                                  window.storyboardSceneOptions[currentIndex].id
                             }
                             Button {
+                                icon.source: "icons/plus.svg"
                                 objectName: "createShotButton"
                                 text: qsTr("添加镜头")
                                 enabled: window.storyboardSceneOptions.length > 0
@@ -3310,6 +3412,7 @@ ApplicationWindow {
                 }
 
                 Rectangle {
+                    id: scriptVersionsPanel
                     visible: projectController.hasOpenProject
                     Layout.fillWidth: true
                     implicitHeight: scriptVersionsContent.implicitHeight + 40
@@ -3375,7 +3478,7 @@ ApplicationWindow {
                             Button {
                                 objectName: "createScriptVersionButton"
                                 text: qsTr("创建独立版本")
-                                highlighted: true
+                                primaryAction: true
                                 onClicked: projectController.createScriptVersion(
                                                scriptVersionLanguageField.text,
                                                window.scriptVersionType,
@@ -3455,7 +3558,7 @@ ApplicationWindow {
                                                                    modelData.blockType))
                                                           .arg(window.sceneLabel(modelData.sceneId))
                                                     color: secondaryText
-                                                    font.pixelSize: 11
+                                                    font.pixelSize: 12
                                                 }
                                                 TextArea {
                                                     Accessible.name: qsTr("%1版本第%2段的来源原文").arg(scriptVersionCard.versionInfo.language).arg(modelData.sortOrder + 1)
@@ -3481,7 +3584,7 @@ ApplicationWindow {
                                                     text: qsTr("%1 版本")
                                                           .arg(scriptVersionCard.versionInfo.language)
                                                     color: secondaryText
-                                                    font.pixelSize: 11
+                                                    font.pixelSize: 12
                                                 }
                                                 TextArea {
                                                     Accessible.name: qsTr("%1版本第%2段正文").arg(scriptVersionCard.versionInfo.language).arg(modelData.sortOrder + 1)
@@ -3561,6 +3664,7 @@ ApplicationWindow {
                 }
 
                 Rectangle {
+                    id: qualityPanel
                     visible: projectController.hasOpenProject
                     Layout.fillWidth: true
                     implicitHeight: qualityContent.implicitHeight + 40
@@ -3586,7 +3690,7 @@ ApplicationWindow {
                             Button {
                                 objectName: "runQualityCheckButton"
                                 text: qsTr("全作品综合检查")
-                                highlighted: true
+                                primaryAction: true
                                 onClicked: projectController.runQualityCheck()
                             }
                         }
@@ -3622,7 +3726,7 @@ ApplicationWindow {
                             text: (window.qualityProjectEstimate.basis || "") + " "
                                   + (window.qualityProjectEstimate.uncertainty || "")
                             color: secondaryText
-                            font.pixelSize: 11
+                            font.pixelSize: 12
                             wrapMode: Text.WordWrap
                         }
 
@@ -3681,7 +3785,7 @@ ApplicationWindow {
                                                     ? qsTr("已忽略") : modelData.status === "intentional"
                                                       ? qsTr("有意变化") : qsTr("待复核")
                                             color: secondaryText
-                                            font.pixelSize: 11
+                                            font.pixelSize: 12
                                         }
                                     }
                                     Text {
@@ -3695,7 +3799,7 @@ ApplicationWindow {
                                         Layout.fillWidth: true
                                         text: modelData.suggestion
                                         color: secondaryText
-                                        font.pixelSize: 11
+                                        font.pixelSize: 12
                                         wrapMode: Text.WordWrap
                                     }
                                     Flow {
@@ -3760,6 +3864,7 @@ ApplicationWindow {
                 }
 
                 Rectangle {
+                    id: storyImpactPanel
                     visible: projectController.hasOpenProject
                     Layout.fillWidth: true
                     implicitHeight: storyImpactContent.implicitHeight + 36
@@ -3934,6 +4039,7 @@ ApplicationWindow {
                 }
 
                 Rectangle {
+                    id: projectHistoryPanel
                     visible: projectController.hasOpenProject
                     Layout.fillWidth: true
                     implicitHeight: projectHistoryContent.implicitHeight + 36
