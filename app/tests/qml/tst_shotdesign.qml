@@ -276,7 +276,8 @@ TestCase {
 
         verify(projectController.createScriptBlock("dialogue", projectController.scenes[0].id))
         var dialogue = projectController.scriptBlocks[projectController.scriptBlocks.length - 1]
-        verify(projectController.updateScriptBlock(dialogue.id, "dialogue", "林岚：钟停了。"))
+        var longDialogue = "林岚：钟停了。" + "我走过街角时，听见修表铺里的钟一起响了。".repeat(5)
+        verify(projectController.updateScriptBlock(dialogue.id, "dialogue", longDialogue))
         verify(projectController.createScriptBlock("music", projectController.scenes[0].id))
         var music = projectController.scriptBlocks[projectController.scriptBlocks.length - 1]
         verify(projectController.updateScriptBlock(music.id, "music", "远处传来低沉的钟声。"))
@@ -294,8 +295,14 @@ TestCase {
             return dialogueLink && musicLink && characterLink
         })
         verify(dialogueLink.text.indexOf("对白") >= 0 && dialogueLink.text.indexOf("林岚：钟停了。") >= 0)
+        var associations = findVisual(card, "shotAssociationsPanel_" + shotId)
+        tryVerify(function() {
+            return dialogueLink.contentItem.lineCount > 1 &&
+                   dialogueLink.mapToItem(associations, dialogueLink.width, 0).x <= associations.width + 1 &&
+                   dialogueLink.contentItem.paintedHeight <= dialogueLink.contentItem.height + 1
+        }, 5000, "长剧本摘录应在分镜卡片内完整换行")
         verify(musicLink.text.indexOf("音乐") >= 0 && musicLink.text.indexOf("远处传来低沉的钟声。") >= 0)
-        verify(dialogueLink.Accessible.description.indexOf("剧本原文：林岚：钟停了。") >= 0)
+        verify(dialogueLink.Accessible.description.indexOf("剧本原文：" + longDialogue) >= 0)
         verify(characterLink.text.indexOf("角色 · 林岚") >= 0)
         verify(characterLink.Accessible.description.indexOf("修表匠，左手戴旧伤疤。") >= 0)
         dialogueLink.forceActiveFocus()

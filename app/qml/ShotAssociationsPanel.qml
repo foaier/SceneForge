@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
+import "Forge"
 
 // 只呈现并维护镜头到剧本、创作设定、视觉参考和本地媒体文件的稳定身份关联。
 ColumnLayout {
@@ -23,6 +24,21 @@ ColumnLayout {
         { key: "ambience", label: qsTr("环境声") },
         { key: "audio_other", label: qsTr("其他声音") }
     ]
+
+    component AssociationChoice: CheckBox {
+        id: choice
+        contentItem: Label {
+            readonly property real indicatorSpace: choice.indicator.width + choice.spacing
+            leftPadding: choice.mirrored ? 0 : indicatorSpace
+            rightPadding: choice.mirrored ? indicatorSpace : 0
+            text: choice.text
+            font: choice.font
+            color: choice.enabled ? Theme.text : Theme.disabled
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            verticalAlignment: Text.AlignVCenter
+        }
+    }
 
     function scriptTypeLabel(type) {
         var entry = scriptBlockTypes.find(item => item.key === type)
@@ -95,7 +111,7 @@ ColumnLayout {
 
     Label {
         text: qsTr("关联剧本段落（对白、旁白、音效和音乐等文字来源）")
-        color: "#A5A8AE"
+        color: Theme.secondary
         font.pixelSize: 12
         wrapMode: Text.Wrap
         Accessible.name: text
@@ -103,15 +119,16 @@ ColumnLayout {
     Label {
         visible: panel.projects.scriptBlocks.length === 0
         text: qsTr("暂无结构化剧本段落；可先在剧本中建立段落，再关联到镜头。")
-        color: "#A5A8AE"
+        color: Theme.secondary
         wrapMode: Text.Wrap
     }
     Flow {
         Layout.fillWidth: true
         Repeater {
             model: panel.projects.scriptBlocks
-            delegate: CheckBox {
+            delegate: AssociationChoice {
                 required property var modelData
+                width: Math.min(implicitWidth, panel.width)
                 readonly property string sourceLocation: panel.sceneLabel(modelData.sceneId)
                 objectName: "shotScriptBlockLink_" + panel.shot.id + "_" + modelData.id
                 text: qsTr("第%1段 · %2 · %3")
@@ -133,22 +150,23 @@ ColumnLayout {
 
     Label {
         text: qsTr("关联角色、地点、道具等创作圣经设定")
-        color: "#A5A8AE"
+        color: Theme.secondary
         font.pixelSize: 12
         Accessible.name: text
     }
     Label {
         visible: panel.projects.bibleItems.length === 0
         text: qsTr("暂无创作圣经设定；现有设定可在这里按名称和类别关联。")
-        color: "#A5A8AE"
+        color: Theme.secondary
         wrapMode: Text.Wrap
     }
     Flow {
         Layout.fillWidth: true
         Repeater {
             model: panel.projects.bibleItems
-            delegate: CheckBox {
+            delegate: AssociationChoice {
                 required property var modelData
+                width: Math.min(implicitWidth, panel.width)
                 objectName: "shotBibleItemLink_" + panel.shot.id + "_" + modelData.id
                 text: qsTr("%1 · %2").arg(panel.bibleTypeLabel(modelData.itemType)).arg(modelData.name)
                 Accessible.name: qsTr("%1关联创作圣经中的%2：%3")
@@ -161,7 +179,7 @@ ColumnLayout {
     }
     Label {
         text: qsTr("关联本地媒体文件（视频、声音、字幕）")
-        color: "#A5A8AE"
+        color: Theme.secondary
         font.pixelSize: 12
         Accessible.name: text
     }
@@ -198,8 +216,8 @@ ColumnLayout {
     Label {
         Layout.fillWidth: true
         text: qsTr("导入后复制到作品并记录哈希；此处只维护素材关联，不探测编码、不播放或剪辑。")
-        color: "#A5A8AE"
-        font.pixelSize: 11
+        color: Theme.secondary
+        font.pixelSize: 12
         wrapMode: Text.Wrap
     }
     Flow {
@@ -208,9 +226,12 @@ ColumnLayout {
             model: panel.projects.mediaAssets
             delegate: RowLayout {
                 required property var modelData
+                width: Math.min(implicitWidth, panel.width)
                 spacing: 6
-                CheckBox {
+                AssociationChoice {
                     id: mediaLink
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     objectName: "shotMediaAssetLink_" + panel.shot.id + "_" + modelData.id
                     text: qsTr("%1 · %2 · %3")
                         .arg(panel.mediaTypeLabel(modelData.mediaType))
@@ -266,8 +287,8 @@ ColumnLayout {
         objectName: "shotAssociationsDownstreamNote"
         Layout.fillWidth: true
         text: qsTr("同一视频、声音或字幕素材可关联多个镜头；取消勾选只解除当前镜头关系，不删除作品内文件。")
-        color: "#A5A8AE"
-        font.pixelSize: 11
+        color: Theme.secondary
+        font.pixelSize: 12
         wrapMode: Text.Wrap
     }
     FileDialog {

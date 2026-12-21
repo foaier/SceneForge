@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Forge"
 
 Dialog {
     id: root
@@ -65,7 +66,7 @@ Dialog {
         Label {
             Layout.fillWidth: true
             text: root.controller.errorMessage
-            color: "#E48A82"
+            color: Theme.error
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
         }

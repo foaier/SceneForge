@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Forge"
 
 ColumnLayout {
     id: controls
@@ -32,7 +33,7 @@ ColumnLayout {
     Label {
         Layout.fillWidth: true
         text: qsTr("单独检查分镜")
-        color: "#ECEDEF"
+        color: Theme.text
         font.pixelSize: 14
     }
     RowLayout {
@@ -63,7 +64,7 @@ ColumnLayout {
             Layout.fillWidth: true
             visible: !controls.needsTarget
             text: controls.scopeType === "episode" ? controls.projects.currentEpisodeTitle : qsTr("覆盖作品内所有剧集的分镜")
-            color: "#A5A8AE"
+            color: Theme.secondary
             wrapMode: Text.Wrap
         }
     }
@@ -74,7 +75,7 @@ ColumnLayout {
             text: controls.needsTarget
                 ? qsTr("从当前集选择目标；局部检查只报告所选范围。")
                 : qsTr("检查镜头字段、明确关联与计划时长。")
-            color: "#A5A8AE"
+            color: Theme.secondary
             wrapMode: Text.Wrap
         }
         Button {

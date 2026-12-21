@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 pragma ComponentBehavior: Bound
 
@@ -44,11 +45,6 @@ Dialog {
     modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(760, parent.width - 32); height: Math.min(690, parent.height - 32)
     closePolicy: Popup.CloseOnEscape
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    palette.placeholderText: "#A5A8AE"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
-    header: Label { text: dialog.title; color: "#ECEDEF"; padding: 12; font.pixelSize: 18 }
     Connections {
         target: dialog.parent ? dialog.parent.Window.window : null
         function onActiveFocusItemChanged() { if (dialog.opened) FocusNavigation.reveal(target.activeFocusItem) }
@@ -100,7 +96,7 @@ Dialog {
             Layout.fillWidth: true; Layout.fillHeight: true; contentWidth: availableWidth; clip: true
             ColumnLayout {
                 width: scroll.availableWidth; spacing: 10
-                Label { Layout.fillWidth: true; text: (dialog.baseline.track ? dialog.baseline.track.language + " · " + dialog.baseline.track.coordinateLabel : ""); textFormat: Text.PlainText; wrapMode: Text.Wrap; color: "#D8B575" }
+                Label { Layout.fillWidth: true; text: (dialog.baseline.track ? dialog.baseline.track.language + " · " + dialog.baseline.track.coordinateLabel : ""); textFormat: Text.PlainText; wrapMode: Text.Wrap; color: Theme.warning }
                 Button {
                     objectName: "previewSubtitlePicture"; text: qsTr("字幕与音画预览…"); Accessible.name: text
                     enabled: !dialog.creating && !dialog.unsaved && !dialog.previewController.busy
@@ -110,7 +106,7 @@ Dialog {
                     }
                     onActiveFocusChanged: if (activeFocus) scroll.contentItem.contentY = 0
                 }
-                Label { visible: dialog.unsaved; Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#D8B575"; text: qsTr("请先保存字幕修改，再重新打开预览。"); }
+                Label { visible: dialog.unsaved; Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.warning; text: qsTr("请先保存字幕修改，再重新打开预览。"); }
                 Label { text: qsTr("字幕正文") }
                 TextArea {
                     id: subtitleText; objectName: "subtitleText"; Accessible.name: qsTr("字幕正文")
@@ -126,7 +122,7 @@ Dialog {
                     text: dialog.lengthHint
                     wrapMode: Text.Wrap
                     textFormat: Text.PlainText
-                    color: "#D8B575"
+                    color: Theme.warning
                 }
                 Label { text: qsTr("字幕用途") }
                 ComboBox {
@@ -161,7 +157,7 @@ Dialog {
                         return qsTr("录音时间：") + source.placementMilliseconds + "–" + (source.placementMilliseconds + Math.ceil((source.endFrame - source.firstFrame) * 1000 / source.sampleRate)) + qsTr(" 毫秒；说话人：") + dialog.segment.speaker
                     }
                 }
-                Label { Layout.fillWidth: true; text: (dialog.segment.message || "") + (dialog.segment.differences ? "；" + dialog.segment.differences : ""); wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#D8B575" }
+                Label { Layout.fillWidth: true; text: (dialog.segment.message || "") + (dialog.segment.differences ? "；" + dialog.segment.differences : ""); wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.warning }
                 CheckBox {
                     id: confirmation; objectName: "confirmSubtitle"; Layout.fillWidth: true
                     visible: !dialog.creating && !dialog.segment.independent
@@ -191,12 +187,12 @@ Dialog {
                 }
             }
         }
-        Label { Layout.fillWidth: true; visible: text.length > 0; text: dialog.localError; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#EF9A9A" }
+        Label { Layout.fillWidth: true; visible: text.length > 0; text: dialog.localError; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.error }
         RowLayout {
             Button { objectName: "removeSubtitle"; visible: !dialog.creating; text: qsTr("移除字幕段"); Accessible.name: text; onClicked: removal.open() }
             Item { Layout.fillWidth: true }
             Button { text: qsTr("取消"); Accessible.name: text; onClicked: dialog.close() }
-            Button { objectName: "saveSubtitle"; text: qsTr("保存修订"); Accessible.name: text; onClicked: dialog.save() }
+            Button { primaryAction: true; objectName: "saveSubtitle"; text: qsTr("保存修订"); Accessible.name: text; onClicked: dialog.save() }
         }
     }
 }

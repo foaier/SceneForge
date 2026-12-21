@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
+import "Forge"
 
 Dialog {
     id: root
@@ -27,15 +28,6 @@ Dialog {
     modal: true
     closePolicy: Popup.CloseOnEscape
     title: qsTr("参考图片与来源")
-    palette.window: "#27292D"
-    palette.windowText: "#ECEDEF"
-    palette.text: "#ECEDEF"
-    palette.base: "#1E2023"
-    palette.button: "#303338"
-    palette.buttonText: "#ECEDEF"
-    palette.highlight: "#C49A57"
-    palette.placeholderText: "#9EA2AA"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     function ensureVisible(item) {
         if (!item.activeFocus) return
         Qt.callLater(function() {
@@ -85,7 +77,7 @@ Dialog {
             text: root.controller.storyImpacts.some(item => item.visualReferenceId === root.referenceId && item.reviewStatus === "open")
                 ? qsTr("该参考的上游内容有变化，图片可能过期。请在影响追踪中查看依据后，调整参考或明确保留当前图片。") : ""
             wrapMode: Text.Wrap
-            color: "#E7BE7A"
+            color: Theme.warning
         }
         RowLayout {
             Layout.fillWidth: true
@@ -150,11 +142,11 @@ Dialog {
                     objectName: "visualAsset_" + modelData.id
                     text: modelData.source + "\n" + ({candidate: qsTr("候选"), accepted: qsTr("已采用"), rejected: qsTr("已拒绝"), archived: qsTr("已归档")}[modelData.status] || qsTr("未知状态"))
                     highlighted: modelData.id === root.selectedId
-                    palette.buttonText: "#ECEDEF"
-                    palette.highlightedText: "#ECEDEF"
+                    palette.buttonText: Theme.text
+                    palette.highlightedText: Theme.text
                     background: Rectangle {
-                        color: imageRow.highlighted ? "#4A4032" : imageRow.hovered ? "#34373C" : "#222428"
-                        border.color: imageRow.activeFocus ? "#C49A57" : "#3A3D42"
+                        color: imageRow.highlighted ? "#4A4032" : imageRow.hovered ? "#34373C" : Theme.field
+                        border.color: imageRow.activeFocus ? Theme.accent : Theme.border
                         radius: 3
                     }
                     onClicked: { root.selectedId = modelData.id; root.refresh() }
@@ -228,7 +220,7 @@ Dialog {
                     Label { Layout.fillWidth: true; text: root.selectedId && !root.selectedImageUrl.toString() ? qsTr("图片缺失或摘要不一致。可补回同一原件，已有内容不会被覆盖。") : ""; wrapMode: Text.Wrap }
                     Label { text: qsTr("来源/作者") }
                     TextField { id: source; objectName: "visualAssetSource"; Layout.fillWidth: true; enabled: !!root.selectedId; Accessible.name: qsTr("图片来源或作者"); onActiveFocusChanged: root.ensureVisible(this) }
-                    Label { Layout.fillWidth: true; visible: !!root.selected.generationTaskId; text: qsTr("生成服务：%1\n提示词：%2").arg(root.selected.service || "").arg(root.selected.prompt || ""); wrapMode: Text.Wrap; color: "#B8BBC1"; textFormat: Text.PlainText }
+                    Label { Layout.fillWidth: true; visible: !!root.selected.generationTaskId; text: qsTr("生成服务：%1\n提示词：%2").arg(root.selected.service || "").arg(root.selected.prompt || ""); wrapMode: Text.Wrap; color: Theme.secondary; textFormat: Text.PlainText }
                     Label { text: qsTr("授权状态") }
                     ComboBox { id: rights; objectName: "visualAssetRights"; model: [qsTr("待确认"), qsTr("自有作品"), qsTr("已获授权")]; enabled: !!root.selectedId; Accessible.name: qsTr("图片授权状态"); onActiveFocusChanged: root.ensureVisible(this) }
                     Label { text: qsTr("授权依据与使用范围") }
@@ -246,6 +238,7 @@ Dialog {
                     ComboBox { id: status; objectName: "visualAssetStatus"; model: [qsTr("候选"), qsTr("已采用"), qsTr("已拒绝"), qsTr("已归档")]; enabled: !!root.selectedId; Accessible.name: qsTr("图片选择状态"); onActiveFocusChanged: root.ensureVisible(this) }
                     RowLayout {
                         Button {
+                            primaryAction: true
                             objectName: "saveVisualAsset"
                             text: qsTr("保存来源与选择")
                             enabled: !!root.selectedId
@@ -265,7 +258,7 @@ Dialog {
                 }
             }
         }
-        Label { Layout.fillWidth: true; text: root.controller.errorMessage; color: "#E48A82"; wrapMode: Text.Wrap; textFormat: Text.PlainText }
+        Label { Layout.fillWidth: true; text: root.controller.errorMessage; color: Theme.error; wrapMode: Text.Wrap; textFormat: Text.PlainText }
         Button { text: qsTr("关闭"); onClicked: root.close() }
     }
     FileDialog {

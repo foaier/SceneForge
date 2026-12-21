@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Forge"
 
 Dialog {
     id: dialog
@@ -33,15 +34,6 @@ Dialog {
     width: Math.min(720, parent.width - 32)
     height: Math.min(820, parent.height - 32)
     closePolicy: Popup.NoAutoClose
-    palette.window: "#27292D"
-    palette.windowText: "#ECEDEF"
-    palette.text: "#ECEDEF"
-    palette.placeholderText: "#9EA2AA"
-    palette.base: "#1E2023"
-    palette.button: "#303338"
-    palette.buttonText: "#ECEDEF"
-    palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
 
     function showShot(shot) {
         baseline = JSON.parse(JSON.stringify(shot))
@@ -173,7 +165,7 @@ Dialog {
         spacing: 10
         RowLayout {
             Layout.fillWidth: true
-            Label { text: qsTr("视图"); Layout.fillWidth: true }
+            Label { text: qsTr("镜头信息"); font.pixelSize: 16; font.weight: Font.DemiBold; Layout.fillWidth: true }
             Switch {
                 objectName: "shotProfessionalView"
                 text: dialog.professional ? qsTr("专业字段") : qsTr("简化描述")
@@ -183,6 +175,7 @@ Dialog {
         }
         Label {
             Layout.fillWidth: true
+            color: Theme.secondary
             text: qsTr("用自己的话描述画面，专业字段可留空。切换视图保留已填写内容，应用后才更新镜头。")
             wrapMode: Text.Wrap
         }
@@ -201,7 +194,8 @@ Dialog {
                     id: description
                     objectName: "shotDesignDescription"
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 100
+                    Layout.preferredHeight: 116
+                    font.pixelSize: 15
                     wrapMode: TextEdit.Wrap
                     placeholderText: qsTr("画面里有什么、正在发生什么")
                     Accessible.name: qsTr("画面描述")
@@ -241,14 +235,14 @@ Dialog {
                         }
                     }
                 }
-                Rectangle { Layout.fillWidth: true; height: 1; color: "#3A3D42" }
+                Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
                 Label { text: qsTr("当前集关联的作品视觉基调"); font.bold: true }
                 Label {
                     objectName: "shotVisualToneContext"
                     Layout.fillWidth: true
                     text: dialog.visualToneSummary
                     wrapMode: Text.Wrap
-                    color: "#B8BBC2"
+                    color: Theme.secondary
                     textFormat: Text.PlainText
                 }
                 RowLayout {
@@ -275,13 +269,13 @@ Dialog {
                     Accessible.name: qsTr("有意偏离作品视觉基调的理由")
                     onActiveFocusChanged: if (activeFocus) dialog.reveal(this)
                 }
-                Rectangle { Layout.fillWidth: true; height: 1; color: "#3A3D42" }
+                Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
                 Label { text: qsTr("设计候选"); font.bold: true }
                 Label {
                     Layout.fillWidth: true
                     text: qsTr("保存当前编辑草稿为候选，不会修改正式镜头；采用候选时才会更新正式设计。")
                     wrapMode: Text.Wrap
-                    color: "#B8BBC2"
+                    color: Theme.secondary
                 }
                 RowLayout {
                     Layout.fillWidth: true
@@ -319,7 +313,7 @@ Dialog {
                             RowLayout {
                                 Layout.fillWidth: true
                                 Label { text: modelData.title; font.bold: true; Layout.fillWidth: true; elide: Text.ElideRight }
-                                Label { text: dialog.candidateStatusLabel(modelData.status); color: "#C49A57" }
+                                Label { text: dialog.candidateStatusLabel(modelData.status); color: Theme.accent }
                                 Button {
                                     objectName: "compareShotCandidate_" + modelData.id
                                     text: qsTr("比较")
@@ -347,7 +341,7 @@ Dialog {
                                 Layout.fillWidth: true
                                 text: modelData.description || qsTr("没有额外画面描述")
                                 wrapMode: Text.Wrap
-                                color: "#B8BBC2"
+                                color: Theme.secondary
                             }
                         }
                     }
@@ -386,13 +380,13 @@ Dialog {
             Layout.fillWidth: true
             visible: dialog.localError !== ""
             text: dialog.localError
+            color: Theme.error
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
         }
     }
-    footer: RowLayout {
-        Item { Layout.fillWidth: true }
-        Button { objectName: "applyShotDesign"; text: qsTr("应用到镜头"); onClicked: dialog.apply() }
+    footer: DialogButtonBox {
+        Button { primaryAction: true; objectName: "applyShotDesign"; text: qsTr("应用到镜头"); onClicked: dialog.apply() }
         Button { objectName: "cancelShotDesign"; text: qsTr("取消"); onClicked: dialog.close() }
     }
 }

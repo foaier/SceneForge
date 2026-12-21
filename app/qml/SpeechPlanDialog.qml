@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog
@@ -16,10 +17,6 @@ Dialog {
     title: qsTr("本句朗读控制")
     modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(820, parent.width - 32); height: Math.min(820, parent.height - 32); closePolicy: Popup.CloseOnEscape
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"; palette.base: "#1E2023"
-    palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"; palette.placeholderText: "#A5A8AE"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
-    header: Label { text: dialog.title; color: "#ECEDEF"; padding: 12; font.pixelSize: 18; background: Rectangle { color: "#27292D" } }
     ListModel { id: segments }
     function load(plan) {
         sourceText = plan.sourceText; sourceLanguage = plan.sourceLanguage
@@ -64,7 +61,7 @@ Dialog {
             ColumnLayout {
                 width: scroll.availableWidth; spacing: 10
                 Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: qsTr("控制当前这一句的实际朗读。中文/英文系统声音支持音高、片段强调和显式停顿；替代读法可填写同音文字或缩写展开，只改变朗读，不修改剧本和字幕。情绪、音色及读音效果仍需试听。") }
-                Label { objectName: "speechPlanStale"; visible: dialog.stale; Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#EF9A9A"; text: qsTr("台词或语言已变化。下面保留旧控制供对照，请按当前台词重建并核对，或清除旧控制后使用普通朗读。") }
+                Label { objectName: "speechPlanStale"; visible: dialog.stale; Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.error; text: qsTr("台词或语言已变化。下面保留旧控制供对照，请按当前台词重建并核对，或清除旧控制后使用普通朗读。") }
                 TextArea { visible: dialog.stale; Layout.fillWidth: true; text: (dialog.baseline.line || {}).text || ""; readOnly: true; wrapMode: TextEdit.Wrap; textFormat: TextEdit.PlainText; Accessible.name: qsTr("变化后的当前台词"); onActiveFocusChanged: if (activeFocus) FocusNavigation.reveal(this) }
                 Button { objectName: "rebuildSpeechPlan"; text: qsTr("按当前台词重建，清除窗口内控制"); Accessible.name: text; onClicked: dialog.rebuild(); onActiveFocusChanged: if (activeFocus) FocusNavigation.reveal(this) }
                 Flow {
@@ -78,13 +75,13 @@ Dialog {
                         SpinBox { id: before; objectName: "speechPlanBefore"; from: 0; to: 5000; stepSize: 100; editable: true; focusPolicy: Qt.StrongFocus; Accessible.name: qsTr("句前停顿毫秒"); enabled: !dialog.stale; onActiveFocusChanged: if (activeFocus) FocusNavigation.reveal(this) }
                     }
                 }
-                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#A5A8AE"; text: qsTr("在片段原文中放置光标，可拆成两段以分别强调或添加停顿。最多 32 段，原文和实际朗读总长各不超过 2000 字符，总停顿不超过 30 秒。替代读法不是音标，留空表示朗读原文。") }
+                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.secondary; text: qsTr("在片段原文中放置光标，可拆成两段以分别强调或添加停顿。最多 32 段，原文和实际朗读总长各不超过 2000 字符，总停顿不超过 30 秒。替代读法不是音标，留空表示朗读原文。") }
                 Repeater {
                     model: segments
                     delegate: Frame {
                         id: row; required property int index; required property string text; required property string spokenText; required property bool emphasis; required property int pauseAfterMs
                         Layout.fillWidth: true; enabled: !dialog.stale
-                        background: Rectangle { color: "#222428"; border.color: "#3A3D42"; radius: 5 }
+                        background: Rectangle { color: Theme.field; border.color: Theme.border; radius: 5 }
                         ColumnLayout {
                             anchors.fill: parent
                             Label { text: qsTr("片段 %1 原文").arg(row.index + 1) }
@@ -113,13 +110,13 @@ Dialog {
                 }
             }
         }
-        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#EF9A9A"; text: dialog.localError; visible: !!text; Accessible.name: text }
-        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#A5A8AE"; text: qsTr("保存后用于本句的单次或批量生成。已有音频只提示复核，不重做；生成预览仍需单独确认保留。") }
+        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.error; text: dialog.localError; visible: !!text; Accessible.name: text }
+        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.secondary; text: qsTr("保存后用于本句的单次或批量生成。已有音频只提示复核，不重做；生成预览仍需单独确认保留。") }
         Flow {
             Layout.fillWidth: true; spacing: 8
             Button { objectName: "clearSpeechPlan"; text: qsTr("清除此句控制，恢复普通朗读"); enabled: !!(dialog.baseline.line || {}).speechPlan; onClicked: dialog.save(true) }
             Button { objectName: "cancelSpeechPlan"; text: qsTr("取消"); onClicked: dialog.close() }
-            Button { objectName: "saveSpeechPlan"; text: qsTr("确认保存朗读控制"); enabled: !!dialog.baseline.plan && !dialog.stale; onClicked: dialog.save(false) }
+            Button { primaryAction: true; objectName: "saveSpeechPlan"; text: qsTr("确认保存朗读控制"); enabled: !!dialog.baseline.plan && !dialog.stale; onClicked: dialog.save(false) }
         }
     }
 }

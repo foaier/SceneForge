@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog; objectName: "soundMixDialog"
@@ -13,10 +14,6 @@ Dialog {
     title: qsTr("混合试听与检查")
     modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(820, parent.width - 32); height: Math.min(730, parent.height - 32)
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"; palette.placeholderText: "#A5A8AE"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
-    header: Label { text: dialog.title; padding: 12; font.pixelSize: 18; color: "#ECEDEF" }
     function showMix() {
         language.text = "中文"
         var choices = [{label: qsTr("本集全部"), sceneId: "", shotId: ""}]
@@ -66,7 +63,7 @@ Dialog {
         function onActiveFocusItemChanged() { if (dialog.opened) FocusNavigation.reveal(target.activeFocusItem) }
     }
     contentItem: ColumnLayout {
-        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#D8B575"; text: qsTr("按分镜计划位置试听声音。单镜头可选择实际视频共同预览；本集／场次尚未连接实际剪辑时间线。选择场次／镜头时只听该范围及子项，上层声音不计入；若需全部背景音请选择本集。") }
+        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.warning; text: qsTr("按分镜计划位置试听声音。单镜头可选择实际视频共同预览；本集／场次尚未连接实际剪辑时间线。选择场次／镜头时只听该范围及子项，上层声音不计入；若需全部背景音请选择本集。") }
         RowLayout {
             enabled: !dialog.audio.busy
             TextField { id: language; objectName: "mixLanguage"; Layout.preferredWidth: 120; Accessible.name: qsTr("混音语言"); onTextEdited: dialog.invalidatePlan() }
@@ -102,14 +99,14 @@ Dialog {
                     Label {
                         required property var modelData
                         Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
-                        color: modelData.level === "error" ? "#EF9A9A" : "#D8B575"
+                        color: modelData.level === "error" ? Theme.error : Theme.warning
                         text: modelData.title + "：" + modelData.detail
                     }
                 }
                 Label {
                     objectName: "soundMixReport"; visible: dialog.audio.mixReport.durationMilliseconds !== undefined
                     Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
-                    color: dialog.audio.mixReport.clippedSamples > 0 ? "#EF9A9A" : "#ECEDEF"
+                    color: dialog.audio.mixReport.clippedSamples > 0 ? Theme.error : Theme.text
                     text: visible ? qsTr("本次混音区间 %7–%8 秒，共 %1 秒；限幅前采样峰值 %2，RMS %3；饱和样本 %4；多轨重叠 %5 秒。%6\n%9\n%10\n统计来自本次计算的完整区间，不代表已听完；不是 LUFS／真峰值或对白清晰度判定。重叠可能是有意混音，来源文件变化后需重新试听。").arg(dialog.audio.mixReport.durationMilliseconds / 1000)
                         .arg(Number(dialog.audio.mixReport.peak).toFixed(3)).arg(Number(dialog.audio.mixReport.rms).toFixed(3))
                         .arg(dialog.audio.mixReport.clippedSamples).arg(dialog.audio.mixReport.overlapMilliseconds / 1000)
@@ -121,7 +118,7 @@ Dialog {
                 }
             }
         }
-        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: dialog.localError || dialog.audio.message; Accessible.name: text; color: dialog.localError || dialog.audio.status === "failed" ? "#EF9A9A" : "#A5A8AE" }
+        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: dialog.localError || dialog.audio.message; Accessible.name: text; color: dialog.localError || dialog.audio.status === "failed" ? Theme.error : Theme.secondary }
         Flow {
             Layout.fillWidth: true; spacing: 6
             Button { objectName: "previewSoundMix"; text: qsTr("确认范围并试听"); enabled: !!dialog.plan.ready && !dialog.audio.busy && (!fullRange.checked || !!dialog.plan.fullPreviewAvailable); onClicked: dialog.preview() }

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Forge"
 
 Dialog {
     id: dialog
@@ -17,11 +18,6 @@ Dialog {
     modal: true; focus: true; closePolicy: Popup.CloseOnEscape
     parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(850, parent.width - 32); height: Math.min(850, parent.height - 32)
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    palette.placeholderText: "#A5A8AE"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
-    header: Label { text: dialog.title; padding: 12; font.pixelSize: 18; color: "#ECEDEF" }
     function refreshRecords() {
         var next = projects.voiceAuthorizations
         // 仅在状态变化时重建列表，避免到期轮询反复销毁正在键盘操作的资产行。
@@ -116,7 +112,7 @@ Dialog {
         onAccepted: dialog.updated(projects.confirmVoiceAuthorization(dialog.baseline, explicitConsent.checked))
     }
     contentItem: ColumnLayout {
-        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#A5A8AE"; text: qsTr("管理本作品的声音授权与关联资产。授权记录不等于克隆声音、外部服务授权或商业许可保证。") }
+        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.secondary; text: qsTr("管理本作品的声音授权与关联资产。授权记录不等于克隆声音、外部服务授权或商业许可保证。") }
         RowLayout {
             ComboBox { id: choice; objectName: "voiceAuthorizationChoice"; Layout.fillWidth: true; model: dialog.records.map(item => ({ id: item.id, label: item.terms.name })); textRole: "label"; enabled: !dialog.dirty; onActivated: dialog.load(model[currentIndex].id); Accessible.name: qsTr("选择声音授权记录") }
             Button { objectName: "newVoiceAuthorization"; text: qsTr("新增"); enabled: !dialog.dirty; onClicked: dialog.load("") }
@@ -150,7 +146,7 @@ Dialog {
                 CheckBox { id: noExpiry; objectName: "voiceAuthorizationNoExpiry"; text: qsTr("授权依据明确未设到期日"); onToggled: dialog.dirty = true }
                 ComboBox { id: commercial; objectName: "voiceAuthorizationCommercial"; model: [qsTr("商业使用权待确认"), qsTr("授权明确允许商业用途"), qsTr("不允许商业用途")]; onActivated: dialog.dirty = true; Accessible.name: qsTr("声音商业用途授权") }
                 RowLayout {
-                    Button { objectName: "saveVoiceAuthorization"; text: qsTr("保存草稿"); onClicked: dialog.save() }
+                    Button { primaryAction: true; objectName: "saveVoiceAuthorization"; text: qsTr("保存草稿"); onClicked: dialog.save() }
                     Button { objectName: "confirmVoiceAuthorization"; text: qsTr("查看并确认授权…"); enabled: !!dialog.recordId && !dialog.dirty; onClicked: confirmation.open() }
                 }
                 Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: dialog.assessment; color: "#D8B879" }
@@ -166,7 +162,7 @@ Dialog {
                 Repeater { model: dialog.currentAssets
                     RowLayout {
                         required property var modelData
-                        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: modelData.needsReview ? "#D8B879" : "#ECEDEF"; text: modelData.name + (modelData.needsReview ? qsTr(" · 授权待复核") : qsTr(" · 已关联当前范围")) + "\n" + modelData.locations.map(item => item.episodeTitle + " · " + item.label).join("\n") }
+                        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: modelData.needsReview ? "#D8B879" : Theme.text; text: modelData.name + (modelData.needsReview ? qsTr(" · 授权待复核") : qsTr(" · 已关联当前范围")) + "\n" + modelData.locations.map(item => item.episodeTitle + " · " + item.label).join("\n") }
                         Button { text: qsTr("移除关联"); enabled: !dialog.dirty; onClicked: dialog.updated(projects.linkVoiceAuthorizationAsset(dialog.baseline, modelData.assetId, true)) }
                     }
                 }

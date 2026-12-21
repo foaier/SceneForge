@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Forge"
 
 ColumnLayout {
     id: report
@@ -11,7 +12,7 @@ ColumnLayout {
         objectName: "storyboardReportScope"
         Layout.fillWidth: true
         text: qsTr("分镜检查结果 · %1").arg((report.reportData.scope || {}).title || "")
-        color: "#ECEDEF"
+        color: Theme.text
         font.pixelSize: 15
         font.weight: Font.DemiBold
         wrapMode: Text.Wrap
@@ -19,7 +20,7 @@ ColumnLayout {
     Label {
         Layout.fillWidth: true
         text: report.reportData.basis || ""
-        color: "#A5A8AE"
+        color: Theme.secondary
         wrapMode: Text.Wrap
     }
     Repeater {
@@ -38,7 +39,7 @@ ColumnLayout {
                         .arg(episodeRow.modelData.comparison)
                     + (episodeRow.modelData.unlinkedShotCount > 0
                         ? qsTr("\n其中 %1 个镜头未关联有效场次，仍计入本集。").arg(episodeRow.modelData.unlinkedShotCount) : "")
-                color: "#C49A57"
+                color: Theme.accent
                 wrapMode: Text.Wrap
             }
             Repeater {
@@ -50,7 +51,7 @@ ColumnLayout {
                     Layout.leftMargin: 12
                     text: modelData.title + "：" + modelData.display
                         + qsTr("\n目标：%1；%2").arg(modelData.targetText || qsTr("待决定")).arg(modelData.comparison)
-                    color: "#A5A8AE"
+                    color: Theme.secondary
                     wrapMode: Text.Wrap
                 }
             }
@@ -61,7 +62,7 @@ ColumnLayout {
                     objectName: "storyboardShot_" + modelData.id
                     Layout.fillWidth: true
                     text: modelData.title + "：" + modelData.display
-                    color: "#A5A8AE"
+                    color: Theme.secondary
                     wrapMode: Text.Wrap
                 }
             }

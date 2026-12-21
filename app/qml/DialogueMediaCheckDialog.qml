@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog
@@ -18,10 +19,6 @@ Dialog {
     parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(850, parent.width - 32); height: Math.min(760, parent.height - 32)
     closePolicy: Popup.CloseOnEscape
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
-    header: Label { text: dialog.title; color: "#ECEDEF"; padding: 12; font.pixelSize: 18; background: Rectangle { color: "#27292D" } }
     function showCheck(line, candidate) {
         if (checker.busy) return
         lineId = line; candidateId = candidate; refresh(); open()
@@ -81,12 +78,12 @@ Dialog {
                         .arg(dialog.baseline.line ? dialog.baseline.line.text : "").arg(dialog.baseline.shotTitle || qsTr("尚未设置"))
                 }
                 Label {
-                    Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#A5A8AE"
+                    Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.secondary
                     text: qsTr("选择已关联到目标镜头的实际文件。录音位置和字幕零秒均相对于所选视频第一帧。检查结果关闭后清除；明确保存的关联可在重开作品后继续使用，不改变字幕、录音或视频原件。")
                 }
                 Label {
                     objectName: "savedDialogueMediaLink"; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
-                    color: dialog.baseline.savedSelection && dialog.baseline.savedSelection.status === "needs_review" ? "#D8B575" : "#A5A8AE"
+                    color: dialog.baseline.savedSelection && dialog.baseline.savedSelection.status === "needs_review" ? Theme.warning : Theme.secondary
                     text: {
                         var saved = dialog.baseline.savedSelection || ({})
                         var link = saved.link || ({})
@@ -112,9 +109,9 @@ Dialog {
                         onClicked: dialog.checker.removeSaved(dialog.lineId, dialog.candidateId, dialog.baseline.savedSelection.link, true)
                     }
                 }
-                Label { Layout.fillWidth: true; visible: !dialog.baseline.shotId; wrapMode: Text.Wrap; color: "#D8B575"; text: qsTr("请先返回录音候选，设置目标镜头及画面开始位置；再在镜头素材中导入视频和可选字幕。") }
-                Label { Layout.fillWidth: true; visible: dialog.stale; wrapMode: Text.Wrap; color: "#D8B575"; text: qsTr("作品内容已变化，请先刷新素材并重新确认语言和时间位置。") }
-                Label { Layout.fillWidth: true; visible: !!dialog.baseline.candidate && !!dialog.baseline.candidate.stale; wrapMode: Text.Wrap; color: "#D8B575"; text: qsTr("此录音的台词或声音设定快照可能过期，请对照原录音试听。时间检查不会确认它仍符合当前台词。") }
+                Label { Layout.fillWidth: true; visible: !dialog.baseline.shotId; wrapMode: Text.Wrap; color: Theme.warning; text: qsTr("请先返回录音候选，设置目标镜头及画面开始位置；再在镜头素材中导入视频和可选字幕。") }
+                Label { Layout.fillWidth: true; visible: dialog.stale; wrapMode: Text.Wrap; color: Theme.warning; text: qsTr("作品内容已变化，请先刷新素材并重新确认语言和时间位置。") }
+                Label { Layout.fillWidth: true; visible: !!dialog.baseline.candidate && !!dialog.baseline.candidate.stale; wrapMode: Text.Wrap; color: Theme.warning; text: qsTr("此录音的台词或声音设定快照可能过期，请对照原录音试听。时间检查不会确认它仍符合当前台词。") }
                 ComboBox {
                     id: video; objectName: "mediaCheckVideo"; Layout.fillWidth: true; textRole: "sourceName"; enabled: !dialog.checker.busy
                     Accessible.name: qsTr("本次对照的视频"); onActivated: { subtitleScope.checked = false; dialog.invalidateSelection() }
@@ -131,8 +128,9 @@ Dialog {
                     contentItem: Label { leftPadding: subtitleScope.indicator.width + 8; text: subtitleScope.text; wrapMode: Text.Wrap; verticalAlignment: Text.AlignVCenter }
                     onToggled: dialog.invalidateSelection()
                 }
-                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#A5A8AE"; text: qsTr("当前检查范围：视频不超过 2 GiB、解码尺寸不超过 4096×4096、最多 30 万帧；字幕为不超过 4 MiB 的纯文本 UTF-8 SRT／WebVTT。包含样式、定位或时间映射的字幕会提示暂不支持。") }
+                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.secondary; text: qsTr("当前检查范围：视频不超过 2 GiB、解码尺寸不超过 4096×4096、最多 30 万帧；字幕为不超过 4 MiB 的纯文本 UTF-8 SRT／WebVTT。包含样式、定位或时间映射的字幕会提示暂不支持。") }
                 Button {
+                    primaryAction: true
                     objectName: "startDialogueMediaCheck"; text: qsTr("读取原件并检查时间")
                     Accessible.name: text
                     enabled: !dialog.stale && !dialog.checker.busy && video.currentIndex > 0 && (subtitle.currentIndex === 0 || subtitleScope.checked)
@@ -150,7 +148,7 @@ Dialog {
                 }
                 Repeater {
                     model: dialog.loadedReport.findings || []
-                    delegate: Label { required property var modelData; Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#D8B575"; text: modelData.message; textFormat: Text.PlainText }
+                    delegate: Label { required property var modelData; Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.warning; text: modelData.message; textFormat: Text.PlainText }
                 }
                 ComboBox {
                     id: cue; objectName: "mediaCheckCue"; Layout.fillWidth: true; textRole: "label"
@@ -171,7 +169,7 @@ Dialog {
                 }
                 Repeater {
                     model: dialog.checker.comparison.findings || []
-                    delegate: Label { required property var modelData; Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#D8B575"; text: modelData.message; textFormat: Text.PlainText }
+                    delegate: Label { required property var modelData; Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.warning; text: modelData.message; textFormat: Text.PlainText }
                 }
                 Button {
                     objectName: "saveDialogueMediaLink"; text: qsTr("确认所选关系，复核原件并保存"); Accessible.name: text
@@ -180,12 +178,12 @@ Dialog {
                     onClicked: dialog.checker.saveSelection(true)
                 }
                 Label {
-                    Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#A5A8AE"
+                    Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.secondary
                     text: qsTr("时间范围对照不等于音画同步、口型或听感通过。本次不识别录音实际台词，也不自动认定字幕关联；字幕分句、角色、可读性和实际听感仍需人工检查。文件在外部修改后，请重新读取检查。")
                 }
             }
         }
-        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: dialog.checker.message; Accessible.name: text; color: "#D8B575" }
+        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: dialog.checker.message; Accessible.name: text; color: Theme.warning }
         RowLayout {
             Button { objectName: "refreshDialogueMediaCheck"; text: qsTr("刷新素材"); Accessible.name: text; enabled: !dialog.checker.busy; onClicked: dialog.refresh() }
             Button { objectName: "cancelDialogueMediaCheck"; text: qsTr("取消检查"); Accessible.name: text; enabled: dialog.checker.busy; onClicked: dialog.checker.cancel() }

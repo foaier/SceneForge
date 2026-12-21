@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Forge"
 
 Dialog {
     id: dialog
@@ -30,10 +31,6 @@ Dialog {
     width: Math.min(900, parent.width - 32)
     height: Math.min(700, parent.height - 32)
     closePolicy: Popup.CloseOnEscape
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
-    header: Label { text: dialog.title; color: "#ECEDEF"; padding: 12; font.pixelSize: 18; background: Rectangle { color: "#27292D" } }
     SubtitleManagerDialog { id: subtitles; parent: dialog.parent; projects: dialog.projects; previewController: dialog.previewController; onInspectLine: function(lineId) { audioEditor.showLine(lineId) } }
     DialogueEditorDialog { id: editor; projects: dialog.projects }
     DialogueAudioDialog { id: audioEditor; parent: dialog.parent; projects: dialog.projects; audio: dialog.audio }
@@ -52,15 +49,16 @@ Dialog {
         onAccepted: if (!dialog.projects.removeDialogueLine(baseline)) dialog.localError = dialog.projects.errorMessage
     }
     contentItem: ColumnLayout {
-        Label { Layout.fillWidth: true; text: qsTr("从剧本段落建立对白，或直接添加手工台词。每条对白可分别指定角色、表达要求和译文。"); wrapMode: Text.Wrap; color: "#A5A8AE" }
+        spacing: 12
+        Label { Layout.fillWidth: true; text: qsTr("从剧本段落建立对白，或直接添加手工台词。每条对白可分别指定角色、表达要求和译文。"); wrapMode: Text.Wrap; color: Theme.secondary }
         RowLayout {
             Layout.fillWidth: true
-            ComboBox { id: source; objectName: "dialogueSourceChoice"; Accessible.name: qsTr("对白剧本来源"); Layout.fillWidth: true; model: dialog.projects.dialogueSourceChoices; textRole: "label" }
+            ComboBox { id: source; objectName: "dialogueSourceChoice"; displayText: count === 0 ? qsTr("暂无可选的剧本段落") : currentText; Accessible.name: qsTr("对白剧本来源"); Layout.fillWidth: true; model: dialog.projects.dialogueSourceChoices; textRole: "label" }
             Button {
                 objectName: "createDialogueFromScript"; text: qsTr("从所选段落添加"); enabled: source.currentIndex >= 0
                 onClicked: { var choice = source.model[source.currentIndex]; editor.showSnapshot(dialog.projects.newDialogueSnapshot(choice.blockId, choice.versionId, "")) }
             }
-            Button { objectName: "createManualDialogue"; text: qsTr("手工添加"); onClicked: editor.showSnapshot(dialog.projects.newDialogueSnapshot("", "", "")) }
+            Button { objectName: "createManualDialogue"; icon.source: "icons/plus.svg"; primaryAction: true; text: qsTr("手工添加"); onClicked: editor.showSnapshot(dialog.projects.newDialogueSnapshot("", "", "")) }
         }
         ScrollView {
             id: list
@@ -68,13 +66,21 @@ Dialog {
             contentWidth: availableWidth; clip: true
             ColumnLayout {
                 width: list.availableWidth
-                Label { visible: dialog.projects.dialogueLines.length === 0; text: qsTr("还没有对白。可从上方开始添加。"); padding: 12 }
+                Label {
+                    visible: dialog.projects.dialogueLines.length === 0
+                    Layout.fillWidth: true
+                    padding: 24
+                    horizontalAlignment: Text.AlignHCenter
+                    text: qsTr("还没有对白。选择一个剧本段落，或点击“手工添加”写下第一句台词。")
+                    color: Theme.secondary
+                    background: Rectangle { color: Theme.field; radius: 8 }
+                }
                 Repeater {
                     model: dialog.projects.dialogueLines
                     delegate: Frame {
                         required property var modelData
                         Layout.fillWidth: true
-                        background: Rectangle { color: "#222428"; border.color: "#3A3D42"; radius: 5 }
+                        background: Rectangle { color: Theme.field; border.color: Theme.border; radius: 5 }
                         ColumnLayout {
                             anchors.fill: parent
                             Label {
@@ -87,14 +93,14 @@ Dialog {
                                 visible: !!modelData.originalLineId
                                 text: modelData.translationStatus === "accepted" ? qsTr("已接受")
                                     : modelData.translationStatus === "rejected" ? qsTr("已拒绝，保留候选记录") : qsTr("待复核候选")
-                                color: modelData.translationStatus === "accepted" ? "#91C9A1" : "#D8B575"
+                                color: modelData.translationStatus === "accepted" ? "#91C9A1" : Theme.warning
                             }
                             Label { Layout.fillWidth: true; text: modelData.text; textFormat: Text.PlainText; wrapMode: Text.Wrap }
                             Label {
                                 Layout.fillWidth: true
                                 visible: modelData.sourceStatus === "changed" || modelData.sourceStatus === "missing" || modelData.translationStale || modelData.characterMissing
                                 text: [modelData.sourceStatus === "changed" ? qsTr("剧本来源已变化") : "", modelData.sourceStatus === "missing" ? qsTr("原来源已不存在") : "", modelData.translationStale ? qsTr("译文需复核") : "", modelData.characterMissing ? qsTr("原角色已删除") : ""].filter(item => item.length > 0).join("；")
-                                wrapMode: Text.Wrap; color: "#D8B575"
+                                wrapMode: Text.Wrap; color: Theme.warning
                             }
                             Flow {
                                 Layout.fillWidth: true
@@ -133,7 +139,7 @@ Dialog {
                 }
             }
         }
-        Label { Layout.fillWidth: true; visible: text.length > 0; text: dialog.localError || dialog.audio.message; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: dialog.localError || dialog.audio.status === "failed" ? "#EF9A9A" : "#A5A8AE" }
+        Label { Layout.fillWidth: true; visible: text.length > 0; text: dialog.localError || dialog.audio.message; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: dialog.localError || dialog.audio.status === "failed" ? Theme.error : Theme.secondary }
         RowLayout {
             Button { objectName: "openSubtitleManager"; text: qsTr("字幕对照…"); Accessible.name: text; onClicked: subtitles.open() }
             Button { objectName: "checkDialogueAudio"; text: qsTr("按语言检查录音"); enabled: dialog.projects.dialogueLines.length > 0; onClicked: audioReview.showReview() }

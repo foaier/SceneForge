@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog
@@ -17,10 +18,6 @@ Dialog {
     modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(900, parent.width - 32); height: Math.min(820, parent.height - 32)
     closePolicy: Popup.CloseOnEscape
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
-    header: Label { text: dialog.title; color: "#ECEDEF"; padding: 12; font.pixelSize: 18; background: Rectangle { color: "#27292D" } }
     function showBatch(initialLanguage) {
         if (checker.busy) return
         checker.reset()
@@ -76,6 +73,7 @@ Dialog {
                 onActivated: { dialog.checker.reset(); list.currentIndex = -1 }
             }
             Button {
+                primaryAction: true
                 objectName: "prepareMediaBatch"; text: qsTr("生成清单"); Accessible.name: text
                 enabled: !dialog.checker.busy && language.currentIndex >= 0
                 onClicked: {
@@ -86,7 +84,7 @@ Dialog {
             }
         }
         Label {
-            Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#A5A8AE"
+            Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.secondary
             text: mode.currentIndex === 2
                 ? qsTr("按本语言列出正式字幕段及缺少字幕的对白。在条目详情选择镜头视频后，同镜头的字幕段共用本次选择。只核对当前字幕文字和实际录音／画面时间，不读取字幕文件、不修改确认或关联，也不识别口型。") : mode.currentIndex === 1
                 ? qsTr("逐句测量已采用的源录音片段，无需视频或字幕。不应用混音增益／静音。RMS 低于 −50 dBFS、至少 1 秒不高于 −60 dBFS、满幅或超幅会提示试听；静音或满幅可能有意存在。未检查 LUFS、真峰值、台词辨识度或音画同步。")
@@ -123,11 +121,11 @@ Dialog {
                 Accessible.name: text
                 background: Rectangle {
                     objectName: "mediaBatchRowBackground_" + rowDelegate.index
-                    color: rowDelegate.highlighted ? "#3A3D42" : rowDelegate.hovered ? "#303338" : "#222428"
-                    border.color: rowDelegate.highlighted ? "#C49A57" : "#3A3D42"
+                    color: rowDelegate.highlighted ? Theme.selected : rowDelegate.hovered ? Theme.raised : Theme.field
+                    border.color: rowDelegate.highlighted ? Theme.accent : Theme.border
                     border.width: rowDelegate.highlighted && list.activeFocus ? 2 : 1; radius: 4
                 }
-                contentItem: Label { color: "#ECEDEF"; text: rowDelegate.text; elide: Text.ElideRight; textFormat: Text.PlainText; verticalAlignment: Text.AlignVCenter }
+                contentItem: Label { color: Theme.text; text: rowDelegate.text; elide: Text.ElideRight; textFormat: Text.PlainText; verticalAlignment: Text.AlignVCenter }
                 onClicked: { list.currentIndex = index; list.forceActiveFocus() }
             }
         }
@@ -157,9 +155,9 @@ Dialog {
                         .arg(dialog.selected.audioName ? dialog.selected.audioName + " · " + dialog.selected.audioFileName : qsTr("未采用")).arg(dialog.selected.shotTitle || qsTr("未指定"))
                         .arg(dialog.selected.videoName || qsTr("未关联")).arg(dialog.selected.subtitleName || (dialog.checker.summary.formalSubtitles ? qsTr("缺少正式字幕") : qsTr("未关联，不检查字幕")))
                 }
-                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#D8B575"; text: dialog.selected.message || "" }
+                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.warning; text: dialog.selected.message || "" }
                 Label {
-                    Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#D8B575"
+                    Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.warning
                     visible: !!dialog.selected.staleAudio; text: qsTr("录音对应的台词、源文或声音要求可能过期，请另行对照试听。")
                 }
                 Label {
@@ -207,12 +205,12 @@ Dialog {
                     model: dialog.selected.findings || []
                     delegate: Label {
                         required property var modelData
-                        Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#D8B575"; text: "• " + modelData.message
+                        Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.warning; text: "• " + modelData.message
                     }
                 }
             }
         }
-        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#A5A8AE"; text: dialog.checker.message }
+        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.secondary; text: dialog.checker.message }
         Flow {
             Layout.fillWidth: true; spacing: 6
             Button {

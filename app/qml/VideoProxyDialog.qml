@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog; objectName: "videoProxyDialog"
@@ -19,9 +20,6 @@ Dialog {
     title: qsTr("视频代理")
     modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(800, parent.width - 32); height: Math.min(840, parent.height - 32)
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
     function showProxies(state) {
         if (proxies.busy) return
         proxies.reset(); baseline = state; stale = false; availableStreams = []; selectedStream = -1
@@ -94,27 +92,27 @@ Dialog {
                 onClicked: dialog.proxies.inspect(dialog.baseline, dialog.selectedAsset, dialog.selectedStream, dimension.model[dimension.currentIndex]) }
             Label { objectName: "videoProxyMessage"; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
                 text: dialog.stale ? qsTr("作品已变化，请关闭窗口并重新读取。") : dialog.proxies.message
-                color: dialog.stale || dialog.proxies.status === "failed" ? "#E6BD74" : "#ECEDEF" }
+                color: dialog.stale || dialog.proxies.status === "failed" ? Theme.warning : Theme.text }
             ColumnLayout {
                 Layout.fillWidth: true; visible: dialog.reviewed; spacing: 12
                 Label { objectName: "videoProxyState"; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
-                    color: dialog.proxies.report.state === "ready" ? "#AECFAF" : "#E6BD74"; text: dialog.proxies.report.detail || "" }
+                    color: dialog.proxies.report.state === "ready" ? "#AECFAF" : Theme.warning; text: dialog.proxies.report.detail || "" }
                 Label { objectName: "videoProxySummary"; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
                     text: dialog.proxies.report.summary || "" }
                 Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
                     visible: Boolean(dialog.proxies.report.hasProxy); text: dialog.proxies.report.currentProxy || "" }
                 Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#B7BBC2"
                     text: dialog.proxies.report.storage || "" }
-                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#E6BD74"
+                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.warning
                     text: qsTr("生成后可在音画预览中选择使用视频代理，或切回原件查看同一区间。最终成片输出仍在开发。") }
                 CheckBox { id: consent; objectName: "confirmVideoProxyPlan"; Layout.fillWidth: true
                     text: qsTr("已核对上述方案，确认生成或重连代理"); Accessible.name: text
                     enabled: dialog.reviewed && !dialog.proxies.busy
                     contentItem: Label { text: consent.text; wrapMode: Text.Wrap; leftPadding: consent.indicator.width + consent.spacing
-                        verticalAlignment: Text.AlignVCenter; color: "#ECEDEF" } }
+                        verticalAlignment: Text.AlignVCenter; color: Theme.text } }
                 Flow {
                     Layout.fillWidth: true; spacing: 8
-                    Button { objectName: "generateVideoProxy"; text: qsTr("生成代理"); Accessible.name: text
+                    Button { primaryAction: true; objectName: "generateVideoProxy"; text: qsTr("生成代理"); Accessible.name: text
                         enabled: dialog.reviewed && consent.checked && !dialog.projects.audioIoBusy
                         onClicked: dialog.proxies.generate(true) }
                     Button { objectName: "reconnectVideoProxy"; text: qsTr("选择副本重连…"); Accessible.name: text
@@ -122,7 +120,7 @@ Dialog {
                         onClicked: reconnectFile.open() }
                 }
             }
-            Rectangle { Layout.fillWidth: true; height: 1; color: "#3A3D42" }
+            Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
             Label { Layout.fillWidth: true; wrapMode: Text.Wrap
                 text: qsTr("整理旧代理：检查本作品中已被新代理替代的副本与可释放空间。只清理归属和内容可核验的旧文件，保留原件、当前代理及不明文件。") }
             Button { objectName: "inspectVideoProxyCleanup"; text: qsTr("检查旧代理与可释放空间"); Accessible.name: text
@@ -132,7 +130,7 @@ Dialog {
                 visible: dialog.cleanupReviewed; enabled: dialog.cleanupReviewed && dialog.proxies.report.entries > 0 && !dialog.proxies.busy
                 text: qsTr("确认清理上方列出的旧代理范围；取消会保留已经完成的清理"); Accessible.name: text
                 contentItem: Label { text: cleanupConsent.text; wrapMode: Text.Wrap; leftPadding: cleanupConsent.indicator.width + cleanupConsent.spacing
-                    verticalAlignment: Text.AlignVCenter; color: "#ECEDEF" } }
+                    verticalAlignment: Text.AlignVCenter; color: Theme.text } }
             Button { objectName: "cleanVideoProxies"; text: qsTr("清理已核验的旧代理"); Accessible.name: text
                 visible: dialog.cleanupReviewed
                 enabled: dialog.cleanupReviewed && cleanupConsent.checked && dialog.proxies.report.entries > 0 && !dialog.projects.audioIoBusy

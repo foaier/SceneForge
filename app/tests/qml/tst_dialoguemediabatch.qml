@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtTest
 import "../../qml" as SceneForgeApp
+import "../../qml/Forge" as Forge
 
 TestCase {
     name: "DialogueMediaBatchWorkflow"
@@ -173,7 +174,10 @@ TestCase {
         compare(dialogueMediaBatchController.summary.checkedCount, 1)
         compare(dialogueMediaBatchController.summary.unavailableCount, 1)
         var background = control(list.contentItem, "mediaBatchRowBackground_1")
-        verify(background !== null); compare(background.color, "#3a3d42")
+        verify(background !== null)
+        compare(background.color, Forge.Theme.selected)
+        compare(background.border.color, Forge.Theme.accent)
+        verify(!Qt.colorEqual(background.color, control(list.contentItem, "mediaBatchRowBackground_0").color))
     }
     function formalMode(dialog) {
         var mode = control(dialog.contentItem, "mediaBatchMode")

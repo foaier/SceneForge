@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog
@@ -68,16 +69,6 @@ Dialog {
     width: Math.min(780, parent.width - 32)
     height: Math.min(720, parent.height - 32)
     closePolicy: Popup.NoAutoClose
-    palette.window: "#27292D"
-    palette.windowText: "#ECEDEF"
-    palette.text: "#ECEDEF"
-    palette.base: "#1E2023"
-    palette.button: "#303338"
-    palette.buttonText: "#ECEDEF"
-    palette.highlight: "#C49A57"
-    palette.placeholderText: "#A5A8AE"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
-    header: Label { text: dialog.title; color: "#ECEDEF"; padding: 12; font.pixelSize: 18; background: Rectangle { color: "#27292D" } }
     function showSnapshot(snapshot, targetLanguage, settings) {
         if (!snapshot.projectId) return
         loading = true
@@ -130,7 +121,7 @@ Dialog {
                         : dialog.line.sourceStatus === "missing" ? qsTr("原剧本段落或版本已不存在；旧来源和对白仍保留。")
                         : dialog.line.sourceStatus === "manual" ? qsTr("手工台词，未关联剧本段落。") : qsTr("对白已关联剧本来源，编辑不会改动原剧本。")
                     wrapMode: Text.Wrap
-                    color: "#D8B575"
+                    color: Theme.warning
                 }
                 Label {
                     Layout.fillWidth: true
@@ -184,7 +175,7 @@ Dialog {
                     Layout.fillWidth: true
                     visible: dialog.glossaryMatches.length > 0
                     text: qsTr("词汇表建议（可选采用；不会自动改写译文）")
-                    color: "#D8B575"
+                    color: Theme.warning
                 }
                 Repeater {
                     model: dialog.glossaryMatches
@@ -220,7 +211,7 @@ Dialog {
                     wrapMode: TextEdit.Wrap
                     selectByMouse: true
                     padding: 8
-                    background: Rectangle { color: "#1E2023"; border.color: textEditor.activeFocus ? "#C49A57" : "#3A3D42"; radius: 4 }
+                    background: Rectangle { color: Theme.field; border.color: textEditor.activeFocus ? Theme.accent : Theme.border; radius: 4 }
                     onActiveFocusChanged: if (activeFocus) FocusNavigation.reveal(this)
                     Keys.onTabPressed: event => { nextItemInFocusChain().forceActiveFocus(Qt.TabFocusReason); event.accepted = true }
                     Keys.onBacktabPressed: event => { nextItemInFocusChain(false).forceActiveFocus(Qt.BacktabFocusReason); event.accepted = true }
@@ -231,7 +222,7 @@ Dialog {
                     visible: !!dialog.line.originalLineId
                     text: dialog.translationFit.message || ""
                     textFormat: Text.PlainText; wrapMode: Text.Wrap
-                    color: "#D8B575"
+                    color: Theme.warning
                 }
                 Button {
                     objectName: "locateTranslationOverflow"
@@ -250,7 +241,7 @@ Dialog {
                     text: dialog.voiceSummary
                     textFormat: Text.PlainText
                     wrapMode: Text.Wrap
-                    color: "#A5A8AE"
+                    color: Theme.secondary
                 }
                 Repeater {
                     model: dialog.fields
@@ -283,15 +274,15 @@ Dialog {
                 Label {
                     Layout.fillWidth: true
                     text: qsTr("这里只保存台词与表演要求；音频候选将在声音工作流中独立管理。")
-                    color: "#A5A8AE"; wrapMode: Text.Wrap
+                    color: Theme.secondary; wrapMode: Text.Wrap
                 }
             }
         }
-        Label { Layout.fillWidth: true; visible: text.length > 0; text: dialog.localError; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: "#EF9A9A" }
+        Label { Layout.fillWidth: true; visible: text.length > 0; text: dialog.localError; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: Theme.error }
         RowLayout {
             Item { Layout.fillWidth: true }
             Button { text: qsTr("取消"); onClicked: dialog.close() }
-            Button { objectName: "saveDialogueLine"; text: qsTr("保存对白"); onClicked: dialog.save() }
+            Button { primaryAction: true; objectName: "saveDialogueLine"; text: qsTr("保存对白"); onClicked: dialog.save() }
         }
     }
 }

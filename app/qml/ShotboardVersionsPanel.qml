@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Forge"
 
 ColumnLayout {
     id: panel
@@ -36,13 +37,13 @@ ColumnLayout {
         }
     }
 
-    Rectangle { Layout.fillWidth: true; height: 1; color: "#3A3D42" }
+    Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
     Label { text: qsTr("分镜路线版本"); font.bold: true }
     Label {
         Layout.fillWidth: true
         text: qsTr("保存整集当前镜头顺序、设计、段落/设定关联和视觉参考镜头关联。恢复前会检查差异和关联，并自动保留当前路线。")
         wrapMode: Text.Wrap
-        color: "#B8BBC2"
+        color: Theme.secondary
     }
     RowLayout {
         Layout.fillWidth: true
@@ -70,7 +71,7 @@ ColumnLayout {
         visible: panel.projects.storyboardVersions.length === 0
         Layout.fillWidth: true
         text: qsTr("还没有保存的路线版本。")
-        color: "#B8BBC2"
+        color: Theme.secondary
     }
     Repeater {
         id: versionRepeater
@@ -91,7 +92,7 @@ ColumnLayout {
                 ColumnLayout {
                     Layout.fillWidth: true
                     Label { text: modelData.summary; font.bold: true; Layout.fillWidth: true; elide: Text.ElideRight }
-                    Label { text: modelData.createdAt; color: "#B8BBC2"; Layout.fillWidth: true; elide: Text.ElideRight }
+                    Label { text: modelData.createdAt; color: Theme.secondary; Layout.fillWidth: true; elide: Text.ElideRight }
                 }
                 Button {
                     objectName: "previewStoryboardVersion_" + modelData.id
@@ -140,7 +141,7 @@ ColumnLayout {
                 visible: panel.preview.canRestore === true
                 Layout.fillWidth: true
                 text: qsTr("当前路线会先自动保存为恢复前快照。恢复只替换镜头路线及其已有引用关系，不改剧本、设定正文或图片文件。")
-                color: "#B8BBC2"
+                color: Theme.secondary
                 wrapMode: Text.Wrap
             }
             RowLayout {

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Forge"
 
 Dialog {
     id: dialog
@@ -40,15 +41,6 @@ Dialog {
     width: Math.min(760, parent.width - 32)
     height: Math.min(720, parent.height - 32)
     closePolicy: Popup.NoAutoClose
-    palette.window: "#27292D"
-    palette.windowText: "#ECEDEF"
-    palette.text: "#ECEDEF"
-    palette.placeholderText: "#9EA2AA"
-    palette.base: "#1E2023"
-    palette.button: "#303338"
-    palette.buttonText: "#ECEDEF"
-    palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
 
     function refreshCandidates() {
         const result = []
@@ -242,7 +234,7 @@ Dialog {
         Label {
             Layout.fillWidth: true
             text: qsTr("候选与正式镜头素材分开保存。接受一个候选会将此前接受的候选保留为备选。")
-            color: "#A5A8AE"
+            color: Theme.secondary
             wrapMode: Text.WordWrap
         }
 
@@ -250,7 +242,7 @@ Dialog {
             objectName: "videoCandidateRetentionPolicy"
             Layout.fillWidth: true
             text: qsTr("候选会随作品保留，不会自动清理；删除作品时一并删除。")
-            color: "#A5A8AE"
+            color: Theme.secondary
             wrapMode: Text.WordWrap
         }
 
@@ -273,12 +265,13 @@ Dialog {
                                 .durationMilliseconds / 1000).toFixed(1))
                             .arg(dialog.reviewStatusLabel(
                                 dialog.candidates[dialog.comparisonIndex].reviewStatus))
-                    color: "#ECEDEF"
+                    color: Theme.text
                     wrapMode: Text.WordWrap
                 }
                 RowLayout {
                     Layout.fillWidth: true
                     Button {
+                        primaryAction: true
                         objectName: "startVideoCandidateComparison"
                         visible: dialog.comparisonIndex < 0
                         text: qsTr("开始比较")
@@ -321,7 +314,7 @@ Dialog {
             Layout.fillWidth: true
             visible: dialog.candidates.length === 0
             text: qsTr("当前镜头没有可审核的 AI 视频候选。导入素材可在镜头媒体关联中查看。")
-            color: "#A5A8AE"
+            color: Theme.secondary
             wrapMode: Text.WordWrap
         }
 
@@ -339,7 +332,7 @@ Dialog {
                 height: details.implicitHeight + 20
                 radius: 6
                 color: "#202226"
-                border.color: "#3A3D42"
+                border.color: Theme.border
 
                 ColumnLayout {
                     id: details
@@ -354,7 +347,7 @@ Dialog {
                             .arg((modelData.durationMilliseconds / 1000).toFixed(1))
                             .arg(modelData.format)
                             .arg(dialog.audioStatusLabel(modelData.audioStatus))
-                        color: "#ECEDEF"
+                        color: Theme.text
                         wrapMode: Text.WordWrap
                     }
                     Label {
@@ -377,7 +370,7 @@ Dialog {
                                 .arg(dialog.rightsStatusLabel(modelData.rightsStatus || "unknown"))
                                 .arg(freshness.message || qsTr("状态未知"))
                         }
-                        color: "#A5A8AE"
+                        color: Theme.secondary
                         wrapMode: Text.WordWrap
                     }
                     Label {
@@ -393,7 +386,7 @@ Dialog {
                         text: qsTr("使用的文字资料：%1\n使用的媒体参考：%2")
                             .arg(modelData.contextSourceSummary || qsTr("无"))
                             .arg(modelData.referenceSummary || qsTr("无"))
-                        color: "#A5A8AE"
+                        color: Theme.secondary
                         wrapMode: Text.WordWrap
                     }
                     Label {
@@ -486,7 +479,7 @@ Dialog {
             Layout.fillWidth: true
             visible: text.length > 0
             text: dialog.localError
-            color: "#F09A83"
+            color: Theme.error
             wrapMode: Text.WordWrap
         }
 
@@ -514,7 +507,7 @@ Dialog {
                 Layout.fillWidth: true
                 text: qsTr("选择希望后续生成仅参考的画面要素。原候选文件和正式镜头不会被修改；这些范围会进入发送预览，实际生成效果取决于所选服务。")
                 wrapMode: Text.WordWrap
-                color: "#B8BBC1"
+                color: Theme.secondary
             }
             Flow {
                 Layout.fillWidth: true
@@ -540,7 +533,7 @@ Dialog {
             }
             Label {
                 text: qsTr("补充说明（可选）")
-                color: "#ECEDEF"
+                color: Theme.text
             }
             TextArea {
                 id: partialReferenceGuidanceField
@@ -561,7 +554,7 @@ Dialog {
                 Layout.fillWidth: true
                 visible: dialog.partialReferenceError.length > 0
                 text: dialog.partialReferenceError
-                color: "#F09A83"
+                color: Theme.error
                 wrapMode: Text.WordWrap
             }
             RowLayout {
@@ -604,7 +597,7 @@ Dialog {
                 Layout.fillWidth: true
                 text: qsTr("如果你检查候选后确认人物状态、服装或环境变化是有意安排，请说明原因。此记录不会自动判断画面差异，也不会接受、拒绝或修改候选。")
                 wrapMode: Text.WordWrap
-                color: "#B8BBC1"
+                color: Theme.secondary
             }
             TextArea {
                 id: continuityReviewReasonField
@@ -625,7 +618,7 @@ Dialog {
                 Layout.fillWidth: true
                 visible: dialog.continuityReviewError.length > 0
                 text: dialog.continuityReviewError
-                color: "#F09A83"
+                color: Theme.error
                 wrapMode: Text.WordWrap
             }
             RowLayout {

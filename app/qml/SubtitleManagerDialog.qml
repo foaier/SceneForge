@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
+import "Forge"
 
 pragma ComponentBehavior: Bound
 
@@ -28,10 +29,6 @@ Dialog {
     modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(860, parent.width - 32); height: Math.min(660, parent.height - 32)
     closePolicy: Popup.CloseOnEscape
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
-    header: Label { text: dialog.title; color: "#ECEDEF"; padding: 12; font.pixelSize: 18 }
     SubtitleSegmentDialog { id: editor; projects: dialog.projects; previewController: dialog.previewController
         onInspectLine: function(lineId) { dialog.inspectLine(lineId) } }
     FileDialog {
@@ -76,14 +73,14 @@ Dialog {
     Connections { target: dialog; function onFileMessageChanged() { if (dialog.fileMessage) fileNotice.open() } }
     contentItem: ColumnLayout {
         Label {
-            Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#A5A8AE"
+            Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.secondary
             text: qsTr("在逐句对白中，从已采用的录音创建字幕草案。每轨使用一种语言和同一时间零点；字幕独立编辑，确认对应关系后仍需试听及检查实际画面和口型。")
         }
         RowLayout {
             Layout.fillWidth: true
             TextField { id: language; objectName: "subtitleImportLanguage"; Layout.fillWidth: true; text: dialog.importLanguage
                 Accessible.name: qsTr("导入字幕语言"); placeholderText: qsTr("语言，例如 中文、English"); onTextEdited: dialog.importLanguage = text }
-            Button { objectName: "createSubtitleTrack"; text: qsTr("新建空白字幕轨"); Accessible.name: text
+            Button { primaryAction: true; objectName: "createSubtitleTrack"; text: qsTr("新建空白字幕轨"); Accessible.name: text
                 enabled: dialog.importLanguage.trim().length > 0
                 onClicked: if (!dialog.projects.createSubtitleTrack(dialog.importLanguage)) dialog.fileMessage = dialog.projects.errorMessage }
             Button { objectName: "importSubtitleTrack"; text: qsTr("导入 SRT/VTT"); Accessible.name: text
@@ -103,7 +100,7 @@ Dialog {
                         Layout.fillWidth: true
                         RowLayout {
                             Layout.fillWidth: true
-                            Label { Layout.fillWidth: true; text: trackGroup.modelData.language + " · " + trackGroup.modelData.coordinateLabel; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: "#D8B575" }
+                            Label { Layout.fillWidth: true; text: trackGroup.modelData.language + " · " + trackGroup.modelData.coordinateLabel; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: Theme.warning }
                             Button { objectName: "addSubtitle_" + trackGroup.modelData.id; text: qsTr("新增字幕"); Accessible.name: text
                                 onClicked: dialog.addSegment(trackGroup.modelData.id) }
                             Button { objectName: "exportSrt_" + trackGroup.modelData.id; text: qsTr("导出 SRT"); Accessible.name: text
@@ -117,12 +114,12 @@ Dialog {
                                 id: cueItem
                                 required property var modelData
                                 Layout.fillWidth: true
-                                background: Rectangle { color: "#222428"; border.color: "#3A3D42"; radius: 5 }
+                                background: Rectangle { color: Theme.field; border.color: Theme.border; radius: 5 }
                                 ColumnLayout {
                                     anchors.fill: parent
                                     Label { Layout.fillWidth: true; text: cueItem.modelData.speaker + " · " + cueItem.modelData.startMilliseconds + "–" + cueItem.modelData.endMilliseconds + qsTr(" 毫秒"); textFormat: Text.PlainText; wrapMode: Text.Wrap }
                                     Label { Layout.fillWidth: true; text: cueItem.modelData.text; textFormat: Text.PlainText; wrapMode: Text.Wrap }
-                                    Label { Layout.fillWidth: true; text: cueItem.modelData.message + (cueItem.modelData.differences ? "；" + cueItem.modelData.differences : ""); textFormat: Text.PlainText; wrapMode: Text.Wrap; color: cueItem.modelData.status === "reviewed" ? "#A5A8AE" : "#D8B575" }
+                                    Label { Layout.fillWidth: true; text: cueItem.modelData.message + (cueItem.modelData.differences ? "；" + cueItem.modelData.differences : ""); textFormat: Text.PlainText; wrapMode: Text.Wrap; color: cueItem.modelData.status === "reviewed" ? Theme.secondary : Theme.warning }
                                     RowLayout {
                                         Button { objectName: "moveSubtitleEarlier_" + cueItem.modelData.id; text: qsTr("上移"); Accessible.name: text
                                             onClicked: if (!dialog.projects.reorderSubtitleSegment(dialog.projects.subtitleTrackSnapshot(trackGroup.modelData.id), cueItem.modelData.id, -1)) dialog.fileMessage = dialog.projects.errorMessage }

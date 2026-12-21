@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog
@@ -18,10 +19,6 @@ Dialog {
     modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(960, parent.width - 32); height: Math.min(820, parent.height - 32)
     closePolicy: Popup.CloseOnEscape
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
-    header: Label { text: dialog.title; color: "#ECEDEF"; padding: 12; font.pixelSize: 18; background: Rectangle { color: "#27292D" } }
     function showPreview(line, candidate) {
         if (preview.busy) return
         preview.reset(); lineId = line; candidateId = candidate
@@ -63,7 +60,7 @@ Dialog {
                         .arg(dialog.baseline.candidate ? dialog.baseline.candidate.title : "").arg(dialog.baseline.shotTitle || "")
                 }
                 Label {
-                    Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#A5A8AE"
+                    Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.secondary
                     visible: !dialog.formalMode
                     text: {
                         var link = dialog.baseline.savedSelection && dialog.baseline.savedSelection.link ? dialog.baseline.savedSelection.link : ({})
@@ -74,7 +71,7 @@ Dialog {
                     }
                 }
                 Label {
-                    visible: dialog.formalMode; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#D8B575"
+                    visible: dialog.formalMode; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.warning
                     text: dialog.formalMode ? qsTr("正式字幕（%1 · %2）：%3\n%4–%5 毫秒\n%6%7")
                         .arg(dialog.baseline.formalSubtitle.language).arg(dialog.baseline.formalSubtitle.coordinateLabel)
                         .arg(dialog.cue.text).arg(dialog.cue.startMilliseconds).arg(dialog.cue.endMilliseconds)
@@ -87,23 +84,23 @@ Dialog {
                     onActivated: dialog.preview.reset()
                 }
                 Label {
-                    Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#D8B575"
+                    Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.warning
                     visible: dialog.formalMode && !!dialog.baseline.subtitleError; text: dialog.baseline.subtitleError || ""
                 }
                 Label {
-                    Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#A5A8AE"
+                    Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.secondary
                     text: dialog.formalMode
                         ? qsTr("预览已保存的字幕段，只在本句录音范围内显示；段外内容与同轨其他字幕不播放。所选视频以第一帧为镜头零点，仅播放该录音。播放不会自动确认字幕对应关系、口型或听感；超出录音的字幕时间需另行核对。")
                         : qsTr("按已保存录音片段和画面位置播放，只播放该录音，视频原声不混入。字幕只显示已确认对应本句的字幕段。画面为缩略预览，色彩和实际设备延迟仍需复核。")
                 }
                 Label {
-                    Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#D8B575"
+                    Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.warning
                     visible: dialog.stale || !!dialog.baseline.candidate && dialog.baseline.candidate.stale
                     text: dialog.stale ? qsTr("作品内容已变化，请关闭并重新打开预览，核对范围后再播放。") : qsTr("录音的台词或声音要求可能过期，请对照试听。")
                 }
                 Rectangle {
                     id: picture; Layout.fillWidth: true; Layout.preferredHeight: Math.max(180, Math.min(380, width * 9 / 16))
-                    color: "#111214"; border.color: "#3A3D42"
+                    color: "#111214"; border.color: Theme.border
                     Image {
                         id: frame; objectName: "dialoguePreviewImage"; anchors.fill: parent; anchors.margins: 1
                         fillMode: Image.PreserveAspectFit; cache: false; asynchronous: false
@@ -114,7 +111,7 @@ Dialog {
                         anchors.centerIn: parent; width: parent.width - 32; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter
                         visible: !dialog.preview.frameAvailable
                         text: dialog.preview.frameGap ? qsTr("当前录音位置没有视频帧") : dialog.preview.busy ? qsTr("正在准备或停止预览…") : qsTr("确认下方范围后开始预览")
-                        color: "#A5A8AE"
+                        color: Theme.secondary
                     }
                     Label {
                         objectName: "dialoguePreviewCaption"; anchors.bottom: parent.bottom; anchors.horizontalCenter: parent.horizontalCenter
@@ -132,12 +129,12 @@ Dialog {
                         .arg(dialog.baseline.candidate ? (dialog.baseline.candidate.placementMilliseconds / 1000).toFixed(3) : "0")
                         .arg(dialog.baseline.candidate ? ((dialog.baseline.candidate.endFrame - dialog.baseline.candidate.firstFrame) / dialog.baseline.candidate.format.sampleRate).toFixed(3) : "0")
                 }
-                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#A5A8AE"; text: dialog.preview.message }
+                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.secondary; text: dialog.preview.message }
                 Repeater {
                     model: (dialog.preview.report.findings || []).concat(dialog.preview.report.comparison ? dialog.preview.report.comparison.findings : [])
                     delegate: Label {
                         required property var modelData
-                        Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#D8B575"; text: modelData.message
+                        Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.warning; text: modelData.message
                     }
                 }
             }
@@ -145,6 +142,7 @@ Dialog {
         Flow {
             Layout.fillWidth: true; spacing: 8
             Button {
+                primaryAction: true
                 objectName: "startDialoguePreview"; text: qsTr("确认范围并播放"); Accessible.name: text
                 enabled: !dialog.stale && !dialog.preview.busy && (dialog.formalMode
                     ? !dialog.baseline.subtitleError && videoChoice.currentIndex > 0

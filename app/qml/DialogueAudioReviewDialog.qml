@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Forge"
 
 Dialog {
     id: dialog
@@ -11,10 +12,6 @@ Dialog {
     title: qsTr("按语言检查对白录音")
     modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(760, parent.width - 32); height: Math.min(680, parent.height - 32)
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
-    header: Label { text: dialog.title; color: "#ECEDEF"; padding: 12; font.pixelSize: 18; background: Rectangle { color: "#27292D" } }
     function showReview() {
         report = ({})
         var choices = []
@@ -55,9 +52,9 @@ Dialog {
                         Layout.fillWidth: true
                         ColumnLayout {
                             anchors.fill: parent
-                            Label { Layout.fillWidth: true; text: modelData.title; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: "#D8B575" }
+                            Label { Layout.fillWidth: true; text: modelData.title; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: Theme.warning }
                             Label { Layout.fillWidth: true; text: modelData.text; textFormat: Text.PlainText; wrapMode: Text.Wrap }
-                            Label { Layout.fillWidth: true; text: modelData.detail; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: "#A5A8AE" }
+                            Label { Layout.fillWidth: true; text: modelData.detail; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: Theme.secondary }
                             Button { text: qsTr("查看本句录音"); onClicked: { dialog.close(); dialog.inspectLine(modelData.lineId) } }
                         }
                     }
@@ -67,7 +64,7 @@ Dialog {
                     delegate: Label {
                         required property var modelData
                         Layout.fillWidth: true; text: qsTr("未完成检查 · ") + modelData.title + "\n" + modelData.detail
-                        wrapMode: Text.Wrap; textFormat: Text.PlainText; padding: 8; color: "#A5A8AE"
+                        wrapMode: Text.Wrap; textFormat: Text.PlainText; padding: 8; color: Theme.secondary
                     }
                 }
             }

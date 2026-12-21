@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Forge"
 
 // 逐项选择已启用类别中的资料；排除记录独立保存，切换类别不会重新选入资料。
 ColumnLayout {
@@ -22,7 +23,7 @@ ColumnLayout {
     Label {
         Layout.fillWidth: true
         text: qsTr("可取消勾选某一项资料。批量生成时，同一资料的选择对本场所有相关镜头生效。")
-        color: "#B8BBC1"
+        color: Theme.secondary
         wrapMode: Text.WordWrap
     }
     Repeater {
@@ -36,7 +37,7 @@ ColumnLayout {
             Accessible.name: text
             contentItem: Text {
                 text: parent.text
-                color: "#ECEDEF"
+                color: Theme.text
                 font: parent.font
                 leftPadding: parent.indicator.width + parent.spacing
                 verticalAlignment: Text.AlignVCenter
@@ -50,7 +51,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: root.sources.length === 0
         text: qsTr("当前类别没有可用资料；可调整类别或继续填写生成要求。")
-        color: "#B8BBC1"
+        color: Theme.secondary
         wrapMode: Text.WordWrap
     }
 }

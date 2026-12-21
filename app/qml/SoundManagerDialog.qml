@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Forge"
 
 Dialog {
     id: dialog
@@ -16,10 +17,6 @@ Dialog {
     title: qsTr("音乐、环境声与音效")
     modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(900, parent.width - 32); height: Math.min(800, parent.height - 32)
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"; palette.placeholderText: "#A5A8AE"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
-    header: Label { text: dialog.title; padding: 12; font.pixelSize: 18; color: "#ECEDEF" }
     function showManager() {
         load(projects.soundCues.length ? projects.soundCues[0].id : ""); open()
     }
@@ -70,25 +67,27 @@ Dialog {
         onAccepted: { if (!dialog.projects.removeSoundCue(dialog.baseline)) dialog.localError = dialog.projects.errorMessage; else dialog.load("") }
     }
     contentItem: ColumnLayout {
+        spacing: 10
         RowLayout {
             ComboBox {
                 id: choice; objectName: "soundCueChoice"; Layout.fillWidth: true; model: dialog.projects.soundCues; textRole: "title"
+                displayText: currentIndex < 0 ? qsTr("新声音条目") : currentText
                 Accessible.name: qsTr("声音条目"); enabled: !dialog.dirty && !dialog.audio.busy
                 currentIndex: dialog.projects.soundCues.findIndex(item => item.id === dialog.cueId)
                 onActivated: dialog.load(model[currentIndex].id)
             }
-            Button { objectName: "newSoundCue"; text: qsTr("新建声音"); enabled: !dialog.dirty && !dialog.audio.busy; onClicked: dialog.load("") }
+            Button { objectName: "newSoundCue"; icon.source: "icons/plus.svg"; text: qsTr("新建声音"); enabled: !dialog.dirty && !dialog.audio.busy; onClicked: dialog.load("") }
         }
         ScrollView {
             id: scroll; objectName: "soundEditorScroll"; Layout.fillWidth: true; Layout.fillHeight: true; contentWidth: availableWidth; clip: true
             ColumnLayout {
                 width: scroll.availableWidth; enabled: !dialog.audio.busy; spacing: 10
-                Label { visible: !!(dialog.baseline.cue || {}).positionUnresolved || !!(dialog.baseline.cue || {}).targetMissing; Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#D8B575"; text: qsTr("原位置或关联已失效，请核对场次、镜头与开始位置后保存。") }
+                Label { visible: !!(dialog.baseline.cue || {}).positionUnresolved || !!(dialog.baseline.cue || {}).targetMissing; Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.warning; text: qsTr("原位置或关联已失效，请核对场次、镜头与开始位置后保存。") }
                 TextField { id: titleField; objectName: "soundTitle"; Layout.fillWidth: true; placeholderText: qsTr("声音名称"); Accessible.name: placeholderText; maximumLength: 200; onTextEdited: dialog.dirty = true }
                 GridLayout {
-                    columns: 2; Layout.fillWidth: true
+                    columns: 4; Layout.fillWidth: true; columnSpacing: 10; rowSpacing: 8
                     Label { text: qsTr("类型") }
-                    ComboBox { id: category; objectName: "soundCategory"; model: dialog.categories; textRole: "label"; Accessible.name: qsTr("声音类型"); onActivated: dialog.dirty = true }
+                    ComboBox { id: category; Layout.fillWidth: true; objectName: "soundCategory"; model: dialog.categories; textRole: "label"; Accessible.name: qsTr("声音类型"); onActivated: dialog.dirty = true }
                     Label { text: qsTr("语言范围") }
                     TextField { id: language; objectName: "soundLanguage"; Layout.fillWidth: true; placeholderText: qsTr("留空用于所有语言"); Accessible.name: qsTr("声音语言范围"); maximumLength: 80; onTextEdited: dialog.dirty = true }
                     Label { text: qsTr("场次") }
@@ -100,26 +99,30 @@ Dialog {
                     Label { text: qsTr("音量倍数（0–4）") }
                     TextField { id: gain; objectName: "soundGain"; Layout.fillWidth: true; Accessible.name: qsTr("声音音量倍数"); onTextEdited: dialog.dirty = true }
                 }
-                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#A5A8AE"; text: qsTr("位置从所选镜头、场次或本集开始计算。音量为 1 时保持原音量；试听候选播放原声音，混合试听应用以下设置。") }
+                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.secondary; text: qsTr("位置从所选镜头、场次或本集开始计算。音量为 1 时保持原音量；试听候选播放原声音，混合试听应用以下设置。") }
                 RowLayout {
                     CheckBox { id: muted; objectName: "soundMuted"; text: qsTr("静音"); onToggled: dialog.dirty = true }
                     CheckBox { id: duck; objectName: "soundDuck"; text: qsTr("避让对白"); onToggled: dialog.dirty = true }
                 }
-                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#A5A8AE"; text: qsTr("独立声音混音预览会读取已采用对白的实际电平，在对白时间范围内按侧链强度降低音乐／音效，前后过渡 20 毫秒；这是信号电平避让，不是语音识别。静音对白片段不会触发避让。") }
-                TextField { id: mood; objectName: "soundMood"; Layout.fillWidth: true; placeholderText: qsTr("情绪，例如紧张、温暖"); Accessible.name: qsTr("声音情绪要求"); maximumLength: 4000; onTextEdited: dialog.dirty = true }
-                TextField { id: tempo; Layout.fillWidth: true; placeholderText: qsTr("节奏要求"); Accessible.name: placeholderText; maximumLength: 4000; onTextEdited: dialog.dirty = true }
-                TextField { id: intensity; Layout.fillWidth: true; placeholderText: qsTr("强弱变化要求"); Accessible.name: placeholderText; maximumLength: 4000; onTextEdited: dialog.dirty = true }
-                TextField { id: duration; Layout.fillWidth: true; placeholderText: qsTr("期望时长；实际片段在候选中调整"); Accessible.name: qsTr("声音期望时长"); maximumLength: 4000; onTextEdited: dialog.dirty = true }
-                TextField { id: usage; Layout.fillWidth: true; placeholderText: qsTr("使用目的与其他要求"); Accessible.name: placeholderText; maximumLength: 4000; onTextEdited: dialog.dirty = true }
+                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.secondary; text: qsTr("独立声音混音预览会读取已采用对白的实际电平，在对白时间范围内按侧链强度降低音乐／音效，前后过渡 20 毫秒；这是信号电平避让，不是语音识别。静音对白片段不会触发避让。") }
+                Label { text: qsTr("声音设计"); font.pixelSize: 15; font.weight: Font.DemiBold }
+                GridLayout {
+                    Layout.fillWidth: true; columns: 2; rowSpacing: 8; columnSpacing: 10
+                    TextField { id: mood; objectName: "soundMood"; Layout.fillWidth: true; placeholderText: qsTr("情绪，例如紧张、温暖"); Accessible.name: qsTr("声音情绪要求"); maximumLength: 4000; onTextEdited: dialog.dirty = true }
+                    TextField { id: tempo; Layout.fillWidth: true; placeholderText: qsTr("节奏要求"); Accessible.name: placeholderText; maximumLength: 4000; onTextEdited: dialog.dirty = true }
+                    TextField { id: intensity; Layout.fillWidth: true; placeholderText: qsTr("强弱变化要求"); Accessible.name: placeholderText; maximumLength: 4000; onTextEdited: dialog.dirty = true }
+                    TextField { id: duration; Layout.fillWidth: true; placeholderText: qsTr("期望时长；实际片段在候选中调整"); Accessible.name: qsTr("声音期望时长"); maximumLength: 4000; onTextEdited: dialog.dirty = true }
+                    TextField { id: usage; Layout.columnSpan: 2; Layout.fillWidth: true; placeholderText: qsTr("使用目的与其他要求"); Accessible.name: placeholderText; maximumLength: 4000; onTextEdited: dialog.dirty = true }
+                }
                 Flow {
                     Layout.fillWidth: true; spacing: 6
-                    Button { objectName: "saveSoundCue"; text: qsTr("保存声音条目"); onClicked: dialog.save() }
+                    Button { objectName: "saveSoundCue"; primaryAction: true; text: qsTr("保存声音条目"); onClicked: dialog.save() }
                     Button { objectName: "openSoundCandidates"; text: qsTr("导入／管理候选…"); enabled: !!dialog.cueId && !dialog.dirty; onClicked: candidates.showLine(dialog.cueId) }
                     Button { objectName: "removeSoundCue"; text: qsTr("移除条目…"); enabled: !!dialog.cueId && !dialog.dirty; onClicked: removal.open() }
                 }
             }
         }
-        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#EF9A9A"; text: dialog.localError; visible: text.length > 0; Accessible.name: text }
+        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.error; text: dialog.localError; visible: text.length > 0; Accessible.name: text }
         Flow {
             Layout.fillWidth: true; spacing: 6
             Button { objectName: "refreshSoundCue"; text: dialog.dirty ? qsTr("放弃修改并刷新") : qsTr("刷新"); enabled: !dialog.audio.busy; onClicked: dialog.load(dialog.cueId) }

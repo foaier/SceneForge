@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog; objectName: "soundMixPreviewDialog"
@@ -16,10 +17,6 @@ Dialog {
     modal: true; focus: true; parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(960, parent.width - 32); height: Math.min(840, parent.height - 32)
     closePolicy: Popup.CloseOnEscape
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
-    header: Label { text: dialog.title; padding: 12; font.pixelSize: 18; color: "#ECEDEF"; background: Rectangle { color: "#27292D" } }
     function showPreview(plan, first, last) {
         if (preview.busy) return
         preview.reset(); baseline = preview.context(plan); firstSeconds = first; endSeconds = last; stale = false
@@ -73,11 +70,11 @@ Dialog {
                     id: origin; objectName: "mixPreviewOrigin"; Layout.fillWidth: true
                     text: qsTr("我确认该视频的首帧对应本镜头声音的零秒位置"); Accessible.name: text
                     enabled: !dialog.preview.busy && !dialog.stale && video.currentIndex > 0
-                    contentItem: Label { text: origin.text; wrapMode: Text.Wrap; leftPadding: origin.indicator.width + origin.spacing; color: origin.enabled ? "#ECEDEF" : "#A5A8AE" }
+                    contentItem: Label { text: origin.text; wrapMode: Text.Wrap; leftPadding: origin.indicator.width + origin.spacing; color: origin.enabled ? Theme.text : Theme.secondary }
                     onToggled: dialog.preview.reset()
                 }
                 Label {
-                    Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#D8B575"
+                    Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.warning
                     text: dialog.stale ? qsTr("内容已变化，请返回重新检查范围后再预览。")
                         : !dialog.baseline.plan ? qsTr("当前范围无效，请返回选择单镜头并重新检查。")
                         : (dialog.baseline.videos || []).length === 0 ? qsTr("该镜头没有视频，请先在镜头素材中导入或关联视频。")
@@ -103,7 +100,7 @@ Dialog {
                     visible: (dialog.subtitlePlan.issues || []).length > 0; contentWidth: availableWidth; clip: true
                     Label {
                         id: subtitleWarningsText; objectName: "mixSubtitleWarnings"; width: subtitleWarnings.availableWidth
-                        wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#D8B575"
+                        wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.warning
                         text: (dialog.subtitlePlan.issues || []).map(x => x.title + "：" + x.detail).join("\n")
                         Accessible.name: text
                     }
@@ -119,11 +116,11 @@ Dialog {
                 }
                 Repeater {
                     model: dialog.baseline.plan ? dialog.baseline.plan.issues : []
-                    Label { required property var modelData; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#D8B575"; text: modelData.title + "：" + modelData.detail }
+                    Label { required property var modelData; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.warning; text: modelData.title + "：" + modelData.detail }
                 }
                 Rectangle {
                     id: pictureArea; objectName: "soundMixPictureArea"
-                    Layout.fillWidth: true; Layout.preferredHeight: Math.max(180, Math.min(360, width * 9 / 16)); color: "#111214"; border.color: "#3A3D42"
+                    Layout.fillWidth: true; Layout.preferredHeight: Math.max(180, Math.min(360, width * 9 / 16)); color: "#111214"; border.color: Theme.border
                     Image {
                         objectName: "soundMixPreviewImage"; anchors.fill: parent; anchors.margins: 1
                         fillMode: Image.PreserveAspectFit; cache: false; asynchronous: false
@@ -132,7 +129,7 @@ Dialog {
                     }
                     Label {
                         anchors.centerIn: parent; width: parent.width - 32; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter
-                        visible: !dialog.preview.frameAvailable; color: "#A5A8AE"
+                        visible: !dialog.preview.frameAvailable; color: Theme.secondary
                         text: dialog.preview.frameGap ? qsTr("当前声音位置没有视频帧") : dialog.preview.busy ? qsTr("正在准备或停止预览…") : qsTr("选择视频并确认起点后开始预览")
                     }
                     Rectangle {
@@ -144,7 +141,7 @@ Dialog {
                             id: activeScroll; anchors.fill: parent; anchors.margins: 8; contentWidth: availableWidth; clip: true
                             Label {
                                 id: activeSubtitleText; objectName: "soundMixActiveSubtitles"; width: activeScroll.availableWidth
-                                wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#ECEDEF"; font.pixelSize: 17
+                                wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.text; font.pixelSize: 17
                                 text: dialog.preview.activeSubtitles.length === 0 ? ""
                                     : qsTr("字幕对照 · 当前 %1 段（可滚动）\n").arg(dialog.preview.activeSubtitles.length)
                                         + dialog.preview.activeSubtitles.map(x => x.speaker + "：" + x.text
@@ -166,12 +163,13 @@ Dialog {
                         .arg(dialog.preview.report.videoDiscontinuities ? qsTr("视频存在时间间隙或重叠，请复核。") : "")
                         .arg(dialog.preview.report.silent ? qsTr("混音为静音。") : dialog.preview.report.clippedSamples ? qsTr("输出发生截断，请降低音量。") : "") : ""
                 }
-                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: dialog.preview.status === "failed" ? "#EF9A9A" : "#A5A8AE"; text: dialog.preview.message; Accessible.name: text }
+                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: dialog.preview.status === "failed" ? Theme.error : Theme.secondary; text: dialog.preview.message; Accessible.name: text }
             }
         }
         Flow {
             Layout.fillWidth: true; spacing: 8
             Button {
+                primaryAction: true
                 objectName: "startSoundMixPreview"; text: qsTr("确认范围并播放"); Accessible.name: text
                 enabled: !dialog.stale && !!dialog.baseline.plan && !!dialog.subtitlePlan.ready && !dialog.preview.busy && video.currentIndex > 0 && origin.checked
                 onClicked: {

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Forge"
 
 Dialog {
     id: dialog
@@ -68,13 +69,6 @@ Dialog {
     width: Math.min(820, parent.width - 32)
     height: Math.min(820, parent.height - 32)
     closePolicy: Popup.NoAutoClose
-    palette.window: "#27292D"
-    palette.windowText: "#ECEDEF"
-    palette.text: "#ECEDEF"
-    palette.button: "#303338"
-    palette.buttonText: "#ECEDEF"
-    palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
 
     function refreshProfiles() {
         const profiles = []
@@ -656,7 +650,7 @@ Dialog {
                 Label {
                     Layout.fillWidth: true
                     text: qsTr("先检查发送预览，再由你确认。生成片段保存为待审核候选；不会自动替换正式镜头。")
-                    color: "#B8BBC1"
+                    color: Theme.secondary
                     wrapMode: Text.WordWrap
                 }
 
@@ -727,7 +721,7 @@ Dialog {
                                     .arg(dialog.batchShots.length)
                                 : qsTr("本场 %1 个镜头中有未确认分镜。请先返回分镜页，将每个镜头标记为“已确认”；未全部确认前不能创建批次。")
                                     .arg(dialog.batchShots.length)
-                            color: dialog.batchStoryboardConfirmed ? "#8EC8A3" : "#E2BD83"
+                            color: dialog.batchStoryboardConfirmed ? Theme.success : Theme.warning
                             wrapMode: Text.WordWrap
                         }
                         Repeater {
@@ -738,12 +732,12 @@ Dialog {
                                 property string targetShotId: modelData.id
                                 objectName: "batchOverrideShot_" + targetShotId
                                 Layout.fillWidth: true
-                                Label { text: modelData.title; color: "#ECEDEF" }
+                                Label { text: modelData.title; color: Theme.text }
                                 Label {
                                     text: modelData.contentStatus === "confirmed"
                                         ? qsTr("分镜已确认") : qsTr("分镜未确认")
                                     color: modelData.contentStatus === "confirmed"
-                                        ? "#8EC8A3" : "#E2BD83"
+                                        ? Theme.success : Theme.warning
                                 }
                                 ComboBox {
                                     objectName: "batchOverride_" + targetShotId + "_visualType"
@@ -878,7 +872,7 @@ Dialog {
                                 Layout.fillWidth: true
                                 Label {
                                     text: qsTr("画格 %1（顺序即播放顺序）").arg(index + 1)
-                                    color: "#ECEDEF"
+                                    color: Theme.text
                                 }
                                 ComboBox {
                                     objectName: "dynamicComicFrameReference_" + index
@@ -908,7 +902,7 @@ Dialog {
                                     text: modelData.referenceAssetTitle
                                         ? qsTr("本格使用图片：%1").arg(modelData.referenceAssetTitle)
                                         : qsTr("本格尚未关联静态图片")
-                                    color: "#A5A8AE"
+                                    color: Theme.secondary
                                     wrapMode: Text.WordWrap
                                 }
                                 SpinBox {
@@ -962,7 +956,7 @@ Dialog {
                         Label {
                             Layout.fillWidth: true
                             text: qsTr("逐格检查运动元素、静止元素和台词。这里记录生成意图，不代表已生成的动画内容经过自动视觉核验。")
-                            color: "#B8BBC1"
+                            color: Theme.secondary
                             wrapMode: Text.WordWrap
                         }
                     }
@@ -1039,7 +1033,7 @@ Dialog {
                         Label {
                             visible: dialog.referenceOptions.length === 0
                             text: qsTr("没有可用的本地视觉参考；可在生成设置中留空继续。")
-                            color: "#A5A8AE"
+                            color: Theme.secondary
                         }
                     }
                 }
@@ -1070,7 +1064,7 @@ Dialog {
                 Label {
                     Layout.fillWidth: true
                     text: qsTr("生成服务的协议、费用、时长限制和取消能力按所选服务实际情况核验。当前配置未填写的数据会明确标为未知。")
-                    color: "#E2BD83"
+                    color: Theme.warning
                     wrapMode: Text.WordWrap
                 }
 
@@ -1091,7 +1085,7 @@ Dialog {
                                         .arg(modelData.title).arg(dialog.taskStatusLabel(modelData.displayStatus))
                                         .arg(modelData.candidates)
                                         .arg(modelData.error ? " · " + modelData.error : "")
-                                    color: modelData.status === "failed" ? "#F09A83" : "#ECEDEF"
+                                    color: modelData.status === "failed" ? Theme.error : Theme.text
                                     wrapMode: Text.WordWrap
                                 }
                                 Button {
@@ -1132,7 +1126,7 @@ Dialog {
                             Layout.fillWidth: true
                             visible: dialog.taskHistory.length === 0
                             text: qsTr("尚无视频生成任务。")
-                            color: "#A5A8AE"
+                            color: Theme.secondary
                         }
                         Repeater {
                             model: dialog.taskHistory
@@ -1147,7 +1141,7 @@ Dialog {
                                         .arg(modelData.candidates)
                                         .arg(modelData.error ? " · " + modelData.error : "")
                                     color: modelData.status === "failed"
-                                        || modelData.status === "interrupted" ? "#F09A83" : "#ECEDEF"
+                                        || modelData.status === "interrupted" ? Theme.error : Theme.text
                                     wrapMode: Text.WordWrap
                                 }
                                 Button {
@@ -1229,7 +1223,7 @@ Dialog {
                                     .arg(adjustments.join("；") || qsTr("无"))
                                     .arg((check.constraints || []).join("；") || qsTr("未取得已知限制"))
                             }
-                            color: "#E2BD83"
+                            color: Theme.warning
                             wrapMode: Text.WordWrap
                         }
                         TextArea {
@@ -1245,14 +1239,14 @@ Dialog {
                             delegate: ColumnLayout {
                                 required property var modelData
                                 Layout.fillWidth: true
-                                Label { text: modelData.title; color: "#ECEDEF" }
+                                Label { text: modelData.title; color: Theme.text }
                                 Label {
                                     Layout.fillWidth: true
                                     text: qsTr("候选数量：%1\n提示：%2\n调整建议：%3")
                                         .arg(modelData.preflight.candidateCount || qsTr("未记录"))
                                         .arg((modelData.preflight.warnings || []).join("；") || qsTr("无"))
                                         .arg((modelData.preflight.adjustments || []).join("；") || qsTr("无"))
-                                    color: "#E2BD83"
+                                    color: Theme.warning
                                     wrapMode: Text.WordWrap
                                 }
                                 TextArea {
@@ -1274,7 +1268,7 @@ Dialog {
                                 return qsTr("文字来源：%1\n媒体参考：%2\n请按来源核对授权及服务条款。")
                                     .arg(sourceNames).arg(referenceNames)
                             }
-                            color: "#B8BBC1"
+                            color: Theme.secondary
                             wrapMode: Text.WordWrap
                         }
                         Button {
@@ -1304,7 +1298,7 @@ Dialog {
                     id: statusLabel
                     Layout.fillWidth: true
                     text: dialog.localError || dialog.generationController.statusMessage
-                    color: dialog.localError ? "#F09A83" : "#B8BBC1"
+                    color: dialog.localError ? Theme.error : Theme.secondary
                     wrapMode: Text.WordWrap
                 }
             }
@@ -1314,6 +1308,7 @@ Dialog {
             Layout.fillWidth: true
             Item { Layout.fillWidth: true }
             Button {
+                primaryAction: true
                 objectName: "prepareVideoGeneration"
                 text: qsTr("生成发送预览")
                 enabled: !dialog.taskRunning && !dialog.taskId && !!dialog.selectedProfileId
@@ -1400,7 +1395,7 @@ Dialog {
             Label {
                 Layout.fillWidth: true
                 text: qsTr("仅显示本机作品中的参考图片；只有在生成发送预览中保留勾选后才会作为请求参考。")
-                color: "#B8BBC1"
+                color: Theme.secondary
                 wrapMode: Text.WordWrap
             }
             Image {
@@ -1418,7 +1413,7 @@ Dialog {
                 Layout.fillWidth: true
                 visible: referenceImagePreview.status === Image.Error
                 text: qsTr("参考图片无法解码或读取。")
-                color: "#F09A83"
+                color: Theme.error
             }
         }
     }

@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FocusNavigation.js" as FocusNavigation
+import "Forge"
 
 Dialog {
     id: dialog
@@ -31,22 +32,6 @@ Dialog {
     width: Math.min(720, parent.width - 32)
     height: Math.min(650, parent.height - 32)
     closePolicy: Popup.NoAutoClose
-    palette.window: "#27292D"
-    palette.windowText: "#ECEDEF"
-    palette.text: "#ECEDEF"
-    palette.base: "#1E2023"
-    palette.button: "#303338"
-    palette.buttonText: "#ECEDEF"
-    palette.placeholderText: "#A5A8AE"
-    palette.highlight: "#C49A57"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
-    header: Label {
-        text: dialog.title
-        color: "#ECEDEF"
-        font.pixelSize: 18
-        padding: 12
-        background: Rectangle { color: "#27292D" }
-    }
 
     function showCharacter(id) {
         loading = true
@@ -81,10 +66,6 @@ Dialog {
         id: clearConfirmation; objectName: "clearVoiceSelectionConfirmation"; title: qsTr("清除此范围的声音选择？")
         modal: true; parent: Overlay.overlay; anchors.centerIn: parent
         width: Math.min(480, parent.width - 32); height: Math.min(300, parent.height - 32); standardButtons: Dialog.Ok | Dialog.Cancel
-        palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"; palette.base: "#1E2023"
-        palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-        background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
-        header: Label { text: clearConfirmation.title; color: "#ECEDEF"; padding: 12; font.pixelSize: 18 }
         contentItem: Label { wrapMode: Text.Wrap; text: qsTr("保留文字要求和已有音频。后续生成在此范围改用应用默认；仅本集清除会建立无声音选择的本集覆盖。要重新沿用作品选择，请使用“恢复作品级设定”。") }
         onAccepted: {
             if (dialog.projects.clearVoiceSelection(dialog.baseline)) dialog.reload()
@@ -126,13 +107,13 @@ Dialog {
             text: (dialog.baseline.scopeLabel || "") + (dialog.baseline.inherited ? qsTr("；当前沿用作品设定，保存后成为本集覆盖。") : "")
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
-            color: "#A5A8AE"
+            color: Theme.secondary
         }
         Label {
             Layout.fillWidth: true
             text: dialog.dirty ? qsTr("有未保存修改。请保存或取消后再切换语言与范围。") : qsTr("记录角色的声音与表演要求。不同语言独立保存，单集覆盖仅作用于当前集。")
             wrapMode: Text.Wrap
-            color: "#A5A8AE"
+            color: Theme.secondary
         }
         ScrollView {
             id: form
@@ -154,7 +135,7 @@ Dialog {
                     enabled: !dialog.dirty && !dialog.baseline.readOnly
                     onClicked: clearConfirmation.open(); onActiveFocusChanged: if (activeFocus) FocusNavigation.reveal(this)
                 }
-                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#A5A8AE"; text: qsTr("以下为文字表演要求，不会自动转成声音参数。可在对白候选的“本句朗读控制”中明确设置音高、强调、停顿与替代读法。") }
+                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.secondary; text: qsTr("以下为文字表演要求，不会自动转成声音参数。可在对白候选的“本句朗读控制”中明确设置音高、强调、停顿与替代读法。") }
                 Repeater {
                     model: dialog.fields
                     delegate: ColumnLayout {
@@ -175,8 +156,8 @@ Dialog {
                             selectByMouse: true
                             padding: 8
                             background: Rectangle {
-                                color: "#1E2023"
-                                border.color: fieldEditor.activeFocus ? "#C49A57" : "#3A3D42"
+                                color: Theme.field
+                                border.color: fieldEditor.activeFocus ? Theme.accent : Theme.border
                                 radius: 4
                             }
                             onTextChanged: dialog.setField(modelData.key, text)
@@ -194,7 +175,7 @@ Dialog {
             text: dialog.localError
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
-            color: "#EF9A9A"
+            color: Theme.error
         }
         RowLayout {
             Layout.fillWidth: true
@@ -208,6 +189,7 @@ Dialog {
             Item { Layout.fillWidth: true }
             Button { objectName: "cancelVoiceProfile"; text: qsTr("取消"); onClicked: dialog.close() }
             Button {
+                primaryAction: true
                 objectName: "saveVoiceProfile"
                 text: qsTr("保存设定")
                 enabled: !!dialog.baseline.projectId && !dialog.baseline.readOnly

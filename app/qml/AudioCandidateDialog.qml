@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs as NativeDialogs
 import "SpeechPlanSummary.js" as SpeechPlanSummary
+import "Forge"
 
 Dialog {
     id: dialog
@@ -30,11 +31,6 @@ Dialog {
     parent: Overlay.overlay; anchors.centerIn: parent
     width: Math.min(880, parent.width - 32); height: Math.min(780, parent.height - 32)
     closePolicy: Popup.CloseOnEscape
-    palette.window: "#27292D"; palette.windowText: "#ECEDEF"; palette.text: "#ECEDEF"
-    palette.base: "#1E2023"; palette.button: "#303338"; palette.buttonText: "#ECEDEF"; palette.highlight: "#C49A57"
-    palette.placeholderText: "#A5A8AE"
-    background: Rectangle { color: "#27292D"; border.color: "#3A3D42"; radius: 8 }
-    header: Label { text: dialog.title; color: "#ECEDEF"; padding: 12; font.pixelSize: 18; background: Rectangle { color: "#27292D" } }
 
     function showLine(id) {
         lineId = id; dirty = false; localError = ""; recordingFile = ""
@@ -134,7 +130,7 @@ Dialog {
                             TextField { id: importEvidence; objectName: "recordingEvidence"; Layout.fillWidth: true; placeholderText: qsTr("授权依据与限制，已授权时必填"); Accessible.name: qsTr("导入录音授权依据"); maximumLength: 4000 }
                             Button { objectName: "importDialogueRecording"; text: qsTr("导入为候选"); onClicked: dialog.importFile() }
                         }
-                        Label { Layout.fillWidth: true; text: qsTr("支持 WAV（8／16／24／32 位整数、32 位浮点）、MP3 和 AAC/M4A，单／双声道、8–96 kHz。原文件与解码后的音频均不超过 512 MiB。高位深原件和混音精度保留，设备试听转换为 16 位，限幅会提示。长录音可随时停止，混合试听另有范围限制。"); wrapMode: Text.Wrap; color: "#A5A8AE" }
+                        Label { Layout.fillWidth: true; text: qsTr("支持 WAV（8／16／24／32 位整数、32 位浮点）、MP3 和 AAC/M4A，单／双声道、8–96 kHz。原文件与解码后的音频均不超过 512 MiB。高位深原件和混音精度保留，设备试听转换为 16 位，限幅会提示。长录音可随时停止，混合试听另有范围限制。"); wrapMode: Text.Wrap; color: Theme.secondary }
                     }
                 }
                 ComboBox {
@@ -159,21 +155,21 @@ Dialog {
                         onClicked: dialog.selectRoleVoice(dialog.lineId, dialog.selected.id)
                     }
                     Label {
-                        objectName: "candidateRoleVoiceComparison"; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#D8B575"
+                        objectName: "candidateRoleVoiceComparison"; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.warning
                         visible: !dialog.soundMode && !!dialog.selected.id && dialog.selected.voiceSelectionStatus !== "none"
                         text: dialog.selected.voiceSelectionStatus === "different" ? qsTr("实际生成声音或语速与角色当前选择不同，可能是单次调整，请试听核对。")
                             : dialog.selected.voiceSelectionStatus === "unknown" ? qsTr("此录音没有可比较的生成声音身份，是否符合角色选择需人工试听。")
                             : qsTr("生成声音身份与语速符合角色当前选择；情绪、发音和听感仍需试听。")
                     }
                     Label {
-                        Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#D8B575"
+                        Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.warning
                         text: (dialog.selected.status === "accepted" ? qsTr("已采用") : dialog.selected.status === "rejected" ? qsTr("已拒绝") : qsTr("备选"))
                             + (dialog.selected.stale ? qsTr(" · 创作要求或来源已变化，需复核") : "")
                             + (dialog.selected.positionUnresolved ? qsTr(" · 位置待重新确认，请核对镜头和开始位置后保存") : "")
                             + (dialog.selected.fileMissing ? qsTr(" · 录音原件缺失") : "") + (dialog.selected.shotMissing ? qsTr(" · 原镜头已移除") : "")
                     }
                     Label {
-                        objectName: "recordingFormatInfo"; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#A5A8AE"
+                        objectName: "recordingFormatInfo"; Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.secondary
                         text: dialog.selected.id ? qsTr("原录音 %1 秒 · %2 Hz · %3 声道 · %4 位%5").arg(dialog.selected.format.frameCount / dialog.selected.format.sampleRate)
                             .arg(dialog.selected.format.sampleRate).arg(dialog.selected.format.channels).arg(dialog.selected.format.bitsPerSample)
                             .arg(dialog.selected.format.encoding === "float" ? qsTr("浮点") : qsTr("整数"))
@@ -204,11 +200,11 @@ Dialog {
                         TextField { id: mixGain; visible: !dialog.soundMode; objectName: "dialogueMixGain"; Layout.fillWidth: true; Accessible.name: qsTr("对白混音音量倍数"); onTextEdited: dialog.dirty = true }
                     }
                     CheckBox { id: mixMuted; visible: !dialog.soundMode; objectName: "dialogueMixMuted"; text: qsTr("在混音中静音此候选"); Accessible.name: text; onToggled: dialog.dirty = true }
-                    Label { visible: !dialog.soundMode; Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#A5A8AE"; text: qsTr("音量和静音用于混合试听及混音画面预览，采用此候选后生效。下方候选试听、逐句画面对照和信号检查保持原声；原录音不变。静音或音量为零时不触发其他声音的对白避让。") }
-                    Label { visible: !dialog.soundMode; Layout.fillWidth: true; text: qsTr("选择镜头时，位置相对于该镜头；未选择时相对于本集。试听按钮播放声音；若需同时查看画面，请先在“画面与字幕时间对照”中检查并保存关联，再进入共同预览。"); wrapMode: Text.Wrap; color: "#A5A8AE" }
+                    Label { visible: !dialog.soundMode; Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.secondary; text: qsTr("音量和静音用于混合试听及混音画面预览，采用此候选后生效。下方候选试听、逐句画面对照和信号检查保持原声；原录音不变。静音或音量为零时不触发其他声音的对白避让。") }
+                    Label { visible: !dialog.soundMode; Layout.fillWidth: true; text: qsTr("选择镜头时，位置相对于该镜头；未选择时相对于本集。试听按钮播放声音；若需同时查看画面，请先在“画面与字幕时间对照”中检查并保存关联，再进入共同预览。"); wrapMode: Text.Wrap; color: Theme.secondary }
                     Flow {
                         Layout.fillWidth: true; spacing: 6
-                        Button { objectName: "saveDialogueAudio"; text: qsTr("保存调整"); onClicked: dialog.save("") }
+                        Button { primaryAction: true; objectName: "saveDialogueAudio"; text: qsTr("保存调整"); onClicked: dialog.save("") }
                         Button { objectName: "acceptDialogueAudio"; text: qsTr("采用此候选"); onClicked: dialog.save("accepted") }
                         Button { objectName: "rejectDialogueAudio"; text: qsTr("拒绝"); onClicked: dialog.save("rejected") }
                         Button { objectName: "restoreDialogueAudio"; text: qsTr("恢复为备选"); onClicked: dialog.save("candidate") }
@@ -225,7 +221,7 @@ Dialog {
                 }
             }
         }
-        Label { Layout.fillWidth: true; visible: text.length > 0; text: dialog.localError || dialog.audio.message; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: dialog.localError || dialog.audio.status === "failed" ? "#EF9A9A" : "#A5A8AE"; Accessible.name: text }
+        Label { Layout.fillWidth: true; visible: text.length > 0; text: dialog.localError || dialog.audio.message; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: dialog.localError || dialog.audio.status === "failed" ? Theme.error : Theme.secondary; Accessible.name: text }
         RowLayout {
             Button { objectName: "refreshDialogueAudio"; text: dialog.dirty ? qsTr("放弃修改并刷新") : qsTr("刷新"); enabled: !dialog.audio.busy; onClicked: { dialog.dirty = false; dialog.localError = ""; dialog.reload(dialog.selected.id || "") } }
             Button { objectName: "stopDialogueAudio"; text: qsTr("停止／取消"); enabled: dialog.audio.busy; onClicked: dialog.audio.cancel() }
