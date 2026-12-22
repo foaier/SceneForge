@@ -83,7 +83,7 @@ Dialog {
                         text: rowControl.modelData.parts.map(p => root.typeName(p.type) + "：" + p.text).join("\n")
                         color: Theme.warning; wrapMode: Text.Wrap; textFormat: Text.PlainText
                     }
-                    Label { Layout.fillWidth: true; text: rowControl.modelData.reason; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: "#B8BDC5" }
+                    Label { Layout.fillWidth: true; text: rowControl.modelData.reason; wrapMode: Text.Wrap; textFormat: Text.PlainText; color: Theme.secondary }
                 }
                 background: Rectangle {
                     color: rowControl.highlighted ? "#3C3429" : Theme.field

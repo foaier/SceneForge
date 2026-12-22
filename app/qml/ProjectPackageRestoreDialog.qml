@@ -207,7 +207,7 @@ Dialog {
             text: dialog.projects.errorMessage
             textFormat: Text.PlainText
             visible: text.length > 0
-            color: "#F0B58A"
+            color: Theme.error
             wrapMode: Text.Wrap
         }
         Label {

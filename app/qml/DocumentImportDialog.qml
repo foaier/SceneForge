@@ -99,7 +99,7 @@ Dialog {
             Layout.fillWidth: true
             visible: dialog.importer.errorMessage.length > 0
             text: dialog.importer.errorMessage
-            color: "#F0B58A"
+            color: Theme.error
             wrapMode: Text.Wrap
         }
         ColumnLayout {
@@ -229,7 +229,7 @@ Dialog {
                             readOnly: true
                             wrapMode: TextEdit.Wrap
                             textFormat: TextEdit.PlainText
-                            color: "#F0B58A"
+                            color: Theme.warning
                             Accessible.name: qsTr("当前段落的转换说明")
                         }
                     }
@@ -313,7 +313,7 @@ Dialog {
                             Accessible.name: qsTr("校正后的段落文字")
                         }
                     }
-                    Label { id: editError; color: "#F0B58A"; visible: text.length > 0 }
+                    Label { id: editError; color: Theme.error; visible: text.length > 0 }
                     RowLayout {
                         Button {
                             id: splitButton

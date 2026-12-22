@@ -61,7 +61,7 @@ Dialog {
         Label {
             Layout.fillWidth: true
             text: dialog.importer.errorMessage
-            color: "#F0B58A"
+            color: Theme.error
             wrapMode: Text.Wrap
             visible: text.length > 0
         }

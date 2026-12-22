@@ -168,7 +168,7 @@ Dialog {
                 }
             }
         }
-        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#F1A5A5"; text: dialog.localError; visible: text.length > 0 }
+        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.error; text: dialog.localError; visible: text.length > 0 }
         Button { text: qsTr("关闭"); onClicked: dialog.close() }
     }
 }

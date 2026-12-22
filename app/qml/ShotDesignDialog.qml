@@ -235,7 +235,7 @@ Dialog {
                         }
                     }
                 }
-                Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
+                Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.border }
                 Label { text: qsTr("当前集关联的作品视觉基调"); font.bold: true }
                 Label {
                     objectName: "shotVisualToneContext"
@@ -269,7 +269,7 @@ Dialog {
                     Accessible.name: qsTr("有意偏离作品视觉基调的理由")
                     onActiveFocusChanged: if (activeFocus) dialog.reveal(this)
                 }
-                Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
+                Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.border }
                 Label { text: qsTr("设计候选"); font.bold: true }
                 Label {
                     Layout.fillWidth: true
@@ -356,7 +356,7 @@ Dialog {
                         Layout.fillWidth: true
                         text: (dialog.baseline.description || qsTr("没有画面描述")) + "\n" + dialog.designSummary(dialog.baseline.design)
                         wrapMode: Text.Wrap
-                        color: "#D3D5D9"
+                        color: Theme.secondary
                     }
                     Text {
                         Layout.fillWidth: true
@@ -364,7 +364,7 @@ Dialog {
                             ? (dialog.selectedCandidate().description || qsTr("没有画面描述")) + "\n" + dialog.designSummary(dialog.selectedCandidate().design)
                             : ""
                         wrapMode: Text.Wrap
-                        color: "#D3D5D9"
+                        color: Theme.secondary
                     }
                 }
                 ShotboardVersionsPanel {

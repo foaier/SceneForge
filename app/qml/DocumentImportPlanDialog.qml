@@ -110,7 +110,7 @@ Dialog {
             Layout.fillWidth: true
             visible: text.length > 0
             text: dialog.importer.errorMessage
-            color: "#F0B58A"
+            color: Theme.error
             wrapMode: Text.Wrap
         }
     }

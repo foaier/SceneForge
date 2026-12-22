@@ -117,7 +117,7 @@ Dialog {
                 : qsTr("待复核：请结合变化证据核对当前场次信息。")
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
-            color: "#D7B579"
+            color: Theme.warning
         }
         Label {
             Layout.fillWidth: true

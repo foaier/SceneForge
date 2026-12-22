@@ -310,7 +310,7 @@ Dialog {
             Layout.fillWidth: true
             text: dialog.exporter.errorMessage
             visible: text.length > 0
-            color: "#F0B58A"
+            color: Theme.error
             wrapMode: Text.Wrap
             Accessible.name: qsTr("导出提示：") + text
         }

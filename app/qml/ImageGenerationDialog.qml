@@ -162,7 +162,7 @@ Dialog {
                         return (p.networkScope === "local" ? qsTr("本机服务") : qsTr("外部服务：%1").arg(p.endpoint))
                             + " · " + (p.dataHandlingNote || qsTr("数据处理方式未知"))
                     }
-                    color: "#C5C7CB"
+                    color: Theme.secondary
                     wrapMode: Text.Wrap
                 }
                 Label { text: qsTr("图片要求") }
@@ -317,7 +317,7 @@ Dialog {
                             + "\n" + destination + "\n" + (p.dataHandlingNote || "")
                     }
                     wrapMode: Text.Wrap
-                    color: "#C5C7CB"
+                    color: Theme.secondary
                 }
                 Label { Layout.fillWidth: true; text: root.generationController.statusMessage; wrapMode: Text.Wrap }
                 Label { Layout.fillWidth: true; text: root.generationController.errorMessage; visible: text.length > 0; color: Theme.error; wrapMode: Text.Wrap; textFormat: Text.PlainText }

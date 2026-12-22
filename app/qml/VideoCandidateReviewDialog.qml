@@ -399,7 +399,7 @@ Dialog {
                                 ((modelData.metadata || {}).partialReference || {}).aspectKeys || []))
                             .arg(((modelData.metadata || {}).partialReference || {}).guidance
                                 || qsTr("无"))
-                        color: "#C9B28E"
+                        color: Theme.warning
                         wrapMode: Text.WordWrap
                     }
                     Label {
@@ -408,7 +408,7 @@ Dialog {
                         visible: !!((modelData.metadata || {}).continuityReview || {}).reason
                         text: qsTr("人工确认的有意变化：%1")
                             .arg(((modelData.metadata || {}).continuityReview || {}).reason || "")
-                        color: "#C9B28E"
+                        color: Theme.warning
                         wrapMode: Text.WordWrap
                     }
                     RowLayout {

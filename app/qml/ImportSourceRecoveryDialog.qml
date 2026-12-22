@@ -81,7 +81,7 @@ Dialog {
             text: dialog.errorText
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
-            color: "#F0B58A"
+            color: Theme.error
         }
         RowLayout {
             Layout.fillWidth: true

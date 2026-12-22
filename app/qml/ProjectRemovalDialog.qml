@@ -198,7 +198,7 @@ Dialog {
                     text: qsTr("已创建移除前资料包：%1\n原作品仍保留，请再次核对后决定是否移除。")
                         .arg(dialog.preview.backupPath || "")
                     textFormat: Text.PlainText
-                    color: "#B9D4BF"
+                    color: Theme.success
                     wrapMode: Text.WrapAnywhere
                 }
                 Button {
