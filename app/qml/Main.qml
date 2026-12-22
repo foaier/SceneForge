@@ -29,6 +29,7 @@ ApplicationWindow {
     readonly property color secondaryText: Theme.secondary
     readonly property color accentColor: Theme.accent
     readonly property var projectControllerReference: projectController
+    readonly property var aiGenerationDialog: aiGenerationDialogLoader.item
     property bool compactNavigation: false
     readonly property string activeProjectId: projectController.currentProjectId
     onActiveProjectIdChanged: {
@@ -455,6 +456,11 @@ ApplicationWindow {
 
     function scriptVersionSourceIndex(versionId) {
         return Math.max(0, scriptVersionSourceOptions.findIndex(entry => entry.id === versionId))
+    }
+
+    function openAiGenerationDialog() {
+        aiGenerationDialogLoader.active = true
+        aiGenerationDialogLoader.item.open()
     }
 
     onClosing: function(close) {
@@ -911,7 +917,7 @@ ApplicationWindow {
                     text: qsTr("AI 创作")
                     visible: projectController.hasOpenProject
                     primaryAction: true
-                    onClicked: aiGenerationDialog.open()
+                    onClicked: window.openAiGenerationDialog()
                 }
 
                 Rectangle {
@@ -1061,7 +1067,7 @@ ApplicationWindow {
                         }
                         Text {
                             text: qsTr("把一句灵感写成剧本，再把每一场故事变成镜头。")
-                            color: "#CAD2DF"
+                            color: Theme.secondary
                             font.pixelSize: 14
                         }
                     }
@@ -4182,10 +4188,17 @@ ApplicationWindow {
         projects: window.projectControllerReference
     }
 
-    AiGenerationDialog {
-        id: aiGenerationDialog
-        generationController: aiGenerationController
-        projectController: window.projectControllerReference
-        settingsController: aiSettingsController
+    Component {
+        id: aiGenerationDialogComponent
+        AiGenerationDialog {
+            generationController: aiGenerationController
+            projectController: window.projectControllerReference
+            settingsController: aiSettingsController
+        }
+    }
+    Loader {
+        id: aiGenerationDialogLoader
+        active: projectController.hasOpenProject
+        sourceComponent: aiGenerationDialogComponent
     }
 }

@@ -1695,7 +1695,9 @@ Dialog {
         RowLayout {
         id: taskColumns
         width: dialogScroll.availableWidth
-        height: Math.max(700, implicitHeight, dialogScroll.availableHeight)
+        // Keep the complete form reachable while allowing the outer scroll view
+        // to reveal the lower controls on compact windows.
+        height: Math.max(500, implicitHeight)
         spacing: 16
 
         ColumnLayout {
@@ -1812,7 +1814,7 @@ Dialog {
                 wrapMode: Text.WrapAnywhere
             }
 
-            Rectangle { Layout.fillWidth: true; height: 1; color: dialog.borderColor }
+            Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: dialog.borderColor }
 
             Text {
                 text: qsTr("选择发送上下文")
@@ -1958,7 +1960,7 @@ Dialog {
             }
         }
 
-        Rectangle { Layout.fillHeight: true; width: 1; color: dialog.borderColor }
+        Rectangle { Layout.fillHeight: true; Layout.preferredWidth: 1; color: dialog.borderColor }
 
         ColumnLayout {
             Layout.fillWidth: true
@@ -2002,7 +2004,7 @@ Dialog {
                 }
             }
 
-            Rectangle { Layout.fillWidth: true; height: 1; color: dialog.borderColor }
+            Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: dialog.borderColor }
 
             Flickable {
                 id: requestPane
