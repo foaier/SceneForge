@@ -37,7 +37,7 @@ ColumnLayout {
         }
     }
 
-    Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
+    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.border }
     Label { text: qsTr("分镜路线版本"); font.bold: true }
     Label {
         Layout.fillWidth: true

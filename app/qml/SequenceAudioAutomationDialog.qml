@@ -203,7 +203,7 @@ Dialog {
                                     Repeater { model: effectFrame.modelData && effectFrame.modelData.parameters ? Object.keys(effectFrame.modelData.parameters) : []
                                         delegate: RowLayout { required property var modelData
                                             Label { text: dialog.effectParameterLabel(modelData) }
-                                            TextField { objectName: "audioEffectParameter_" + effectFrame.index + "_" + modelData; width: 100
+                                            TextField { objectName: "audioEffectParameter_" + effectFrame.index + "_" + modelData; Layout.preferredWidth: 100
                                                 text: String(effectFrame.modelData && effectFrame.modelData.parameters ? effectFrame.modelData.parameters[modelData] : "");
                                                 Accessible.name: (effectFrame.modelData ? dialog.effectLabel(effectFrame.modelData.kind) + " · " : "") + dialog.effectParameterLabel(modelData)
                                                 enabled: dialog.editable && Boolean(effectFrame.modelData); onEditingFinished: if (effectFrame.modelData) dialog.setEffectParameter(effectFrame.index,modelData,text) }

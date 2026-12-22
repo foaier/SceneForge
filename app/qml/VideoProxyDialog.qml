@@ -120,7 +120,7 @@ Dialog {
                         onClicked: reconnectFile.open() }
                 }
             }
-            Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
+            Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.border }
             Label { Layout.fillWidth: true; wrapMode: Text.Wrap
                 text: qsTr("整理旧代理：检查本作品中已被新代理替代的副本与可释放空间。只清理归属和内容可核验的旧文件，保留原件、当前代理及不明文件。") }
             Button { objectName: "inspectVideoProxyCleanup"; text: qsTr("检查旧代理与可释放空间"); Accessible.name: text

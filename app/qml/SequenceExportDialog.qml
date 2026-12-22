@@ -251,7 +251,7 @@ Dialog {
                 }
                 ColumnLayout {
                     Layout.fillWidth: true; enabled: dialog.settingsEditable
-                    Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
+                    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.border }
                     Label { text: qsTr("交付约定与来源标识"); font.pixelSize: 15; font.weight: Font.DemiBold }
                     CheckBox { id: requiredFileLabel; objectName: "exportRequiredFileLabel"; text: qsTr("交付约定要求文件内来源标识"); onToggled: dialog.updatePlan() }
                     CheckBox { id: requiredVisibleLabel; objectName: "exportRequiredVisibleLabel"; text: qsTr("交付约定要求画面可见提示"); onToggled: dialog.updatePlan() }

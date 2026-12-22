@@ -315,7 +315,7 @@ Dialog {
                                 Button { text: qsTr("移除轨道"); enabled: dialog.editable; onClicked: removeDialog.ask("track", trackCard.modelData.id, trackCard.modelData.name) }
                             }
                             Rectangle {
-                                id: trackTimeline; Layout.fillWidth: true; height: 34; color: "#0C1016"; clip: true; radius: 4
+                                id: trackTimeline; Layout.fillWidth: true; Layout.preferredHeight: 34; color: "#0C1016"; clip: true; radius: 4
                                 Repeater {
                                     model: trackCard.modelData.clips
                                     delegate: Rectangle {
