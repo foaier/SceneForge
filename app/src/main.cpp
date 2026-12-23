@@ -11,6 +11,7 @@
 #include "media/sequencemotioncontroller.h"
 #include "media/displayscopesimageprovider.h"
 #include <QGuiApplication>
+#include <QIcon>
 #include <QQuickStyle>
 #include <QQmlContext>
 #include <QQmlApplicationEngine>
@@ -44,6 +45,8 @@ int main(int argc, char* argv[])
     QGuiApplication application(argc, argv);
     QCoreApplication::setOrganizationName(QStringLiteral("SceneForge"));
     QCoreApplication::setApplicationName(QStringLiteral("SceneForge"));
+    QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/qt/qml/SceneForge/qml/icons/mark.svg")));
+
     sceneforge::media::MediaTemporaryCleanupController mediaTemporaryCleanupController;
     sceneforge::project::ProjectController projectController;
     sceneforge::project::MaskGeometryController maskGeometryController;
