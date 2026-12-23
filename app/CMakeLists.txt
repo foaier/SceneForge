@@ -13,6 +13,14 @@ qt_add_executable(SceneForge WIN32
     src/main.cpp
 )
 
+if(WIN32)
+    target_sources(SceneForge PRIVATE resources/SceneForge.rc)
+    set_source_files_properties(resources/SceneForge.rc PROPERTIES
+        INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/resources"
+        OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/resources/SceneForge.ico"
+    )
+endif()
+
 add_library(sceneforge_core STATIC
     src/media/frametime.h
     src/media/frametime.cpp
