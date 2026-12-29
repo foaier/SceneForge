@@ -120,6 +120,11 @@ class ProjectUiTestSetup final : public QObject {
     Q_OBJECT
 
 public:
+    Q_INVOKABLE void setAiGenerationActiveForTest(bool active)
+    {
+        m_controller->setAiGenerationActive(this, active);
+    }
+
     Q_INVOKABLE qint64 localFileSize(const QString& path) const
     {
         const QFileInfo info(path);

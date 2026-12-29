@@ -498,8 +498,11 @@ void verifyPreviewAndLifecycle()
     const QVariantMap cancelPreview = controller.prepareTask(shotId, profileId, inputs);
     const QString cancelTaskId = cancelPreview.value(QStringLiteral("taskId")).toString();
     require(controller.submitPreparedTask(cancelTaskId), controller.errorMessage());
+    require(projects.aiGenerationBusy() && !projects.closeProject(),
+            QStringLiteral("视频请求运行期间允许关闭作品。"));
     require(controller.cancelTask(cancelTaskId), controller.errorMessage());
     waitForIdle(controller);
+    require(!projects.aiGenerationBusy(), QStringLiteral("视频取消后残留作品切换保护。"));
     require(projects.aiTask(cancelTaskId).value(QStringLiteral("status")).toString()
                 == QStringLiteral("cancelled") && adapter->cancelCount.load() == 1,
             QStringLiteral("正在运行的服务任务没有尽力取消或保存取消状态。"));
@@ -659,8 +662,11 @@ void verifyPreviewAndLifecycle()
     const QString cancelBatchId = cancelBatch.value(QStringLiteral("taskId")).toString();
     require(!cancelBatchId.isEmpty(), controller.errorMessage());
     require(controller.submitPreparedBatch(cancelBatchId), controller.errorMessage());
+    require(projects.aiGenerationBusy() && !projects.closeProject(),
+            QStringLiteral("视频批次运行期间允许关闭作品。"));
     require(controller.cancelBatch(cancelBatchId), controller.errorMessage());
     waitForIdle(controller);
+    require(!projects.aiGenerationBusy(), QStringLiteral("视频批次取消后残留作品切换保护。"));
     require(projects.aiTask(cancelBatchId).value(QStringLiteral("status")).toString()
                 == QStringLiteral("cancelled"),
             QStringLiteral("批次取消后没有保留清晰的终态。"));

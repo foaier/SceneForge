@@ -370,10 +370,15 @@ void verifyStaleResponseCancellationAndProtocolRejection()
     captured.exec();
     require(heldServer.receivedRequest().startsWith("POST /v1/images/generations "),
             QStringLiteral("模拟服务没有收到图像请求。"));
+    const QString activePath = project.currentProjectPath();
+    require(project.aiGenerationBusy() && !project.closeProject() && !project.openProject(activePath)
+                && project.currentProjectPath() == activePath,
+            QStringLiteral("图片请求运行期间允许关闭或重新打开作品。"));
     require(project.updateVisualReference(refId, QStringLiteral("更新后的参考标题"),
             QStringLiteral("修改了上游描述"), QStringLiteral("composition")), project.errorMessage());
     heldServer.release();
     const QVariantMap stale = waitForTerminalTask(project, taskId);
+    require(!project.aiGenerationBusy(), QStringLiteral("图片失败后未解除作品切换保护。"));
     require(stale.value(QStringLiteral("status")) == QStringLiteral("failed")
                 && project.visualReferenceSnapshot(refId).value(QStringLiteral("reference"))
                        .toMap().value(QStringLiteral("assets")).toList().isEmpty(),
@@ -395,6 +400,7 @@ void verifyStaleResponseCancellationAndProtocolRejection()
     QEventLoop settle;
     QTimer::singleShot(150, &settle, &QEventLoop::quit);
     settle.exec();
+    require(!project.aiGenerationBusy(), QStringLiteral("图片取消后未解除作品切换保护。"));
     require(taskById(project, taskId).value(QStringLiteral("status")) == QStringLiteral("cancelled")
                 && project.visualReferenceSnapshot(refId).value(QStringLiteral("reference"))
                        .toMap().value(QStringLiteral("assets")).toList().isEmpty(),

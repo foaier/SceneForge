@@ -29,6 +29,7 @@ TestCase {
     }
 
     function cleanup() {
+        accessibilityTestProbe.setAiGenerationActiveForTest(false)
         projectController.cancelProjectDuplicate()
         tryCompare(projectController, "projectDuplicateBusy", false, 10000)
         projectController.cancelProjectRemovalTask()
@@ -75,6 +76,22 @@ TestCase {
         keyClick(Qt.Key_Escape)
         tryCompare(dialog, "visible", false)
         compare(projectController.projects.length, 0)
+    }
+
+    function test_pendingAiRequestProtectsWindowClose() {
+        verify(projectController.createProject("AI 退出保护", ""))
+        accessibilityTestProbe.setAiGenerationActiveForTest(true)
+        verify(projectController.aiGenerationBusy)
+        appWindow.close()
+        verify(appWindow.visible)
+        var notice = findChild(appWindow, "pendingAiRequestsDialog")
+        verify(notice !== null)
+        tryCompare(notice, "visible", true)
+        notice.close()
+        accessibilityTestProbe.setAiGenerationActiveForTest(false)
+        verify(!projectController.aiGenerationBusy)
+        appWindow.close()
+        tryCompare(appWindow, "visible", false)
     }
 
     function test_closeWindowRequestsRestoreCancellation() {

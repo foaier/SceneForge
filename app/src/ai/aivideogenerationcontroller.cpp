@@ -158,6 +158,11 @@ AiVideoGenerationController::AiVideoGenerationController(
       m_settingsController(settingsController), m_credentialStore(credentialStore),
       m_adapterFactory(std::move(adapterFactory))
 {
+    if (m_projectController) {
+        connect(this, &AiVideoGenerationController::stateChanged, m_projectController, [this] {
+            m_projectController->setAiGenerationActive(this, busy());
+        });
+    }
 }
 
 AiVideoGenerationController::~AiVideoGenerationController()

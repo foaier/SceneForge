@@ -8,6 +8,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QEventLoop>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -22,6 +23,7 @@
 #include <QUuid>
 
 #include <iostream>
+#include <functional>
 #include <stdexcept>
 
 namespace {
@@ -31,6 +33,18 @@ void require(bool condition, const QString& message)
     if (!condition) {
         throw std::runtime_error(message.toStdString());
     }
+}
+
+void waitUntil(const std::function<bool()>& done)
+{
+    QElapsedTimer timer;
+    timer.start();
+    while (!done() && timer.elapsed() < 10000) {
+        QEventLoop wait;
+        QTimer::singleShot(5, &wait, &QEventLoop::quit);
+        wait.exec();
+    }
+    require(done(), QStringLiteral("等待本机 AI 测试任务超时。"));
 }
 
 QString bibleFingerprintFromMap(const QVariantMap& values)
@@ -116,6 +130,9 @@ public:
             m_responseBody = std::move(responseBody);
         }
     }
+
+    void release() { if (m_requestCaptured) sendResponse(); }
+    bool captured() const { return m_requestCaptured; }
 
 signals:
     void requestCaptured();
@@ -329,6 +346,58 @@ void verifyAuthenticationFailure()
     wait.exec();
     require(errorCategory == QStringLiteral("authentication_error"),
             QStringLiteral("HTTP 401 没有分类为认证失败。"));
+}
+
+void verifyPendingRequestsProtectProject()
+{
+    const QByteArray response = R"({"choices":[{"message":{"content":"preserved candidate"}}]})";
+    MockHttpServer first(200, response, true), second(200, response, true), abandoned(200, response, true);
+    QTemporaryDir library;
+    MemoryCredentialStore credentials;
+    sceneforge::ai::AiSettingsController settings(&credentials);
+    const auto addProfile = [&](const MockHttpServer& server) {
+        const auto id = settings.upsertProfile(profileFor(server).toVariantMap(false));
+        require(!id.isEmpty() && settings.saveCredential(id, "test-only-secret"), settings.errorMessage());
+        return id;
+    };
+    const auto firstProfile = addProfile(first), secondProfile = addProfile(second), abandonedProfile = addProfile(abandoned);
+    sceneforge::project::ProjectController project;
+    require(project.setLibraryRoot(library.path()) && project.createProject("Other", {}), project.errorMessage());
+    const auto otherPath = project.currentProjectPath();
+    require(project.closeProject() && project.createProject("Active", {}), project.errorMessage());
+    const auto path = project.currentProjectPath();
+    const auto block = project.scriptBlocks().first().toMap().value("id").toString();
+    QString abandonedTask;
+    {
+        sceneforge::ai::AiGenerationController generation(&project, &settings, &credentials);
+        const auto prepare = [&](const QString& profile) {
+            const auto id = generation.prepareTask("script_generate", "script_block", block,
+                                                   profile, false, false, false, "Continue.");
+            require(!id.isEmpty(), generation.errorMessage());
+            return id;
+        };
+        const auto firstTask = prepare(firstProfile), secondTask = prepare(secondProfile);
+        require(generation.submitPreparedTask(firstTask) && generation.submitPreparedTask(secondTask), generation.errorMessage());
+        waitUntil([&] { return first.captured() && second.captured(); });
+        require(project.aiGenerationBusy() && !project.closeProject() && !project.openProject(otherPath)
+                    && !project.createProject("Blocked", {}) && !project.setLibraryRoot(library.filePath("other"))
+                    && project.currentProjectPath() == path, QStringLiteral("运行中的 AI 请求未阻止作品切换。"));
+        first.release();
+        waitUntil([&] { return project.aiTask(firstTask).value("status") == "succeeded"; });
+        require(project.aiGenerationBusy() && !project.closeProject(), QStringLiteral("一个请求完成后错误地解除其余请求的保护。"));
+        require(generation.cancelTask(secondTask), generation.errorMessage());
+        waitUntil([&] { return !generation.busy(); });
+        require(!project.aiGenerationBusy() && project.closeProject() && project.openProject(path), project.errorMessage());
+        require(project.aiTask(firstTask).value("candidateText") == "preserved candidate"
+                    && project.aiTask(secondTask).value("status") == "cancelled", QStringLiteral("完成或取消结果未保留。"));
+        abandonedTask = prepare(abandonedProfile);
+        require(generation.submitPreparedTask(abandonedTask), generation.errorMessage());
+        waitUntil([&] { return abandoned.captured(); });
+    }
+    require(!project.aiGenerationBusy() && project.closeProject() && project.openProject(path),
+            QStringLiteral("生成控制器销毁后残留作品锁。"));
+    require(project.aiTask(abandonedTask).value("status") == "interrupted", QStringLiteral("关闭后未恢复中断任务。"));
+    require(project.closeProject(), project.errorMessage());
 }
 
 void verifyCancellation()
@@ -2833,6 +2902,7 @@ int main(int argc, char* argv[])
         verifyStructuredResponseAndRequestScope();
         verifyMultipleCandidateResponse();
         verifyAuthenticationFailure();
+        verifyPendingRequestsProtectProject();
         verifyCancellation();
         verifyGenerationFailureAndRunningCancellation();
         verifyStructuredScriptAnalysisPreview();

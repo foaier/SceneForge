@@ -33,6 +33,11 @@ AiImageGenerationController::AiImageGenerationController(
       m_settingsController(settingsController),
       m_credentialStore(credentialStore)
 {
+    if (m_projectController) {
+        connect(this, &AiImageGenerationController::stateChanged, m_projectController, [this] {
+            m_projectController->setAiGenerationActive(this, busy());
+        });
+    }
     connect(&m_adapter, &AiImageServiceAdapter::candidatesReady,
             this, &AiImageGenerationController::onCandidatesReady);
     connect(&m_adapter, &AiImageServiceAdapter::requestFailed,

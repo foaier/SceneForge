@@ -23,6 +23,11 @@ AiGenerationController::AiGenerationController(
       m_settingsController(settingsController),
       m_credentialStore(credentialStore)
 {
+    if (m_projectController) {
+        connect(this, &AiGenerationController::stateChanged, m_projectController, [this] {
+            m_projectController->setAiGenerationActive(this, busy());
+        });
+    }
     connect(&m_adapter, &AiTextServiceAdapter::candidatesReady,
             this, &AiGenerationController::onCompletion);
     connect(&m_adapter, &AiTextServiceAdapter::requestFailed,

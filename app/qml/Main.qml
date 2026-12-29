@@ -464,6 +464,11 @@ ApplicationWindow {
     }
 
     onClosing: function(close) {
+        if (projectController.aiGenerationBusy) {
+            close.accepted = false
+            pendingAiRequestsDialog.open()
+            return
+        }
         mediaTemporaryCleanupController.cancel()
         if (projectController.audioIoBusy) {
             close.accepted = false
@@ -547,6 +552,14 @@ ApplicationWindow {
             close.accepted = false
             projectController.retrySave()
         }
+    }
+
+    MessageDialog {
+        id: pendingAiRequestsDialog
+        objectName: "pendingAiRequestsDialog"
+        title: qsTr("AI 生成仍在进行")
+        text: qsTr("请等待生成完成，或在对应的文本、图片或视频任务中取消后，再退出应用。")
+        buttons: MessageDialog.Ok
     }
 
     FolderDialog {

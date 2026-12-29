@@ -757,8 +757,35 @@ QString ProjectController::errorMessage() const
     return m_errorMessage;
 }
 
+bool ProjectController::aiGenerationBusy() const
+{
+    return !m_activeAiGenerators.isEmpty();
+}
+
+void ProjectController::setAiGenerationActive(QObject* source, bool active)
+{
+    if (!source || m_activeAiGenerators.contains(source) == active) return;
+    if (active) {
+        m_activeAiGenerators.insert(source, connect(source, &QObject::destroyed, this, [this, source] {
+            m_activeAiGenerators.remove(source);
+            emit aiGenerationActivityChanged();
+        }));
+    } else {
+        disconnect(m_activeAiGenerators.take(source));
+    }
+    emit aiGenerationActivityChanged();
+}
+
+bool ProjectController::ensureNoAiGeneration()
+{
+    if (!aiGenerationBusy()) return true;
+    setError(QStringLiteral("AI 生成仍在进行，请等待完成或在对应任务中取消后，再关闭或切换作品。"));
+    return false;
+}
+
 bool ProjectController::setLibraryRoot(const QString& path)
 {
+    if (!ensureNoAiGeneration()) return false;
     if (!ensureNoPackageTask()) return false;
     clearError();
     if (hasOpenProject()) {
@@ -805,6 +832,7 @@ bool ProjectController::createProject(const QString& name,
                                       const QString& projectType,
                                       const QString& templateId)
 {
+    if (!ensureNoAiGeneration()) return false;
     if (!ensureNoPackageTask()) return false;
     clearError();
     QString idea = initialDescription.trimmed();
@@ -888,6 +916,7 @@ bool ProjectController::createProject(const QString& name,
 
 bool ProjectController::openProject(const QString& projectPath)
 {
+    if (!ensureNoAiGeneration()) return false;
     if (!ensureNoPackageTask()) return false;
     clearError();
     setOperationMessage({});
@@ -986,6 +1015,7 @@ bool ProjectController::renameProject(const QString& name)
 
 bool ProjectController::closeProject()
 {
+    if (!ensureNoAiGeneration()) return false;
     if (!ensureNoPackageTask()) return false;
     clearError();
     if (m_saveState == SaveState::Unsaved || m_saveState == SaveState::Saving

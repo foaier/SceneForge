@@ -6,6 +6,7 @@
 #include "../ai/aivideogenerationcontract.h"
 
 #include <QObject>
+#include <QHash>
 #include <QByteArray>
 #include <QJsonObject>
 #include <QStringList>
@@ -67,6 +68,7 @@ class ProjectController final : public QObject {
     Q_PROPERTY(QVariantMap qualityReport READ qualityReport NOTIFY qualityReportChanged)
     Q_PROPERTY(QVariantList storyImpacts READ storyImpacts NOTIFY storyImpactsChanged)
     Q_PROPERTY(QVariantList aiGenerationTasks READ aiGenerationTasks NOTIFY aiGenerationTasksChanged)
+    Q_PROPERTY(bool aiGenerationBusy READ aiGenerationBusy NOTIFY aiGenerationActivityChanged)
     Q_PROPERTY(QVariantList externalSendRecords READ externalSendRecords NOTIFY aiGenerationTasksChanged)
     Q_PROPERTY(QVariantList documentImports READ documentImports NOTIFY draftChanged)
     Q_PROPERTY(bool scriptTextEditable READ scriptTextEditable NOTIFY draftChanged)
@@ -236,6 +238,9 @@ public:
     QVariantMap qualityReport() const;
     QVariantList storyImpacts() const;
     QVariantList aiGenerationTasks() const;
+    bool aiGenerationBusy() const;
+    // 由生成控制器登记实际请求；持久化的 running 记录不代表仍有网络任务。
+    void setAiGenerationActive(QObject* source, bool active);
     QVariantList documentImports() const;
     QVariantMap scriptImportTarget() const;
     QVariantList scriptImportTargets() const;
@@ -653,6 +658,7 @@ signals:
     void qualityReportChanged();
     void storyImpactsChanged();
     void aiGenerationTasksChanged();
+    void aiGenerationActivityChanged();
     void operationMessageChanged();
     void errorMessageChanged();
 
@@ -677,6 +683,7 @@ private:
     void initializeProjectRemovalJob(platform::TrashOperation trashOperation);
     bool preparePackagePreview(const QUrl& parentDirectory, QString* canonicalParent);
     bool ensureNoPackageTask();
+    bool ensureNoAiGeneration();
     bool commitAudioDraft(ProjectDraft&& candidate, const QString& message, const SequenceHistoryMove* historyMove = nullptr);
     bool moveEditSequenceHistory(const QVariantMap& baseline, bool redo);
     bool commitEditSequence(const QVariantMap& baseline, EditSequenceDraft candidate, const QString& message, bool restoreLocks = false);
@@ -702,6 +709,7 @@ private:
     const AiGenerationTaskDraft* findAiTask(const QString& taskId) const;
 
     ProjectRepository m_repository;
+    QHash<QObject*, QMetaObject::Connection> m_activeAiGenerators;
     bool m_audioIoBusy = false;
     ProjectPackageJob* m_projectDuplicateJob = nullptr;
     QVariantList m_projects;
