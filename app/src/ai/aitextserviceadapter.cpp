@@ -7,9 +7,14 @@
 #include <QNetworkProxy>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QScopeGuard>
 #include <QUuid>
 
 namespace sceneforge::ai {
+namespace {
+constexpr qint64 maximumResponseBytes = 16 * 1024 * 1024;
+constexpr qint64 networkReadBufferBytes = 64 * 1024;
+}
 
 AiTextServiceAdapter::AiTextServiceAdapter(QObject* parent)
     : QObject(parent)
@@ -97,6 +102,14 @@ QString AiTextServiceAdapter::submit(const AiServiceProfile& profile,
         request, QJsonDocument(payload).toJson(QJsonDocument::Compact));
     m_managers.insert(taskId, manager);
     m_replies.insert(taskId, reply);
+    m_requestSecrets.insert(taskId, secret);
+    reply->setReadBufferSize(networkReadBufferBytes);
+    connect(reply, &QIODevice::readyRead, this, [this, taskId, reply] {
+        if (!readResponse(taskId, reply)) {
+            m_oversizedTasks.insert(taskId);
+            reply->abort();
+        }
+    });
     connect(reply, &QNetworkReply::finished, this, [this, taskId, reply] {
         finishRequest(taskId, reply);
     });
@@ -114,13 +127,32 @@ bool AiTextServiceAdapter::cancel(const QString& taskId)
     return true;
 }
 
+bool AiTextServiceAdapter::readResponse(const QString& taskId, QNetworkReply* reply)
+{
+    QByteArray& buffered = m_responseBuffers[taskId];
+    if (buffered.size() > maximumResponseBytes) return false;
+    if (reply->isOpen() && reply->bytesAvailable() > 0) {
+        // 多读一个字节用于识别越界；即使服务不提供 Content-Length 也限制实际响应。
+        buffered.append(reply->read(qMin(reply->bytesAvailable(), maximumResponseBytes - buffered.size() + 1)));
+    }
+    return buffered.size() <= maximumResponseBytes;
+}
+
 void AiTextServiceAdapter::finishRequest(const QString& taskId, QNetworkReply* reply)
 {
     QNetworkAccessManager* manager = m_managers.take(taskId);
     m_replies.remove(taskId);
     const bool cancelled = m_cancelledTasks.remove(taskId) > 0;
+    bool oversized = m_oversizedTasks.remove(taskId) > 0;
+    if (!cancelled && !oversized) oversized = !readResponse(taskId, reply);
+    const QByteArray responseBody = m_responseBuffers.take(taskId);
+    QString secret = m_requestSecrets.take(taskId);
+    const auto clearSecret = qScopeGuard([&secret] { secret.fill(QChar(u'\0')); });
+    const auto redact = [&secret](QString message) {
+        if (!secret.isEmpty()) message.replace(secret, QStringLiteral("[已隐藏]"));
+        return message;
+    };
     const int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    const QByteArray responseBody = reply->readAll();
     const QNetworkReply::NetworkError networkError = reply->error();
     const QString networkErrorText = reply->errorString();
     reply->deleteLater();
@@ -133,6 +165,11 @@ void AiTextServiceAdapter::finishRequest(const QString& taskId, QNetworkReply* r
                            QStringLiteral("请求已取消；服务端是否已收到内容无法确认。"));
         return;
     }
+    if (oversized) {
+        emit requestFailed(taskId, QStringLiteral("response_too_large"),
+                           QStringLiteral("文本服务响应超过 16 MiB 限制，已停止接收。请缩小生成范围后重试。"));
+        return;
+    }
 
     const QJsonDocument document = QJsonDocument::fromJson(responseBody);
     const QJsonObject root = document.object();
@@ -143,14 +180,14 @@ void AiTextServiceAdapter::finishRequest(const QString& taskId, QNetworkReply* r
         if (message.isEmpty()) {
             message = QStringLiteral("服务返回 HTTP %1。").arg(statusCode);
         }
-        emit requestFailed(taskId, httpErrorCategory(statusCode, providerCode), message);
+        emit requestFailed(taskId, httpErrorCategory(statusCode, providerCode), redact(message));
         return;
     }
     if (networkError != QNetworkReply::NoError) {
         const QString category = networkError == QNetworkReply::TimeoutError
                                      ? QStringLiteral("timeout")
                                      : QStringLiteral("network_error");
-        emit requestFailed(taskId, category, networkErrorText);
+        emit requestFailed(taskId, category, redact(networkErrorText));
         return;
     }
     if (document.isNull()) {

@@ -770,8 +770,14 @@ void AiGenerationController::onCompletion(const QString& networkTaskId,
         setStatus(QStringLiteral("已保存生成候选；正式剧本和创作圣经尚未改变。"));
         setError({});
     } else if (m_projectController != nullptr) {
-        setError(m_projectController->errorMessage());
-        setStatus(QStringLiteral("服务已返回结果，但本地候选保存失败；请检查保存状态。"));
+        const QString error = m_projectController->errorMessage();
+        const bool rejected = m_projectController->aiTask(taskId)
+                                  .value(QStringLiteral("status")).toString() == QStringLiteral("running");
+        // 校验拒绝尚未改变任务；落盘失败则已保留 succeeded 候选供重试保存。
+        if (rejected) m_projectController->failAiTask(taskId, QStringLiteral("invalid_response"), error);
+        setError(error);
+        setStatus(rejected ? QStringLiteral("服务候选未通过校验，任务已失败；请缩小生成范围后重试。")
+                           : QStringLiteral("服务已返回结果，但本地候选保存失败；请检查保存状态。"));
     }
     emit stateChanged();
 }

@@ -16,6 +16,8 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QSettings>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTimer>
@@ -45,6 +47,24 @@ void waitUntil(const std::function<bool()>& done)
         wait.exec();
     }
     require(done(), QStringLiteral("等待本机 AI 测试任务超时。"));
+}
+
+void executeProjectSql(const QString& projectPath, const QString& sql)
+{
+    const auto connection = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    bool succeeded = false;
+    {
+        auto database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
+        database.setDatabaseName(QDir(projectPath).filePath(QStringLiteral("project.sqlite")));
+        if (database.open()) {
+            QSqlQuery query(database);
+            succeeded = query.exec(sql);
+            query.finish();
+            database.close();
+        }
+    }
+    QSqlDatabase::removeDatabase(connection);
+    require(succeeded, QStringLiteral("无法设置候选保存失败测试条件。"));
 }
 
 QString bibleFingerprintFromMap(const QVariantMap& values)
@@ -93,10 +113,13 @@ class MockHttpServer final : public QObject {
     Q_OBJECT
 
 public:
-    MockHttpServer(int statusCode, QByteArray responseBody, bool holdResponse = false)
+    MockHttpServer(int statusCode, QByteArray responseBody, bool holdResponse = false,
+                   bool chunkedResponse = false, bool completeResponse = true)
         : m_statusCode(statusCode),
           m_responseBody(std::move(responseBody)),
-          m_holdResponse(holdResponse)
+          m_holdResponse(holdResponse),
+          m_chunkedResponse(chunkedResponse),
+          m_completeResponse(completeResponse)
     {
         connect(&m_server, &QTcpServer::newConnection, this, [this] {
             m_socket = m_server.nextPendingConnection();
@@ -174,13 +197,19 @@ private:
         m_responseSent = true;
         const QByteArray reason = m_statusCode == 200 ? QByteArrayLiteral("OK")
                                                        : QByteArrayLiteral("Error");
+        const QByteArray framing = m_chunkedResponse
+            ? QByteArrayLiteral("Transfer-Encoding: chunked\r\n")
+            : QByteArrayLiteral("Content-Length: ")
+                + QByteArray::number(m_responseBody.size() + (m_completeResponse ? 0 : 1)) + "\r\n";
+        const QByteArray body = m_chunkedResponse
+            ? QByteArray::number(m_responseBody.size(), 16) + "\r\n" + m_responseBody + "\r\n"
+                + (m_completeResponse ? QByteArray("0\r\n\r\n") : QByteArray())
+            : m_responseBody;
         const QByteArray response = QByteArrayLiteral("HTTP/1.1 ")
                                     + QByteArray::number(m_statusCode) + ' ' + reason
                                     + QByteArrayLiteral("\r\nContent-Type: application/json\r\n")
-                                    + QByteArrayLiteral("Content-Length: ")
-                                    + QByteArray::number(m_responseBody.size())
-                                    + QByteArrayLiteral("\r\nConnection: close\r\n\r\n")
-                                    + m_responseBody;
+                                    + framing + QByteArrayLiteral("Connection: close\r\n\r\n")
+                                    + body;
         m_socket->write(response);
         m_socket->flush();
     }
@@ -193,6 +222,8 @@ private:
     bool m_holdResponse = false;
     bool m_requestCaptured = false;
     bool m_responseSent = false;
+    bool m_chunkedResponse = false;
+    bool m_completeResponse = true;
 };
 
 sceneforge::ai::AiServiceProfile profileFor(const MockHttpServer& server)
@@ -323,7 +354,7 @@ void verifyMultipleCandidateResponse()
 
 void verifyAuthenticationFailure()
 {
-    MockHttpServer server(401, R"({"error":{"message":"invalid test credential"}})");
+    MockHttpServer server(401, R"({"error":{"message":"invalid synthetic-token credential"}})");
     sceneforge::ai::AiTextServiceAdapter adapter;
     QString validationError;
     const QString taskId = adapter.submit(profileFor(server), QStringLiteral("synthetic-token"),
@@ -332,13 +363,15 @@ void verifyAuthenticationFailure()
     require(!taskId.isEmpty(), validationError);
 
     QString errorCategory;
+    QString errorMessage;
     QEventLoop wait;
     QObject::connect(&adapter, &sceneforge::ai::AiTextServiceAdapter::requestFailed,
                      &wait, [&](const QString& resultTaskId,
                                 const QString& category,
-                                const QString&) {
+                                const QString& message) {
         if (resultTaskId == taskId) {
             errorCategory = category;
+            errorMessage = message;
             wait.quit();
         }
     });
@@ -346,6 +379,106 @@ void verifyAuthenticationFailure()
     wait.exec();
     require(errorCategory == QStringLiteral("authentication_error"),
             QStringLiteral("HTTP 401 没有分类为认证失败。"));
+    require(!errorMessage.contains(QStringLiteral("synthetic-token"))
+                && errorMessage.contains(QStringLiteral("[已隐藏]")),
+            QStringLiteral("适配器错误回调泄露了请求凭据。"));
+}
+
+void verifyResponseSizeLimit()
+{
+    constexpr qsizetype maximumBytes = 16 * 1024 * 1024;
+    for (int scenario = 0; scenario < 3; ++scenario) {
+        QByteArray body = R"({"choices":[{"message":{"content":"bounded candidate"}}]})";
+        body.append(QByteArray(maximumBytes - body.size() + (scenario == 0 ? 0 : 1), ' '));
+        // 超限响应保持连接且不发送结束标记，必须在 finished 之前中止接收。
+        MockHttpServer server(200, body, false, scenario == 2, scenario == 0);
+        sceneforge::ai::AiTextServiceAdapter adapter;
+        QString category, candidate, error;
+        int failures = 0;
+        QObject::connect(&adapter, &sceneforge::ai::AiTextServiceAdapter::requestFailed,
+                         &adapter, [&](const QString&, const QString& value, const QString&) {
+            category = value;
+            ++failures;
+        });
+        QObject::connect(&adapter, &sceneforge::ai::AiTextServiceAdapter::completionReady,
+                         &adapter, [&](const QString&, const QString& value, const QVariantMap&) {
+            candidate = value;
+        });
+        const auto task = adapter.submit(profileFor(server), QStringLiteral("size-test-secret"),
+                                         {}, QStringLiteral("bounded request"), false, 1, &error);
+        require(!task.isEmpty(), error);
+        waitUntil([&] { return !candidate.isEmpty() || failures > 0; });
+        require(scenario == 0
+                    ? candidate == QStringLiteral("bounded candidate") && failures == 0
+                    : candidate.isEmpty() && failures == 1 && category == QStringLiteral("response_too_large"),
+                QStringLiteral("响应限额未覆盖边界或未结束的定长／分块响应。"));
+        require(!adapter.cancel(task), QStringLiteral("终结后的请求仍残留在适配器中。"));
+    }
+}
+
+void verifyGenerationResponseSafety()
+{
+    const QString secret = QStringLiteral("synthetic-response-safety-key");
+    for (int scenario = 0; scenario < 4; ++scenario) {
+        const QString candidate(scenario == 3 ? 32 : scenario == 1 ? 2000001 : 2000000, QChar(u'x'));
+        const auto body = scenario == 0
+            ? QJsonDocument(QJsonObject{{"error", QJsonObject{{"message", "Invalid key: " + secret}}}}).toJson()
+            : QJsonDocument(QJsonObject{{"choices", QJsonArray{
+                  QJsonObject{{"message", QJsonObject{{"content", candidate}}}}}}}).toJson(QJsonDocument::Compact);
+        MockHttpServer server(scenario == 0 ? 401 : 200, body);
+        QTemporaryDir library;
+        MemoryCredentialStore credentials;
+        sceneforge::ai::AiSettingsController settings(&credentials);
+        const auto profileId = settings.upsertProfile(profileFor(server).toVariantMap(false));
+        require(!profileId.isEmpty() && settings.saveCredential(profileId, secret), settings.errorMessage());
+        sceneforge::project::ProjectController project;
+        require(project.setLibraryRoot(library.path()) && project.createProject(QStringLiteral("响应保护"), {}), project.errorMessage());
+        const auto block = project.scriptBlocks().first().toMap().value("id").toString();
+        sceneforge::ai::AiGenerationController generation(&project, &settings, &credentials);
+        const auto task = generation.prepareTask("script_generate", "script_block", block,
+                                                 profileId, false, false, false, "Generate candidate.");
+        require(!task.isEmpty(), generation.errorMessage());
+        if (scenario == 3) {
+            executeProjectSql(project.currentProjectPath(), QStringLiteral(
+                "CREATE TRIGGER deny_ai_candidate BEFORE UPDATE ON ai_generation_tasks "
+                "WHEN NEW.status='succeeded' BEGIN SELECT RAISE(ABORT, 'simulated write failure'); END"));
+        }
+        require(generation.submitPreparedTask(task), generation.errorMessage());
+        waitUntil([&] { return !generation.busy(); });
+        require(!project.aiGenerationBusy(), QStringLiteral("终结任务未解除作品切换保护。"));
+        require(!generation.errorMessage().contains(secret), QStringLiteral("界面错误泄露密钥。"));
+        const auto path = project.currentProjectPath();
+        if (scenario == 3) {
+            require(project.saveStatus() == "failed" && !project.closeProject()
+                        && project.aiTask(task).value("status") == "succeeded"
+                        && project.aiTask(task).value("candidateText") == candidate,
+                    QStringLiteral("落盘失败时丢弃了可重试保存的候选。"));
+            executeProjectSql(path, QStringLiteral("DROP TRIGGER deny_ai_candidate"));
+            project.retrySave();
+            waitUntil([&] { return project.saveStatus() == "saved"; });
+        }
+        require(project.closeProject() && project.openProject(path), project.errorMessage());
+        const auto restored = project.aiTask(task);
+        require(restored.value("status").toString() == (scenario >= 2 ? "succeeded" : "failed"),
+                QStringLiteral("候选长度边界或失败状态未正确持久化。"));
+        if (scenario == 0) {
+            require(!restored.value("errorMessage").toString().contains(secret)
+                        && restored.value("errorMessage").toString().contains(QStringLiteral("[已隐藏]")),
+                    QStringLiteral("作品持久化了服务回显的凭据。"));
+        } else if (scenario == 1) {
+            require(restored.value("errorCategory") == "invalid_response"
+                        && restored.value("candidateText").toString().isEmpty(),
+                    QStringLiteral("过长候选未转为可重试的失败任务。"));
+        } else {
+            require(restored.value("candidateText").toString() == candidate,
+                    QStringLiteral("合法长度上限的候选丢失。"));
+        }
+        if (scenario < 2) {
+            const auto retry = generation.prepareRetry(task);
+            require(!retry.isEmpty() && generation.cancelTask(retry), generation.errorMessage());
+        }
+        require(project.closeProject(), project.errorMessage());
+    }
 }
 
 void verifyPendingRequestsProtectProject()
@@ -2902,6 +3035,8 @@ int main(int argc, char* argv[])
         verifyStructuredResponseAndRequestScope();
         verifyMultipleCandidateResponse();
         verifyAuthenticationFailure();
+        verifyResponseSizeLimit();
+        verifyGenerationResponseSafety();
         verifyPendingRequestsProtectProject();
         verifyCancellation();
         verifyGenerationFailureAndRunningCancellation();
