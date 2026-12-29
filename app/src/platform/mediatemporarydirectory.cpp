@@ -52,7 +52,7 @@ bool payloadName(const QString& name, const QString& purpose)
     if (purpose == "sequence-render") return QStringList{"request.json", "preview.pcm", "preview.pcm.part"}.contains(name);
     if (purpose == "sequence-picture") return QStringList{"request.json", "frames.rgba64", "frames.rgba64.part"}.contains(name);
     if (purpose == "sequence-motion") return QStringList{"request.json", "analysis.json", "analysis.json.part"}.contains(name);
-    if (purpose == "sequence-export") return QStringList{"request.json", "output.mp4", "output.mp4.part", "progress.json"}.contains(name);
+    if (purpose == "sequence-export") return QStringList{"request.json", "output.mp4", "output.mp4.part", "output.wav.part", "progress.json"}.contains(name);
     if (purpose == "audio-decode") return QStringList{"original.wav", "original.mp3", "original.aac", "original.m4a", "decoded.wav"}.contains(name);
     if (purpose == "sound-mix") return name == "preview.pcm" || name == "preview.pcm.part";
     if (purpose == "speech-preview" || purpose == "speech-engine") return name == "speech.wav";

@@ -40,6 +40,7 @@ QString payload(const QString& purpose)
     if (purpose=="video-proxy") return "proxy.mkv.part";
     if (purpose=="sequence-audio") return "decoded.wav.part";
     if (purpose=="sequence-render") return "preview.pcm.part";
+    if (purpose=="sequence-export") return "output.wav.part";
     if (purpose=="sequence-picture") return "frames.rgba64.part";
     if (purpose=="sequence-motion") return "analysis.json.part";
     if (purpose=="audio-decode") return "decoded.wav";
@@ -64,11 +65,12 @@ struct Child {
 void lifecycle(const QString& root)
 {
     std::atomic_bool cancelled(false);
-    for(const auto& purpose:QStringList{"audio-decode","media-check","sound-mix","speech-preview","speech-engine","video-preview","media-probe","video-proxy","sequence-audio","sequence-render","sequence-picture","sequence-motion"}) {
+    for(const auto& purpose:QStringList{"audio-decode","media-check","sound-mix","speech-preview","speech-engine","video-preview","media-probe","video-proxy","sequence-audio","sequence-render","sequence-export","sequence-picture","sequence-motion"}) {
         QString path;
         {
             platform::MediaTemporaryDirectory dir(purpose,root); require(dir.isValid(),"create owned scratch"); path=dir.path();
             require(dir.filePath("../outside.wav").isEmpty()&&dir.filePath("notes.txt").isEmpty(),"unsafe output allowed");
+            require(QFileInfo(dir.filePath(payload(purpose))).absolutePath()==dir.path(),"payload escaped owned directory");
             write(dir.filePath(payload(purpose)),"temporary-media");
             const auto result=platform::cleanupMediaTemporaryDirectories(root,cancelled);
             require(result.complete&&result.active==1&&result.removed==0&&QFileInfo::exists(path),"live task was reclaimed");
@@ -81,7 +83,7 @@ void lifecycle(const QString& root)
         const auto recovered=platform::cleanupMediaTemporaryDirectories(root,cancelled);
         require(recovered.complete&&recovered.removed==1&&recovered.retained==0&&!QFileInfo::exists(child.path),"abnormal exit was not recovered");
     }
-    std::cout<<"PASS twelve media purposes, normal destruction, real active child locks, killed-process recovery and output-name restrictions\n";
+    std::cout<<"PASS thirteen media purposes including WAV export, normal destruction, real active child locks, killed-process recovery and output-name restrictions\n";
 }
 void retainedAndCancelled(const QString& root)
 {

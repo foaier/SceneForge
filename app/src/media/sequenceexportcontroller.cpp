@@ -720,10 +720,12 @@ bool SequenceExportController::exportAudioTo(const QUrl& destination)
                 outcome->error = QStringLiteral("序列混音采样数、声道或 PCM 长度与输出计划不符。 "); return;
             }
             update(72, QStringLiteral("序列混音已完成，正在封装 PCM WAV 并复核来源…"));
-            platform::MediaTemporaryDirectory temporaryDirectory("sequence-render");
+            platform::MediaTemporaryDirectory temporaryDirectory("sequence-export");
             if (!temporaryDirectory.isValid()) { outcome->error = QStringLiteral("无法建立带锁的 WAV 输出暂存目录。 "); return; }
-            QTemporaryFile staged(temporaryDirectory.filePath("audio-XXXXXX.wav"));
-            if (!staged.open()) { outcome->error = QStringLiteral("无法建立 WAV 暂存文件。 "); return; }
+            QFile staged(temporaryDirectory.filePath("output.wav.part"));
+            if (staged.fileName().isEmpty() || !staged.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+                outcome->error = QStringLiteral("无法建立 WAV 暂存文件。 "); return;
+            }
             QByteArray header(44, '\0');
             std::memcpy(header.data(), "RIFF", 4); qToLittleEndian<quint32>(quint32(36 + expectedPcmBytes), header.data() + 4);
             std::memcpy(header.data() + 8, "WAVEfmt ", 8); qToLittleEndian<quint32>(16, header.data() + 16);
